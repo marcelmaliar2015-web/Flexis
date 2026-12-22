@@ -14,6 +14,8 @@ new version's notes (shown in the app's "What's new").
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-22
+
 ### Added
 - Flexis notification popups: new mail now appears as a branded card in the bottom-right corner, with the label's icon, sender, subject and buttons to open the mail or dismiss it. Click a card to jump to that mail in Activity. Up to three cards show at once ("+N more" for the rest); they hide on their own after a few seconds, wait while the pointer is over them, and never take focus from what you're typing.
 - Settings › Notification style: keep the new Flexis popups (default) or use standard Windows notifications. Also choose how long popups stay, or keep them until you dismiss them.
