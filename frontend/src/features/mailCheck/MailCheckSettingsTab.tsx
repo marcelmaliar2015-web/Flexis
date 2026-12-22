@@ -1,5 +1,4 @@
 import Alert from "@mui/material/Alert";
-import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -22,23 +21,33 @@ import Typography from "@mui/material/Typography";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { MailCheckMailboxCard } from "@/features/mailCheck/MailCheckMailboxCard";
+import { PinDeleteAfterSelect } from "@/features/mailCheck/PinDeleteAfterSelect";
 import { Panel } from "@/features/mailCheck/mailCheckLayout";
 import { errorMessage } from "@/features/mailCheck/mailCheckUi";
+import { AiModelSelect } from "@/features/aiKeys/AiModelSelect";
+import { Link as RouterLink } from "react-router-dom";
+import { appPaths } from "@/shared/config/paths";
 import {
   bumpMailCheckSettingsRevision,
   getMailCheckSettings,
-  listMailCheckModels,
   mailCheckModelsQueryKey,
   mailCheckNeedActionQueryKey,
   mailCheckSettingsQueryKey,
   updateMailCheckSettings,
 } from "@/shared/api/mailCheck";
 import {
+  mailCheckAiProviderNames,
   mailCheckLabels,
   mailCheckMailboxActions,
+  type MailCheckAiProvider,
   type MailCheckLabelSlug,
   type MailCheckMailboxAction,
 } from "@/shared/types/mailCheck";
+
+const defaultModels: Record<MailCheckAiProvider, string> = {
+  openai: "gpt-4.1-mini",
+  anthropic: "claude-opus-5-5",
+};
 
 function buildLabelActions(
   source: Record<MailCheckLabelSlug, MailCheckMailboxAction> | undefined,
@@ -65,12 +74,13 @@ export function MailCheckSettingsTab() {
     queryKey: mailCheckSettingsQueryKey,
     queryFn: getMailCheckSettings,
   });
-  const [apiKey, setApiKey] = useState("");
-  const [model, setModel] = useState("gpt-4.1-mini");
+  const [openAiModel, setOpenAiModel] = useState(defaultModels.openai);
+  const [claudeModel, setClaudeModel] = useState(defaultModels.anthropic);
   const [classifierPrompt, setClassifierPrompt] = useState("");
   const [labelActions, setLabelActions] = useState<Record<MailCheckLabelSlug, MailCheckMailboxAction>>(
     () => buildLabelActions(undefined),
   );
+  const [pinDeleteAfter, setPinDeleteAfter] = useState<Partial<Record<MailCheckLabelSlug, number>>>({});
   const [needActionLabels, setNeedActionLabels] = useState<MailCheckLabelSlug[]>(() =>
     buildNeedActionLabels(undefined),
   );
@@ -79,62 +89,49 @@ export function MailCheckSettingsTab() {
 
   useEffect(() => {
     if (settingsQuery.data) {
-      setModel(settingsQuery.data.model);
+      setOpenAiModel(settingsQuery.data.model);
+      setClaudeModel(settingsQuery.data.anthropicModel);
       setClassifierPrompt(settingsQuery.data.classifierPrompt);
       setLabelActions(
         buildLabelActions(settingsQuery.data.labelActions, settingsQuery.data.defaultLabelActions),
       );
+      setPinDeleteAfter(settingsQuery.data.pinDeleteAfterSeconds ?? {});
       setNeedActionLabels(buildNeedActionLabels(settingsQuery.data.needActionLabels));
     }
   }, [settingsQuery.data]);
 
-  const modelsQuery = useQuery({
-    queryKey: mailCheckModelsQueryKey,
-    queryFn: listMailCheckModels,
-    enabled: settingsQuery.data?.hasApiKey === true,
-  });
+  // The key (and so the provider) is assigned on Settings → API keys.
+  const assignedKeyId = settingsQuery.data?.apiKeyId ?? null;
+  const provider: MailCheckAiProvider = settingsQuery.data?.provider ?? "openai";
+  const isClaude = provider === "anthropic";
+  const providerName = mailCheckAiProviderNames[provider];
+  const model = isClaude ? claudeModel : openAiModel;
+  const setModel = isClaude ? setClaudeModel : setOpenAiModel;
 
   const saveMutation = useMutation({
-    mutationFn: () =>
-      updateMailCheckSettings({
-        apiKey: apiKey.trim().length > 0 ? apiKey.trim() : null,
-        clearApiKey: false,
-        model: model.trim(),
+    mutationFn: () => {
+      return updateMailCheckSettings({
+        model: openAiModel.trim(),
+        anthropicModel: claudeModel.trim(),
         classifierPrompt: classifierPrompt.trim(),
         labelActions,
+        // Only Pin labels keep a time; 0 tells the server "never".
+        pinDeleteAfterSeconds: Object.fromEntries(
+          mailCheckLabels.map((item) => [
+            item.slug,
+            labelActions[item.slug] === "pin" ? (pinDeleteAfter[item.slug] ?? 0) : 0,
+          ]),
+        ),
         needActionLabels,
-      }),
+      });
+    },
     onSuccess: async (result) => {
-      setApiKey("");
-      setModel(result.model);
+      setOpenAiModel(result.model);
+      setClaudeModel(result.anthropicModel);
       setClassifierPrompt(result.classifierPrompt);
       setLabelActions(buildLabelActions(result.labelActions, result.defaultLabelActions));
+      setPinDeleteAfter(result.pinDeleteAfterSeconds ?? {});
       setNeedActionLabels(buildNeedActionLabels(result.needActionLabels));
-      setFormError(null);
-      setSaved(true);
-      bumpMailCheckSettingsRevision(queryClient);
-      await queryClient.invalidateQueries({ queryKey: mailCheckSettingsQueryKey });
-      await queryClient.invalidateQueries({ queryKey: mailCheckModelsQueryKey });
-      await queryClient.invalidateQueries({ queryKey: mailCheckNeedActionQueryKey });
-    },
-    onError: (error) => {
-      setSaved(false);
-      setFormError(errorMessage(error));
-    },
-  });
-
-  const clearMutation = useMutation({
-    mutationFn: () =>
-      updateMailCheckSettings({
-        apiKey: null,
-        clearApiKey: true,
-        model: model.trim() || "gpt-4.1-mini",
-        classifierPrompt: classifierPrompt.trim(),
-        labelActions,
-        needActionLabels,
-      }),
-    onSuccess: async () => {
-      setApiKey("");
       setFormError(null);
       setSaved(true);
       bumpMailCheckSettingsRevision(queryClient);
@@ -151,9 +148,6 @@ export function MailCheckSettingsTab() {
   const autoCheckMutation = useMutation({
     mutationFn: (enabled: boolean) =>
       updateMailCheckSettings({
-        apiKey: null,
-        clearApiKey: false,
-        model: settings?.model ?? (model.trim() || "gpt-4.1-mini"),
         autoCheckEnabled: enabled,
       }),
     onSuccess: async () => {
@@ -167,9 +161,6 @@ export function MailCheckSettingsTab() {
   });
 
   const settings = settingsQuery.data;
-  const listed = modelsQuery.data?.models.map((item) => item.id) ?? [];
-  const modelOptions =
-    model.length > 0 && !listed.includes(model) ? [model, ...listed] : listed;
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -228,76 +219,59 @@ export function MailCheckSettingsTab() {
           <Stack spacing={2}>
             <Stack spacing={0.5}>
               <Typography variant="h6" component="h2">
-                OpenAI
+                AI model
               </Typography>
               <Typography variant="body2" color="text.secondary">
-                The API key is the only paid piece. Flexis stores it protected and never shows it
-                again. Pick any chat or reasoning model from your account. Usage differs by model;
-                Flexis adapts token limits and request shape automatically.
+                Mail Check classifies mail with the API key assigned to it on Settings → API keys.
+                Pick the model here.
               </Typography>
             </Stack>
-            <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-              {settings?.hasApiKey ? (
-                <Chip color="success" label="Key saved" />
-              ) : (
-                <Chip label="No key" />
-              )}
-            </Stack>
-            <TextField
-              label="API key"
-              type="password"
-              value={apiKey}
-              autoComplete="off"
-              onChange={(event) => {
-                setSaved(false);
-                setApiKey(event.target.value);
-              }}
-              placeholder={settings?.hasApiKey ? "Leave blank to keep the saved key" : "sk-..."}
-              disabled={saveMutation.isPending || clearMutation.isPending}
-            />
-            <Autocomplete
-              freeSolo
-              options={modelOptions}
-              value={model}
-              onChange={(_event, value) => {
-                setSaved(false);
-                setModel(value ?? "");
-              }}
-              onInputChange={(_event, value) => {
-                setSaved(false);
-                setModel(value);
-              }}
-              disabled={saveMutation.isPending || clearMutation.isPending}
-              renderInput={(params) => (
-                <TextField
-                  {...params}
-                  label="Model"
-                  helperText={
-                    settings?.hasApiKey
-                      ? "Recommended models are listed first. You can type any id."
-                      : "Save a key first to load models, or type an id such as gpt-4.1-mini."
-                  }
-                />
-              )}
-            />
+            {assignedKeyId ? (
+              <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", gap: 1 }}>
+                <Typography variant="body2">API key:</Typography>
+                <Chip color="success" label={`${settings?.apiKeyName ?? "Assigned key"} (${providerName})`} />
+                <Button size="small" variant="text" component={RouterLink} to={`${appPaths.settings}?tab=api-keys`}>
+                  Change on API keys
+                </Button>
+              </Stack>
+            ) : (
+              <Alert
+                severity="warning"
+                action={
+                  <Button size="small" variant="text" component={RouterLink} to={`${appPaths.settings}?tab=api-keys`}>
+                    Open API keys
+                  </Button>
+                }
+              >
+                No API key is assigned to Mail Check. Add a key and assign it on Settings → API keys.
+              </Alert>
+            )}
+            {assignedKeyId ? (
+              <AiModelSelect
+                apiKeyId={assignedKeyId}
+                provider={provider}
+                value={model}
+                onChange={(value) => {
+                  setSaved(false);
+                  setModel(value);
+                }}
+                label={`${providerName} model`}
+                helperText={
+                  isClaude
+                    ? "claude-haiku-5-5 is the cheapest; claude-opus-5-5 is the most accurate."
+                    : "gpt-4.1-mini is a good low-cost choice."
+                }
+                disabled={saveMutation.isPending}
+              />
+            ) : null}
             <Stack direction="row" spacing={1}>
               <Button
                 type="submit"
-                disabled={saveMutation.isPending || clearMutation.isPending || settingsQuery.isLoading}
+                disabled={saveMutation.isPending || settingsQuery.isLoading}
                 loading={saveMutation.isPending}
               >
                 Save
               </Button>
-              {settings?.hasApiKey ? (
-                <Button
-                  variant="outlined"
-                  disabled={saveMutation.isPending || clearMutation.isPending}
-                  loading={clearMutation.isPending}
-                  onClick={() => clearMutation.mutate()}
-                >
-                  Remove key
-                </Button>
-              ) : null}
             </Stack>
           </Stack>
         </Box>
@@ -311,7 +285,10 @@ export function MailCheckSettingsTab() {
             <Typography variant="body2" color="text.secondary">
               After the classifier picks a label, Flexis applies pin, trash, or keep. Pin creates a
               mailbox label or category; Gmail also stars the message. Outlook also pins to the top of the inbox. Trash moves it to trash.
-              Keep leaves the message untouched.
+              Keep leaves the message untouched. For Pin labels, "Delete pinned mail after" moves the mail
+              to trash once it was received longer ago than the time you pick (days, hours, minutes and
+              seconds with Custom). It is checked on every Mail Check run (about every 20 seconds while
+              auto-check is on), so a deletion can come up to one run later than the exact time.
             </Typography>
           </Stack>
           <TableContainer>
@@ -320,6 +297,7 @@ export function MailCheckSettingsTab() {
                 <TableRow>
                   <TableCell align="left">Label</TableCell>
                   <TableCell align="left">Action</TableCell>
+                  <TableCell align="left">Delete pinned mail after</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -337,7 +315,7 @@ export function MailCheckSettingsTab() {
                               [item.slug]: event.target.value as MailCheckMailboxAction,
                             }));
                           }}
-                          disabled={saveMutation.isPending || clearMutation.isPending}
+                          disabled={saveMutation.isPending}
                         >
                           {mailCheckMailboxActions.map((action) => (
                             <MenuItem key={action.value} value={action.value}>
@@ -347,6 +325,22 @@ export function MailCheckSettingsTab() {
                         </Select>
                       </FormControl>
                     </TableCell>
+                    <TableCell align="left">
+                      {labelActions[item.slug] === "pin" ? (
+                        <PinDeleteAfterSelect
+                          seconds={pinDeleteAfter[item.slug] ?? 0}
+                          disabled={saveMutation.isPending}
+                          onChange={(seconds) => {
+                            setSaved(false);
+                            setPinDeleteAfter((current) => ({ ...current, [item.slug]: seconds }));
+                          }}
+                        />
+                      ) : (
+                        <Typography variant="body2" color="text.disabled">
+                          —
+                        </Typography>
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -354,17 +348,18 @@ export function MailCheckSettingsTab() {
           </TableContainer>
           <Stack direction="row" spacing={1}>
             <Button
-              disabled={saveMutation.isPending || clearMutation.isPending || settingsQuery.isLoading}
+              disabled={saveMutation.isPending || settingsQuery.isLoading}
               loading={saveMutation.isPending}
               onClick={() => {
                 setSaved(false);
                 setLabelActions(buildLabelActions(settings?.defaultLabelActions));
+                setPinDeleteAfter({});
               }}
             >
               Reset to defaults
             </Button>
             <Button
-              disabled={saveMutation.isPending || clearMutation.isPending || settingsQuery.isLoading}
+              disabled={saveMutation.isPending || settingsQuery.isLoading}
               loading={saveMutation.isPending}
               onClick={() => saveMutation.mutate()}
             >
@@ -403,7 +398,7 @@ export function MailCheckSettingsTab() {
                         return current.filter((slug) => slug !== item.slug);
                       });
                     }}
-                    disabled={saveMutation.isPending || clearMutation.isPending}
+                    disabled={saveMutation.isPending}
                   />
                 }
                 label={item.name}
@@ -412,7 +407,7 @@ export function MailCheckSettingsTab() {
           </FormGroup>
           <Stack direction="row" spacing={1}>
             <Button
-              disabled={saveMutation.isPending || clearMutation.isPending || settingsQuery.isLoading}
+              disabled={saveMutation.isPending || settingsQuery.isLoading}
               loading={saveMutation.isPending}
               onClick={() => {
                 setSaved(false);
@@ -422,7 +417,7 @@ export function MailCheckSettingsTab() {
               Reset to defaults
             </Button>
             <Button
-              disabled={saveMutation.isPending || clearMutation.isPending || settingsQuery.isLoading}
+              disabled={saveMutation.isPending || settingsQuery.isLoading}
               loading={saveMutation.isPending}
               onClick={() => saveMutation.mutate()}
             >
@@ -452,11 +447,11 @@ export function MailCheckSettingsTab() {
             multiline
             minRows={12}
             maxRows={24}
-            disabled={saveMutation.isPending || clearMutation.isPending}
+            disabled={saveMutation.isPending}
           />
           <Stack direction="row" spacing={1}>
             <Button
-              disabled={saveMutation.isPending || clearMutation.isPending || settingsQuery.isLoading}
+              disabled={saveMutation.isPending || settingsQuery.isLoading}
               loading={saveMutation.isPending}
               onClick={() => {
                 setSaved(false);
@@ -466,7 +461,7 @@ export function MailCheckSettingsTab() {
               Reset to default
             </Button>
             <Button
-              disabled={saveMutation.isPending || clearMutation.isPending || settingsQuery.isLoading}
+              disabled={saveMutation.isPending || settingsQuery.isLoading}
               loading={saveMutation.isPending}
               onClick={() => saveMutation.mutate()}
             >

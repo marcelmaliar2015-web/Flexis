@@ -53,7 +53,7 @@ export function HelpMicrosoftTab() {
       <Alert severity="info">
         Microsoft Graph Outlook mail is not a paid or metered mail API. Flexis does not ask you to
         buy a Microsoft Graph plan. You only register a free app, sign in with OAuth, and use your
-        own OpenAI key for classification.
+        own OpenAI or Claude key for classification.
       </Alert>
       <Alert severity="info">
         Goal: unlock Connect Outlook. Steps 1 to 5 are free Azure app setup. Step 6 pastes Application
@@ -316,11 +316,11 @@ export function HelpMicrosoftTab() {
               "Sign in with the Outlook or Microsoft 365 mailbox you want Flexis to triage.",
               "Click Accept.",
               "Wait until Mail Check shows Connected and your address.",
-              "On the same Settings tab, paste an OpenAI API key, pick a model, and Save.",
+              "On the same Settings tab, choose OpenAI or Claude, paste the API key, pick a model, and Save.",
             ]}
           />
           <Typography variant="body2">
-            Done when: mailbox chip is Connected and an OpenAI key is saved. Flexis can then create
+            Done when: mailbox chip is Connected and an OpenAI or Claude key is saved. Flexis can then create
             categories and run Mail Check.
           </Typography>
         </Stack>

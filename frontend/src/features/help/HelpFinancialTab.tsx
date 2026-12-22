@@ -27,6 +27,23 @@ export function HelpFinancialTab() {
         </Typography>
       </Stack>
       <Panel>
+        <Stack spacing={1}>
+          <Typography variant="h6" component="h2">
+            Invoice and Pay
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            The top of Financial is the open invoice: what you owe for Applied rows (main plus
+            archived tabs) and finished interviews from Job Application → Interviews that no paid invoice covered yet, at each profile&apos;s current Apply and Bonus rates.
+            Pay records it as paid and the next invoice starts from $0.00. Invoice history lists every paid
+            invoice; open one to see its lines or print / save it as PDF. Only the latest invoice can be undone,
+            which puts its rows back on the open invoice. If the amount changed while the Pay dialog was open,
+            Flexis refuses the payment and shows the new amount. A negative line means something already billed
+            changed since (an Applied Status was cleared, or a finished interview was cancelled or deleted). A row
+            with Status Interview counts as Applied; the interview itself is counted once it is marked Finished.
+          </Typography>
+        </Stack>
+      </Panel>
+      <Panel>
         <Stack spacing={1.5}>
           <Typography variant="h6" component="h2">
             What each column means
@@ -73,7 +90,7 @@ export function HelpFinancialTab() {
                 </TableRow>
                 <TableRow>
                   <TableCell align="left">Bonus rate</TableCell>
-                  <TableCell align="left">Price per Interview row. Editable per pipeline row. Saved on blur.</TableCell>
+                  <TableCell align="left">Price per finished interview (Job Application → Interviews; cancelled and not-started ones are not counted). Editable per pipeline row. Saved on blur.</TableCell>
                 </TableRow>
               </TableBody>
             </Table>

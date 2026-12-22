@@ -25,6 +25,7 @@ public sealed class JobFinancialService
     private readonly IGoogleSheetsWorkspace _sheets;
     private readonly JobListingProjectionService _projections;
     private readonly JobApplicationActivity _activity;
+    private readonly IJobInterviewRepository _interviews;
 
     public JobFinancialService(
         IJobFinancialSettingsRepository settings,
@@ -37,8 +38,10 @@ public sealed class JobFinancialService
         GoogleAccessTokenService tokens,
         IGoogleSheetsWorkspace sheets,
         JobListingProjectionService projections,
-        JobApplicationActivity activity)
+        JobApplicationActivity activity,
+        IJobInterviewRepository interviews)
     {
+        _interviews = interviews;
         _settings = settings;
         _snapshots = snapshots;
         _profileSnapshots = profileSnapshots;
@@ -79,6 +82,12 @@ public sealed class JobFinancialService
         await CaptureSnapshotsAsync(userId, board, cancellationToken);
         var history = await ListHistoryAsync(userId, cancellationToken);
         return board with { History = history };
+    }
+
+    /// <summary>The priced board without snapshot/history work (same 10-minute cache as the Financial tab).</summary>
+    internal Task<JobFinancialBoardDto> GetPricingBoardAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return BuildBoardAsync(userId, cancellationToken);
     }
 
     public async Task<JobStatisticsBoardDto> GetStatisticsAsync(
@@ -209,6 +218,12 @@ public sealed class JobFinancialService
 
         var dropdownDone = new HashSet<string>(StringComparer.Ordinal);
         var listingCache = new Dictionary<Guid, ProfileFinancialCounts>();
+        // Interviews come from Job Application → Interviews: only finished ones count, never cancelled ones.
+        var finishedInterviews = (await _interviews.ListAsync(userId, cancellationToken))
+            .Where(item => item.Status == JobInterviewStatus.Finished)
+            .GroupBy(item => item.ProfileId)
+            .ToDictionary(group => group.Key, group => group.Select(item => item.ListingKey).ToArray());
+        var interviewCache = new Dictionary<Guid, (int Current, int Today, int Archived)>();
         var rows = new List<JobFinancialRowDto>(stored.Count);
         foreach (var entry in stored)
         {
@@ -220,6 +235,8 @@ public sealed class JobFinancialService
                 access,
                 dropdownDone,
                 listingCache,
+                finishedInterviews,
+                interviewCache,
                 cancellationToken));
         }
 
@@ -289,6 +306,8 @@ public sealed class JobFinancialService
         GoogleSheetAccess? access,
         HashSet<string> dropdownDone,
         Dictionary<Guid, ProfileFinancialCounts> listingCache,
+        IReadOnlyDictionary<Guid, string[]> finishedInterviews,
+        Dictionary<Guid, (int Current, int Today, int Archived)> interviewCache,
         CancellationToken cancellationToken)
     {
         var profileTitle = profiles.TryGetValue(entry.ProfileId, out var profile)
@@ -428,6 +447,20 @@ public sealed class JobFinancialService
             }
         }
 
+        if (!interviewCache.TryGetValue(entry.ProfileId, out var interviewCounts))
+        {
+            interviewCounts = await CountInterviewsAsync(
+                userId,
+                entry.ProfileId,
+                finishedInterviews.GetValueOrDefault(entry.ProfileId) ?? [],
+                cancellationToken);
+            interviewCache[entry.ProfileId] = interviewCounts;
+        }
+
+        currentInterviews = interviewCounts.Current;
+        todayInterviews = interviewCounts.Today;
+        archivedInterviews = interviewCounts.Archived;
+
         var archivedPrice = JobFinancialRules.Price(
             archivedApplied,
             archivedInterviews,
@@ -475,6 +508,34 @@ public sealed class JobFinancialService
             lifetimeInterviews,
             lifetimeUnapplied,
             JobFinancialRules.Price(lifetimeApplied, lifetimeInterviews, entry.ApplyRate, entry.BonusRate));
+    }
+
+    /// <summary>
+    /// Finished interviews of one profile: archived when their row is only on an archive tab, today when their row
+    /// is in the latest Update batch, otherwise current (main tab, or no row).
+    /// </summary>
+    private async Task<(int Current, int Today, int Archived)> CountInterviewsAsync(
+        Guid userId,
+        Guid profileId,
+        IReadOnlyList<string> listingKeys,
+        CancellationToken cancellationToken)
+    {
+        if (listingKeys.Count == 0)
+        {
+            return (0, 0, 0);
+        }
+
+        var mainKeys = (await _projections.ListProfileMainAsync(userId, profileId, cancellationToken))
+            .Select(item => item.ListingKey)
+            .ToHashSet(StringComparer.Ordinal);
+        var archiveKeys = (await _projections.ListProfileArchivesAsync(userId, profileId, cancellationToken))
+            .Select(item => item.ListingKey)
+            .ToHashSet(StringComparer.Ordinal);
+        var batch = await _copies.GetLatestByProfileAsync(userId, profileId, cancellationToken);
+        var todayKeys = batch?.Items.Select(item => item.ListingKey).ToHashSet(StringComparer.Ordinal) ?? [];
+        var archived = listingKeys.Count(key => key.Length > 0 && !mainKeys.Contains(key) && archiveKeys.Contains(key));
+        var today = listingKeys.Count(key => key.Length > 0 && mainKeys.Contains(key) && todayKeys.Contains(key));
+        return (listingKeys.Count - archived, today, archived);
     }
 
     private async Task SyncStatusEventsAsync(
@@ -682,15 +743,27 @@ public sealed class JobFinancialService
             var hour = JobFinancialSnapshot.TruncateToHour(statusEvent.OccurredAt);
             var key = (statusEvent.ProfileId, hour);
             buckets.TryGetValue(key, out var counts);
+            // Interviews are counted from finished interview records below, not from the sheet Status.
             if (string.Equals(statusEvent.Status, "Interview", StringComparison.OrdinalIgnoreCase))
             {
-                counts.Interviews++;
-            }
-            else
-            {
-                counts.Applied++;
+                continue;
             }
 
+            counts.Applied++;
+            buckets[key] = counts;
+        }
+
+        foreach (var interview in await _interviews.ListAsync(userId, cancellationToken))
+        {
+            var heldAt = interview.ScheduledAt ?? interview.StatusChangedAt ?? interview.UpdatedAt;
+            if (interview.Status != JobInterviewStatus.Finished || heldAt < since || heldAt > DateTimeOffset.UtcNow)
+            {
+                continue;
+            }
+
+            var key = (interview.ProfileId, JobFinancialSnapshot.TruncateToHour(heldAt));
+            buckets.TryGetValue(key, out var counts);
+            counts.Interviews++;
             buckets[key] = counts;
         }
 

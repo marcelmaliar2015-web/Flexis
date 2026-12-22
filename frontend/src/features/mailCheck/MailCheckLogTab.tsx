@@ -71,12 +71,16 @@ const sourceFilters: { value: MailCheckLogSource | "all"; label: string }[] = [
   { value: "all", label: "All sources" },
   { value: "auto", label: "Auto-check" },
   { value: "manual", label: "Manual check" },
+  { value: "reader", label: "Mail reader (by you)" },
 ];
 
 const actionFilters: { value: string; label: string }[] = [
   { value: "all", label: "All actions" },
   { value: "pin", label: "Pinned" },
   { value: "trash", label: "Trashed" },
+  { value: "relabel", label: "Label changed" },
+  { value: "unpin", label: "Unpinned" },
+  { value: "restore", label: "Restored" },
   { value: "keep", label: "Left in inbox" },
   { value: "already_checked", label: "Already labeled" },
   { value: "error", label: "Errors" },
@@ -106,6 +110,9 @@ function sourceLabel(source: string): string {
   }
   if (source === "manual") {
     return "Manual";
+  }
+  if (source === "reader") {
+    return "By you";
   }
   return source;
 }

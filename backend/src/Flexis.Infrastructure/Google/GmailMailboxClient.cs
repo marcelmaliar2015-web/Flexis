@@ -186,7 +186,120 @@ internal sealed class GmailMailboxClient : IMailMailbox
         return ToContent(payload);
     }
 
-    public Task ApplyLabelAsync(
+    private const int InlineImageBudget = 4 * 1024 * 1024;
+
+    /// <summary>Gmail message ids never change, so there is nothing to find.</summary>
+    public Task<string?> FindMovedMessageIdAsync(
+        string accessToken,
+        string subject,
+        string from,
+        DateTimeOffset? receivedAt,
+        IReadOnlySet<string> excludeIds,
+        CancellationToken cancellationToken) => Task.FromResult<string?>(null);
+
+    public async Task<MailMessageView> GetMessageViewAsync(
+        string accessToken,
+        string messageId,
+        CancellationToken cancellationToken)
+    {
+        var payload = await SendJson<GmailMessage>(
+            accessToken,
+            HttpMethod.Get,
+            $"{Base}/messages/{Uri.EscapeDataString(messageId)}?format=full",
+            null,
+            cancellationToken);
+        var headers = payload.Payload?.Headers ?? [];
+        var html = FindPart(payload.Payload ?? new GmailPart(), "text/html");
+        var text = FindPart(payload.Payload ?? new GmailPart(), "text/plain");
+        if (string.IsNullOrWhiteSpace(html) && string.IsNullOrWhiteSpace(text))
+        {
+            text = payload.Snippet ?? string.Empty;
+        }
+
+        var attachments = new List<string>();
+        var inline = new List<(string ContentId, string MimeType, string AttachmentId, string? Data)>();
+        CollectParts(payload.Payload, attachments, inline);
+
+        // Inline images (cid:) are separate attachments in Gmail; embed them so logos and pictures show.
+        var budget = InlineImageBudget;
+        foreach (var image in inline)
+        {
+            if (string.IsNullOrEmpty(html) || !html.Contains($"cid:{image.ContentId}", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var data = image.Data;
+            if (string.IsNullOrEmpty(data))
+            {
+                try
+                {
+                    var attachment = await SendJson<GmailBody>(
+                        accessToken,
+                        HttpMethod.Get,
+                        $"{Base}/messages/{Uri.EscapeDataString(messageId)}/attachments/{Uri.EscapeDataString(image.AttachmentId)}",
+                        null,
+                        cancellationToken);
+                    data = attachment.Data;
+                }
+                catch (GoogleOAuthException)
+                {
+                    continue;
+                }
+            }
+
+            if (string.IsNullOrEmpty(data) || data.Length > budget)
+            {
+                continue;
+            }
+
+            budget -= data.Length;
+            var base64 = data.Replace('-', '+').Replace('_', '/');
+            base64 = base64.PadRight(base64.Length + ((4 - base64.Length % 4) % 4), '=');
+            html = html.Replace($"cid:{image.ContentId}", $"data:{image.MimeType};base64,{base64}", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return new MailMessageView(
+            payload.Id ?? messageId,
+            payload.ThreadId ?? string.Empty,
+            Header(headers, "Subject"),
+            Header(headers, "From"),
+            Header(headers, "To"),
+            Header(headers, "Cc"),
+            long.TryParse(payload.InternalDate, out var ms) && ms > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null,
+            html,
+            text,
+            attachments);
+    }
+
+    private static void CollectParts(
+        GmailPart? part,
+        List<string> attachments,
+        List<(string ContentId, string MimeType, string AttachmentId, string? Data)> inline)
+    {
+        if (part is null)
+        {
+            return;
+        }
+
+        var contentId = Header(part.Headers ?? [], "Content-ID").Trim().Trim('<', '>');
+        var isImage = part.MimeType?.StartsWith("image/", StringComparison.OrdinalIgnoreCase) == true;
+        if (isImage && contentId.Length > 0 && (part.Body?.AttachmentId is not null || part.Body?.Data is not null))
+        {
+            inline.Add((contentId, part.MimeType!, part.Body?.AttachmentId ?? string.Empty, part.Body?.Data));
+        }
+        else if (!string.IsNullOrWhiteSpace(part.Filename))
+        {
+            attachments.Add(part.Filename);
+        }
+
+        foreach (var child in part.Parts ?? [])
+        {
+            CollectParts(child, attachments, inline);
+        }
+    }
+
+    public async Task<string> ApplyLabelAsync(
         string accessToken,
         string messageId,
         string labelId,
@@ -215,13 +328,74 @@ internal sealed class GmailMailboxClient : IMailMailbox
             remove.Add("UNREAD");
         }
 
-        return SendJson<object>(
+        await SendJson<object>(
             accessToken,
             HttpMethod.Post,
             $"{Base}/messages/{Uri.EscapeDataString(messageId)}/modify",
             new { addLabelIds = add.Distinct(StringComparer.Ordinal).ToArray(), removeLabelIds = remove.ToArray() },
             cancellationToken);
+        return messageId;
     }
+
+    public async Task<MailMessageState> GetStateAsync(string accessToken, string messageId, CancellationToken cancellationToken)
+    {
+        var message = await SendJson<GmailMessage>(
+            accessToken,
+            HttpMethod.Get,
+            $"{Base}/messages/{Uri.EscapeDataString(messageId)}?format=minimal",
+            null,
+            cancellationToken);
+        var labels = message.LabelIds ?? [];
+        return new MailMessageState(
+            message.Id ?? messageId,
+            labels.Contains("STARRED", StringComparer.Ordinal),
+            !labels.Contains("UNREAD", StringComparer.Ordinal),
+            labels.Contains("TRASH", StringComparer.Ordinal),
+            labels);
+    }
+
+    public Task SetPinnedAsync(string accessToken, string messageId, bool pinned, CancellationToken cancellationToken) =>
+        ModifyAsync(accessToken, messageId, pinned ? ["STARRED"] : [], pinned ? [] : ["STARRED"], cancellationToken);
+
+    public Task SetReadAsync(string accessToken, string messageId, bool read, CancellationToken cancellationToken) =>
+        ModifyAsync(accessToken, messageId, read ? [] : ["UNREAD"], read ? ["UNREAD"] : [], cancellationToken);
+
+    public Task SetLabelAsync(
+        string accessToken,
+        string messageId,
+        IReadOnlyCollection<string> removeLabelIds,
+        string addLabelId,
+        CancellationToken cancellationToken) =>
+        ModifyAsync(
+            accessToken,
+            messageId,
+            [addLabelId],
+            removeLabelIds.Where(id => !string.Equals(id, addLabelId, StringComparison.Ordinal)).ToArray(),
+            cancellationToken);
+
+    public async Task<string> RestoreAsync(string accessToken, string messageId, CancellationToken cancellationToken)
+    {
+        await SendJson<object>(
+            accessToken,
+            HttpMethod.Post,
+            $"{Base}/messages/{Uri.EscapeDataString(messageId)}/untrash",
+            new { },
+            cancellationToken);
+        return messageId;
+    }
+
+    private Task ModifyAsync(
+        string accessToken,
+        string messageId,
+        string[] add,
+        string[] remove,
+        CancellationToken cancellationToken) =>
+        SendJson<object>(
+            accessToken,
+            HttpMethod.Post,
+            $"{Base}/messages/{Uri.EscapeDataString(messageId)}/modify",
+            new { addLabelIds = add, removeLabelIds = remove },
+            cancellationToken);
 
     public Task MarkAsReadAsync(
         string accessToken,
@@ -242,14 +416,15 @@ internal sealed class GmailMailboxClient : IMailMailbox
             cancellationToken);
     }
 
-    public Task TrashAsync(string accessToken, string messageId, CancellationToken cancellationToken)
+    public async Task<string> TrashAsync(string accessToken, string messageId, CancellationToken cancellationToken)
     {
-        return SendJson<object>(
+        await SendJson<object>(
             accessToken,
             HttpMethod.Post,
             $"{Base}/messages/{Uri.EscapeDataString(messageId)}/trash",
             null,
             cancellationToken);
+        return messageId;
     }
 
     public async Task CreateDraftReplyAsync(
@@ -274,11 +449,77 @@ internal sealed class GmailMailboxClient : IMailMailbox
             cancellationToken);
     }
 
+    public async Task<MailTrashPage> ListTrashAsync(
+        string accessToken,
+        string? search,
+        int take,
+        string? pageToken,
+        CancellationToken cancellationToken)
+    {
+        var url = $"{Base}/messages?maxResults={Math.Clamp(take, 1, 100)}&includeSpamTrash=true&labelIds=TRASH";
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            url += $"&q={Uri.EscapeDataString(search.Trim())}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(pageToken))
+        {
+            url += $"&pageToken={Uri.EscapeDataString(pageToken)}";
+        }
+
+        int? total = null;
+        if (string.IsNullOrWhiteSpace(search) && string.IsNullOrWhiteSpace(pageToken))
+        {
+            var trash = await SendJson<GmailLabelCounts>(accessToken, HttpMethod.Get, $"{Base}/labels/TRASH", null, cancellationToken);
+            total = trash.MessagesTotal;
+        }
+
+        var listed = await SendJson<MessageList>(accessToken, HttpMethod.Get, url, null, cancellationToken);
+        var ids = (listed.Messages ?? [])
+            .Select(row => row.Id)
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Cast<string>()
+            .ToList();
+        using var gate = new SemaphoreSlim(6);
+        var loaded = await Task.WhenAll(ids.Select(async id =>
+        {
+            await gate.WaitAsync(cancellationToken);
+            try
+            {
+                var payload = await SendJson<GmailMessage>(
+                    accessToken,
+                    HttpMethod.Get,
+                    $"{Base}/messages/{Uri.EscapeDataString(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date",
+                    null,
+                    cancellationToken);
+                var content = ToContent(payload);
+                return new MailTrashedMessage(
+                    content.Id,
+                    content.ThreadId,
+                    content.Subject,
+                    content.From,
+                    content.ReceivedAt,
+                    content.Snippet,
+                    content.LabelIds,
+                    !content.LabelIds.Contains("UNREAD", StringComparer.Ordinal));
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }));
+        return new MailTrashPage(
+            loaded.OrderByDescending(item => item.ReceivedAt ?? DateTimeOffset.MinValue).ToList(),
+            string.IsNullOrWhiteSpace(listed.NextPageToken) ? null : listed.NextPageToken,
+            total);
+    }
+
     public async Task<IReadOnlyList<MailLabeledMessage>> ListLabeledAsync(
         string accessToken,
         IReadOnlyDictionary<MailCheckLabel, string> labels,
         MailCheckLabel? filter,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DateTimeOffset? receivedBefore = null)
     {
         var wanted = filter is MailCheckLabel one
             ? new[] { one }
@@ -291,7 +532,9 @@ internal sealed class GmailMailboxClient : IMailMailbox
                 continue;
             }
 
-            var url = $"{Base}/messages?maxResults={LabeledPageSize}&includeSpamTrash=true&labelIds={Uri.EscapeDataString(labelId)}";
+            var url = receivedBefore is DateTimeOffset before
+                ? $"{Base}/messages?maxResults={LabeledPageSize}&labelIds={Uri.EscapeDataString(labelId)}&q={Uri.EscapeDataString($"before:{before.ToUnixTimeSeconds()}")}"
+                : $"{Base}/messages?maxResults={LabeledPageSize}&includeSpamTrash=true&labelIds={Uri.EscapeDataString(labelId)}";
             var listed = await SendJson<MessageList>(accessToken, HttpMethod.Get, url, null, cancellationToken);
             foreach (var row in listed.Messages ?? [])
             {
@@ -389,7 +632,10 @@ internal sealed class GmailMailboxClient : IMailMailbox
             date,
             payload.Snippet ?? string.Empty,
             body,
-            payload.LabelIds ?? []);
+            payload.LabelIds ?? [],
+            long.TryParse(payload.InternalDate, out var receivedMs) && receivedMs > 0
+                ? DateTimeOffset.FromUnixTimeMilliseconds(receivedMs)
+                : null);
     }
 
     private static string ReadBody(GmailPart? part)
@@ -534,6 +780,11 @@ internal sealed class GmailMailboxClient : IMailMailbox
         public List<GmailLabel>? Labels { get; set; }
     }
 
+    private sealed class GmailLabelCounts
+    {
+        public int? MessagesTotal { get; set; }
+    }
+
     private sealed class GmailLabel
     {
         public string? Id { get; set; }
@@ -577,6 +828,8 @@ internal sealed class GmailMailboxClient : IMailMailbox
     {
         public string? MimeType { get; set; }
 
+        public string? Filename { get; set; }
+
         public List<GmailHeader>? Headers { get; set; }
 
         public GmailBody? Body { get; set; }
@@ -586,6 +839,8 @@ internal sealed class GmailMailboxClient : IMailMailbox
 
     private sealed class GmailBody
     {
+        public string? AttachmentId { get; set; }
+
         public string? Data { get; set; }
     }
 

@@ -21,6 +21,10 @@ internal sealed class GoogleConnectionConfiguration : IEntityTypeConfiguration<G
         builder.Property(connection => connection.DriveProfilesFolderId).HasMaxLength(128);
         builder.Property(connection => connection.DriveSourcesFolderId).HasMaxLength(128);
         builder.HasIndex(connection => connection.UserId).IsUnique();
+        builder.HasOne<GoogleClientCredentials>()
+            .WithMany()
+            .HasForeignKey(connection => connection.GoogleClientCredentialId)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<User>()
             .WithMany()
             .HasForeignKey(connection => connection.UserId)

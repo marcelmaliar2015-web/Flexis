@@ -4,14 +4,16 @@ public enum OAuthConnectTarget
 {
     JobApplication = 0,
     MailCheck = 1,
+    JobApplicationFallback = 2,
 }
 
 public sealed record GoogleOAuthPending(
     Guid UserId,
     string CodeVerifier,
     string ReturnUrl,
-    OAuthConnectTarget Target = OAuthConnectTarget.JobApplication,
-    string? Scopes = null);
+    OAuthConnectTarget Target,
+    string Scopes,
+    Guid? ClientCredentialId);
 
 public sealed record GoogleOAuthTokenSet(
     string AccessToken,

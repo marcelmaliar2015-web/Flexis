@@ -1,60 +1,97 @@
 import { useQuery } from "@tanstack/react-query";
+import { applicationsQueryKey, getApplications } from "@/shared/api/applications";
+import { automationPipelinesQueryKey, getAutomationPipelines } from "@/shared/api/automation";
 import { getJobFinancialBoard, jobFinancialQueryKey } from "@/shared/api/financial";
 import { getGoogleConnection, googleConnectionQueryKey } from "@/shared/api/google";
 import { getHealthStatus, healthQueryKey } from "@/shared/api/health";
+import { jobApplicationLogsQueryKey, listJobApplicationLogs } from "@/shared/api/jobApplicationLogs";
+import { getJobright, jobrightQueryKey } from "@/shared/api/jobright";
 import {
-  jobApplicationLogsQueryKey,
-  listJobApplicationLogs,
-} from "@/shared/api/jobApplicationLogs";
+  getMailCheckNeedAction,
+  getMailCheckSettings,
+  mailCheckNeedActionQueryKey,
+  mailCheckSettingsQueryKey,
+} from "@/shared/api/mailCheck";
 import { getJobPipelineBoard, jobPipelineQueryKey } from "@/shared/api/pipeline";
-import { listUsers, usersQueryKey } from "@/shared/api/users";
+import { jobResumeRunsQueryKey, listJobResumeRuns } from "@/shared/api/resume";
+import { getUsageSummary, usageRootQueryKey } from "@/shared/api/usage";
 import { useAuth } from "@/shared/auth/AuthProvider";
 import type { JobApplicationLogQuery } from "@/shared/types/jobApplication";
+import type { UsageQuery } from "@/shared/types/usage";
 
-const dashboardLogsQuery: JobApplicationLogQuery = {
-  page: 1,
-  pageSize: 100,
-};
+const recentLogsQuery: JobApplicationLogQuery = { page: 1, pageSize: 8 };
 
-export function useDashboardData() {
+const usageThisMonth: UsageQuery = { range: "month", key: "", feature: "", purpose: "", model: "", profileId: "" };
+
+/**
+ * Every query the dashboard reads. Keys are the same ones the detail pages use, so opening the dashboard
+ * after another page is instant and both stay in sync. Each section renders on its own query, so one slow
+ * or failing source never blanks the whole page.
+ */
+export function useDashboardData(timeZone: string) {
   const auth = useAuth();
   const isAdmin = auth.user?.role === "Admin";
 
-  const healthQuery = useQuery({
-    queryKey: healthQueryKey,
-    queryFn: getHealthStatus,
+  const google = useQuery({ queryKey: googleConnectionQueryKey, queryFn: getGoogleConnection });
+  const connected = google.data?.connected === true;
+
+  const health = useQuery({ queryKey: healthQueryKey, queryFn: getHealthStatus, refetchInterval: 120_000 });
+  const pipeline = useQuery({ queryKey: jobPipelineQueryKey, queryFn: getJobPipelineBoard, enabled: connected });
+  const financial = useQuery({ queryKey: jobFinancialQueryKey, queryFn: getJobFinancialBoard, enabled: connected });
+  const applications = useQuery({
+    queryKey: applicationsQueryKey(null),
+    queryFn: () => getApplications(null),
+    enabled: connected,
+    // Mail matching makes this the heaviest call on the page; a minute-old copy is fine for an overview.
+    staleTime: 60_000,
   });
-  const googleQuery = useQuery({
-    queryKey: googleConnectionQueryKey,
-    queryFn: getGoogleConnection,
+  const jobright = useQuery({
+    queryKey: jobrightQueryKey,
+    queryFn: getJobright,
+    refetchInterval: (query) => (query.state.data?.running ? 2_000 : 60_000),
   });
-  const pipelineQuery = useQuery({
-    queryKey: jobPipelineQueryKey,
-    queryFn: getJobPipelineBoard,
+  const automation = useQuery({
+    queryKey: automationPipelinesQueryKey,
+    queryFn: getAutomationPipelines,
+    refetchInterval: (query) => (query.state.data?.running ? 2_000 : 60_000),
   });
-  const financialQuery = useQuery({
-    queryKey: jobFinancialQueryKey,
-    queryFn: getJobFinancialBoard,
+  const resumeRuns = useQuery({
+    queryKey: jobResumeRunsQueryKey,
+    queryFn: listJobResumeRuns,
+    enabled: connected,
+    refetchInterval: (query) => ((query.state.data ?? []).some((run) => run.state === "running") ? 2_500 : 60_000),
   });
-  const logsQuery = useQuery({
-    queryKey: jobApplicationLogsQueryKey(dashboardLogsQuery),
-    queryFn: () => listJobApplicationLogs(dashboardLogsQuery),
+  const mail = useQuery({ queryKey: mailCheckSettingsQueryKey, queryFn: getMailCheckSettings });
+  const needAction = useQuery({ queryKey: mailCheckNeedActionQueryKey, queryFn: getMailCheckNeedAction });
+  const usage = useQuery({
+    queryKey: [...usageRootQueryKey, "dashboard", timeZone],
+    queryFn: () => getUsageSummary(usageThisMonth, "day", timeZone),
+    refetchInterval: 300_000,
+  });
+  const logs = useQuery({
+    queryKey: jobApplicationLogsQueryKey(recentLogsQuery),
+    queryFn: () => listJobApplicationLogs(recentLogsQuery),
     select: (page) => page.items,
-  });
-  const usersQuery = useQuery({
-    queryKey: usersQueryKey,
-    queryFn: listUsers,
-    enabled: isAdmin,
+    refetchInterval: 60_000,
   });
 
   return {
     user: auth.user,
     isAdmin,
-    healthQuery,
-    googleQuery,
-    pipelineQuery,
-    financialQuery,
-    logsQuery,
-    usersQuery,
+    connected,
+    google,
+    health,
+    pipeline,
+    financial,
+    applications,
+    jobright,
+    automation,
+    resumeRuns,
+    mail,
+    needAction,
+    usage,
+    logs,
   };
 }
+
+export type DashboardData = ReturnType<typeof useDashboardData>;

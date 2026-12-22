@@ -140,7 +140,7 @@ export function TimeZoneClock() {
   }
 
   function applyZone(nextZone: string) {
-    if (nextZone === resolveSavedZone(user.timeZoneId) && user.timeZoneId.trim().length > 0) {
+    if (user && nextZone === resolveSavedZone(user.timeZoneId) && user.timeZoneId.trim().length > 0) {
       setDraftZone(nextZone);
       return;
     }

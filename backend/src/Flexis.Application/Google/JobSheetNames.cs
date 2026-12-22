@@ -6,6 +6,12 @@ public static class JobSheetNames
 {
     public const string ProfileInfoTab = "Profile";
 
+    /// <summary>The main listings tab of a profile workbook (named after the profile).</summary>
+    public static string ProfileMainTab(string profileTitle)
+    {
+        return Flexis.Application.JobApplication.JobCatalogRules.SheetTabName(profileTitle);
+    }
+
     public static bool IsProfileInfoTab(string? name)
     {
         return string.Equals(name, ProfileInfoTab, StringComparison.Ordinal);

@@ -51,7 +51,7 @@ export const mailCheckRunStages: MailCheckRunStage[] = [
   {
     id: "classify",
     label: "Classify",
-    description: "OpenAI picks one label from your prompt",
+    description: "The AI model (OpenAI or Claude) picks one label from your prompt",
     timingKey: "classifyMs",
   },
   {

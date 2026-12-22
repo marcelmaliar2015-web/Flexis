@@ -14,7 +14,8 @@ public sealed record JobSearchRequest(
     string? Position,
     string? Link,
     string? Jd,
-    string? Status);
+    string? Status,
+    string? Id = null);
 
 public sealed record JobSearchHitDto(
     int Rank,
@@ -29,7 +30,9 @@ public sealed record JobSearchHitDto(
     string Issue,
     string Source,
     string SpreadsheetUrl,
-    Guid? ProfileId);
+    Guid? ProfileId,
+    string ListingId,
+    string ResumeUrl);
 
 public sealed record JobSearchResultDto(
     IReadOnlyList<JobSearchHitDto> Items,

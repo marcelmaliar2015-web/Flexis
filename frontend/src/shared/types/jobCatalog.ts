@@ -15,6 +15,9 @@ export type JobCatalogKind = "profiles" | "sources";
 export type SourceLocation = {
   sheetId: number;
   name: string;
+  rows?: number | null;
+  lastAdded?: string | null;
+  addedColumn?: boolean | null;
 };
 
 export type ProfileInfo = {

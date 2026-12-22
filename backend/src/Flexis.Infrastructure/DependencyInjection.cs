@@ -1,3 +1,4 @@
+using Flexis.Application.Ai;
 using Flexis.Application.Auth;
 using Flexis.Application.Diagnostics;
 using Flexis.Application.Google;
@@ -9,7 +10,9 @@ using Flexis.Infrastructure.Diagnostics;
 using Flexis.Infrastructure.Google;
 using Flexis.Infrastructure.MailCheck;
 using Flexis.Infrastructure.Microsoft;
+using Flexis.Infrastructure.Claude;
 using Flexis.Infrastructure.OpenAi;
+using Flexis.Infrastructure.Resume;
 using Flexis.Infrastructure.Persistence.Mongo;
 using Flexis.Infrastructure.Persistence.Postgres;
 using Flexis.Infrastructure.Persistence.Postgres.Google;
@@ -74,13 +77,29 @@ public static class DependencyInjection
         services.AddHttpClient<IGoogleOAuthGateway, GoogleOAuthClient>();
         services.AddHttpClient<IMicrosoftOAuthGateway, MicrosoftOAuthClient>()
             .ConfigurePrimaryHttpMessageHandler(CreateProxyHttpHandler);
-        services.AddHttpClient<IGoogleSheetsWorkspace, GoogleSheetsClient>();
-        services.AddHttpClient<IGoogleDriveGateway, GoogleDriveClient>();
-        services.AddHttpClient<GmailMailboxClient>();
+        services.AddTransient<GoogleSheetsQuotaFallbackHandler>();
+        services.AddTransient<GoogleTokenExpiryRetryHandler>();
+        services.AddTransient<GoogleTransientRetryHandler>();
+        services.AddHttpClient<IGoogleSheetsWorkspace, GoogleSheetsClient>()
+            .AddHttpMessageHandler<GoogleTransientRetryHandler>()
+            .AddHttpMessageHandler<GoogleTokenExpiryRetryHandler>()
+            .AddHttpMessageHandler<GoogleSheetsQuotaFallbackHandler>();
+        services.AddHttpClient<IGoogleDriveGateway, GoogleDriveClient>()
+            .AddHttpMessageHandler<GoogleTransientRetryHandler>()
+            .AddHttpMessageHandler<GoogleTokenExpiryRetryHandler>();
+        services.AddHttpClient<GmailMailboxClient>()
+            .AddHttpMessageHandler<GoogleTransientRetryHandler>();
         services.AddHttpClient<OutlookMailboxClient>()
             .ConfigurePrimaryHttpMessageHandler(CreateProxyHttpHandler);
         services.AddScoped<IMailMailboxGateway, MailMailboxGateway>();
-        services.AddHttpClient<IOpenAiGateway, OpenAiClient>();
+        services.AddSingleton<Flexis.Application.Resume.IResumePdfRenderer, QuestResumePdfRenderer>();
+        services.AddHttpClient<OpenAiClient>();
+        services.AddHttpClient<ClaudeClient>();
+        services.AddHttpClient<Flexis.Application.JobApplication.Jobright.IJobrightGateway, Flexis.Infrastructure.Jobright.JobrightClient>();
+        services.AddTransient<IMailClassifierGateway>(provider => provider.GetRequiredService<OpenAiClient>());
+        services.AddTransient<IMailClassifierGateway>(provider => provider.GetRequiredService<ClaudeClient>());
+        services.AddTransient<IAiJsonGateway>(provider => provider.GetRequiredService<OpenAiClient>());
+        services.AddTransient<IAiJsonGateway>(provider => provider.GetRequiredService<ClaudeClient>());
         services.AddSingleton<IGoogleTokenProtector, AesGoogleTokenProtector>();
         services.AddSingleton<IIssueLog, FileIssueLog>();
         services.AddSingleton<IGoogleOAuthStateStore, MemoryGoogleOAuthStateStore>();
@@ -88,10 +107,20 @@ public static class DependencyInjection
         services.AddSingleton<IFrontendOrigins, ConfigurationFrontendOrigins>();
         services.AddScoped<IGoogleConnectionRepository, GoogleConnectionRepository>();
         services.AddScoped<IGoogleClientCredentialStore, GoogleClientCredentialStore>();
+        services.AddScoped<IGoogleFallbackGrantRepository, GoogleFallbackGrantRepository>();
         services.AddScoped<IMicrosoftClientCredentialStore, MicrosoftClientCredentialStore>();
         services.AddScoped<IJobCatalogRepository, JobCatalogRepository>();
+        services.AddScoped<Flexis.Application.JobApplication.Jobright.IJobrightConnectionRepository, Flexis.Infrastructure.Persistence.Postgres.JobApplication.JobrightConnectionRepository>();
+        services.AddScoped<Flexis.Application.JobApplication.IJobListingIdentityRepository, Flexis.Infrastructure.Persistence.Postgres.JobApplication.JobListingIdentityRepository>();
+        services.AddScoped<Flexis.Application.JobApplication.IJobInterviewRepository, Flexis.Infrastructure.Persistence.Postgres.JobApplication.JobInterviewRepository>();
+        services.AddScoped<Flexis.Application.Notifications.IUserNotificationRepository, Flexis.Infrastructure.Persistence.Postgres.UserNotificationRepository>();
+        services.AddScoped<Flexis.Application.Ai.IAiApiKeyRepository, Flexis.Infrastructure.Persistence.Postgres.Ai.AiApiKeyRepository>();
+        services.AddScoped<Flexis.Application.Ai.IAiUsageRepository, Flexis.Infrastructure.Persistence.Postgres.Ai.AiUsageRepository>();
         services.AddScoped<IJobPipelineRepository, JobPipelineRepository>();
         services.AddScoped<IJobProfileBannedRepository, JobProfileBannedRepository>();
+        services.AddScoped<IProfileStatusUnlockRepository, ProfileStatusUnlockRepository>();
+        services.AddScoped<IJobFinancialInvoiceRepository, JobFinancialInvoiceRepository>();
+        services.AddSingleton<IStatusUnlockSource, ProfileStatusUnlockSource>();
         services.AddScoped<IJobFinancialSettingsRepository, JobFinancialSettingsRepository>();
         services.AddScoped<IJobFinancialSnapshotRepository, JobFinancialSnapshotRepository>();
         services.AddScoped<IJobProfileStatisticsSnapshotRepository, JobProfileStatisticsSnapshotRepository>();
@@ -103,11 +132,18 @@ public static class DependencyInjection
         services.AddScoped<IJobApplicationLogRepository, JobApplicationLogRepository>();
         services.AddScoped<IMailCheckSettingsRepository, MailCheckSettingsRepository>();
         services.AddScoped<IMailCheckProcessedMessageRepository, MailCheckProcessedMessageRepository>();
+        services.AddScoped<IMailCheckMessageQuery, MailCheckMessageQuery>();
         services.AddScoped<IMailCheckActionLogRepository, MailCheckActionLogRepository>();
         services.AddScoped<IMailCheckUsageHourRepository, MailCheckUsageHourRepository>();
         services.AddScoped<IMailConnectionRepository, MailConnectionRepository>();
         services.AddScoped<IMailCheckScanStateRepository, MailCheckScanStateRepository>();
         services.AddHostedService<MailCheckAutoCheckWorker>();
+        services.AddHostedService<JobResumeGenerationWorker>();
+        services.AddHostedService<Flexis.Infrastructure.Jobright.JobrightFetchWorker>();
+        services.AddHostedService<Flexis.Infrastructure.Automation.PipelineAutomationWorker>();
+        services.AddHostedService<Flexis.Infrastructure.Automation.ProfileSheetLayoutWorker>();
+        services.AddHostedService<Flexis.Infrastructure.Automation.ApplicationTrackingWorker>();
+        services.AddScoped<Flexis.Application.Automation.IPipelineAutomationRepository, Flexis.Infrastructure.Persistence.Postgres.Automation.PipelineAutomationRepository>();
 
         services.AddSingleton<IMongoClient>(serviceProvider =>
         {

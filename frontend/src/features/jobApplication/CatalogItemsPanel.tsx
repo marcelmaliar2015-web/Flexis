@@ -18,9 +18,11 @@ import Typography from "@mui/material/Typography";
 import { styled } from "@mui/material/styles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { Link as RouterLink } from "react-router-dom";
+import { formatRate } from "@/features/jobApplication/financialUi";
 import { ProfileInfoFields } from "@/features/jobApplication/ProfileInfoFields";
-import { ProfileResumeFields } from "@/features/jobApplication/ProfileResumeFields";
 import { refreshJobApplicationWorkspace } from "@/features/jobApplication/refreshWorkspace";
+import { jobResumeQueryKey } from "@/shared/api/resume";
 import { userFacingError } from "@/shared/api/errors";
 import {
   createJobCatalogItem,
@@ -34,9 +36,10 @@ import {
 } from "@/shared/api/jobCatalog";
 import { jobPipelineQueryKey } from "@/shared/api/pipeline";
 import { isQueryLoading } from "@/shared/api/queryState";
-import { getJobResumeBoard, jobResumeQueryKey } from "@/shared/api/resume";
 import { formatDateMedium } from "@/shared/time/formatTime";
 import { useTimeZone } from "@/shared/time/useTimeZone";
+import { appPaths } from "@/shared/config/paths";
+import type { JobFinancialRow } from "@/shared/types/jobApplication";
 import { emptyProfileInfo, type JobCatalogItem, type JobCatalogKind } from "@/shared/types/jobCatalog";
 
 const Panel = styled(Box)(({ theme }) => ({
@@ -66,7 +69,34 @@ type CatalogItemsPanelProps = {
   heading: string;
   itemLabel: string;
   actionsEnabled: boolean;
+  description?: string;
+  pairings?: JobFinancialRow[];
 };
+
+function ProfilePairings({ pairings }: { pairings: JobFinancialRow[] }) {
+  if (pairings.length === 0) {
+    return (
+      <Typography variant="body2" color="text.secondary">
+        Not paired. Add a pipeline row on Operations.
+      </Typography>
+    );
+  }
+
+  return (
+    <Stack spacing={0.5}>
+      {pairings.map((pairing) => (
+        <Link
+          key={pairing.entryId}
+          component={RouterLink}
+          to={appPaths.jobApplicationProfile(pairing.entryId)}
+          variant="body2"
+        >
+          {`${pairing.sourceLabel} · apply ${formatRate(pairing.applyRate)} · bonus ${formatRate(pairing.bonusRate)}`}
+        </Link>
+      ))}
+    </Stack>
+  );
+}
 
 function errorMessage(error: unknown): string | null {
   return userFacingError(error);
@@ -77,6 +107,8 @@ export function CatalogItemsPanel({
   heading,
   itemLabel,
   actionsEnabled,
+  description,
+  pairings,
 }: CatalogItemsPanelProps) {
   const timeZone = useTimeZone();
   const queryClient = useQueryClient();
@@ -132,6 +164,7 @@ export function CatalogItemsPanel({
 
   const items = itemsQuery.data ?? [];
   const itemsLoading = isQueryLoading(itemsQuery.data, itemsQuery.isPending);
+  const columnCount = pairings ? 5 : 4;
 
   return (
     <Stack spacing={2}>
@@ -140,10 +173,18 @@ export function CatalogItemsPanel({
         spacing={2}
         sx={{ alignItems: "flex-start", justifyContent: "space-between" }}
       >
-        <Typography variant="h6" component="h2">
-          {heading}
-        </Typography>
+        <Stack spacing={0.5}>
+          <Typography variant="h6" component="h2">
+            {heading}
+          </Typography>
+          {description ? (
+            <Typography variant="body2" color="text.secondary">
+              {description}
+            </Typography>
+          ) : null}
+        </Stack>
         <Button
+          sx={{ flexShrink: 0 }}
           disabled={!actionsEnabled}
           onClick={() => {
             setFormError(null);
@@ -159,6 +200,7 @@ export function CatalogItemsPanel({
             <TableHead>
               <TableRow>
                 <TableCell>Title</TableCell>
+                {pairings ? <TableCell>Pipeline</TableCell> : null}
                 <TableCell>Created</TableCell>
                 <TableCell>URL</TableCell>
                 <TableCell>Actions</TableCell>
@@ -167,7 +209,7 @@ export function CatalogItemsPanel({
             <TableBody>
               {itemsLoading ? (
                 <TableRow>
-                  <TableCell colSpan={4}>
+                  <TableCell colSpan={columnCount}>
                     <Typography variant="body2" color="text.secondary">
                       Loading…
                     </Typography>
@@ -175,7 +217,7 @@ export function CatalogItemsPanel({
                 </TableRow>
               ) : items.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={4}>
+                  <TableCell colSpan={columnCount}>
                     <Typography variant="body2" color="text.secondary">
                       {`No ${itemLabel}s yet.`}
                     </Typography>
@@ -185,6 +227,11 @@ export function CatalogItemsPanel({
                 items.map((item) => (
                 <TableRow key={item.id} hover>
                   <TableCell>{item.title}</TableCell>
+                  {pairings ? (
+                    <TableCell>
+                      <ProfilePairings pairings={pairings.filter((pairing) => pairing.profileId === item.id)} />
+                    </TableCell>
+                  ) : null}
                   <TableCell>{formatDateMedium(item.createdAt, timeZone)}</TableCell>
                   <TableCell>
                     {item.url ? <SheetUrl url={item.url} /> : "—"}
@@ -309,17 +356,9 @@ function CatalogEditorDialog({
 }: CatalogEditorDialogProps) {
   const isEdit = editor.mode === "edit";
   const isProfileCreate = kind === "profiles" && !isEdit;
+  const timeZone = useTimeZone();
   const [title, setTitle] = useState(isEdit ? editor.item.title : "");
   const [profileInfo, setProfileInfo] = useState(emptyProfileInfo);
-  const [prompt, setPrompt] = useState("");
-  const [resumeStyle, setResumeStyle] = useState<number | "">("");
-  const [owner, setOwner] = useState("");
-  const resumeBoardQuery = useQuery({
-    queryKey: jobResumeQueryKey,
-    queryFn: getJobResumeBoard,
-    enabled: isProfileCreate,
-  });
-  const ownerOptions = resumeBoardQuery.data?.ownerOptions ?? [];
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -328,11 +367,6 @@ function CatalogEditorDialog({
         onCreate({
           title,
           info: profileInfo,
-          resume: {
-            prompt,
-            resumeStyle: resumeStyle === "" ? null : resumeStyle,
-            owner: owner.trim().length > 0 ? owner.trim() : null,
-          },
         });
         return;
       }
@@ -371,25 +405,6 @@ function CatalogEditorDialog({
                 <ProfileInfoFields
                   value={profileInfo}
                   onChange={setProfileInfo}
-                  disabled={isSaving}
-                />
-                <Stack spacing={0.5}>
-                  <Typography variant="subtitle1" component="h3">
-                    Resume generation
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Optional prompt, resume style, and owner. Saved the same way as on the Resume
-                    generation tab.
-                  </Typography>
-                </Stack>
-                <ProfileResumeFields
-                  prompt={prompt}
-                  resumeStyle={resumeStyle}
-                  owner={owner}
-                  ownerOptions={ownerOptions}
-                  onPromptChange={setPrompt}
-                  onResumeStyleChange={setResumeStyle}
-                  onOwnerChange={setOwner}
                   disabled={isSaving}
                 />
               </>

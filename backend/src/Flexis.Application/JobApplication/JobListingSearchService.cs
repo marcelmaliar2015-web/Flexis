@@ -22,6 +22,7 @@ public sealed class JobListingSearchService
     private readonly IGoogleDriveGateway _drive;
     private readonly IGoogleSheetsWorkspace _sheets;
     private readonly JobListingProjectionService _projections;
+    private readonly JobListingIdentityService _identities;
 
     public JobListingSearchService(
         IJobCatalogRepository catalog,
@@ -29,8 +30,10 @@ public sealed class JobListingSearchService
         GoogleDriveLayoutService driveLayout,
         IGoogleDriveGateway drive,
         IGoogleSheetsWorkspace sheets,
-        JobListingProjectionService projections)
+        JobListingProjectionService projections,
+        JobListingIdentityService identities)
     {
+        _identities = identities;
         _catalog = catalog;
         _tokens = tokens;
         _driveLayout = driveLayout;
@@ -85,6 +88,13 @@ public sealed class JobListingSearchService
         var queryLink = NormalizeOptional(request.Link);
         var queryJd = NormalizeOptional(request.Jd);
         var queryStatus = NormalizeOptional(request.Status);
+        var queryIdText = NormalizeOptional(request.Id);
+        int? queryId = null;
+        if (queryIdText is not null)
+        {
+            queryId = JobListingIdentity.ParseCode(queryIdText)
+                ?? throw new ValidationFailedException($"\"{queryIdText}\" isn't a job ID. Enter it like FX-00123 (or just 123).");
+        }
 
         var projected = await _projections.ListByUserAsync(userId, cancellationToken);
         if (projected.Count == 0)
@@ -93,11 +103,26 @@ public sealed class JobListingSearchService
             projected = await _projections.ListByUserAsync(userId, cancellationToken);
         }
 
+        var identities = await _identities.EnsureAsync(userId, cancellationToken);
+        var identityByKey = identities.ToDictionary(item => (item.ProfileId, item.ListingKey));
+        var matchedIdentities = new HashSet<Guid>();
+
         var candidates = new List<ScoredCandidate>();
         var scanned = 0;
         foreach (var row in projected)
         {
             scanned++;
+            JobListingIdentity? identity = null;
+            if (row.ProfileId is Guid rowProfileId)
+            {
+                identityByKey.TryGetValue((rowProfileId, row.ListingKey), out identity);
+            }
+
+            if (queryId is not null && identity?.Number != queryId)
+            {
+                continue;
+            }
+
             var score = JobListingSearchRanker.Score(
                 row.ProfileName,
                 row.CompanyName,
@@ -126,6 +151,11 @@ public sealed class JobListingSearchService
                 spreadsheetUrl = profile.Url;
             }
 
+            if (identity is not null)
+            {
+                matchedIdentities.Add(identity.Id);
+            }
+
             candidates.Add(new ScoredCandidate(
                 score.Value,
                 row.ProfileName,
@@ -138,7 +168,48 @@ public sealed class JobListingSearchService
                 row.Issue,
                 SourceLabel(row),
                 spreadsheetUrl,
-                profileId));
+                profileId,
+                identity?.Code ?? string.Empty,
+                ResumeUrl(row.Download, identity)));
+        }
+
+        // An ID whose row is no longer on any sheet still resolves, from what Flexis stored when it was given.
+        if (queryId is not null
+            && identities.FirstOrDefault(item => item.Number == queryId) is { } stored
+            && !matchedIdentities.Contains(stored.Id))
+        {
+            var storedProfile = profiles.GetValueOrDefault(stored.ProfileId);
+            var score = JobListingSearchRanker.Score(
+                storedProfile?.Title ?? stored.ProfileName,
+                stored.CompanyName,
+                stored.Position,
+                stored.Link,
+                string.Empty,
+                string.Empty,
+                queryProfile,
+                queryCompany,
+                queryPosition,
+                queryLink,
+                queryJd,
+                queryStatus);
+            if (score is not null)
+            {
+                candidates.Add(new ScoredCandidate(
+                    score.Value,
+                    storedProfile?.Title ?? stored.ProfileName,
+                    stored.CompanyName,
+                    stored.Position,
+                    stored.Link,
+                    string.Empty,
+                    stored.ResumeUrl,
+                    string.Empty,
+                    string.Empty,
+                    "id-record",
+                    storedProfile?.Url ?? searchBase.SpreadsheetUrl,
+                    stored.ProfileId,
+                    stored.Code,
+                    stored.ResumeUrl));
+            }
         }
 
         var ranked = candidates
@@ -159,7 +230,9 @@ public sealed class JobListingSearchService
                 item.Issue,
                 item.Source,
                 item.SpreadsheetUrl,
-                item.ProfileId))
+                item.ProfileId,
+                item.ListingId,
+                item.ResumeUrl))
             .ToList();
 
         return new JobSearchResultDto(ranked, scanned, searchBase.SpreadsheetUrl);
@@ -223,5 +296,20 @@ public sealed class JobListingSearchService
         string Issue,
         string Source,
         string SpreadsheetUrl,
-        Guid? ProfileId);
+        Guid? ProfileId,
+        string ListingId,
+        string ResumeUrl);
+
+    /// <summary>The row's Download link when it is a URL, else the one stored with the job ID.</summary>
+    private static string ResumeUrl(string download, JobListingIdentity? identity)
+    {
+        var value = download.Trim();
+        if (value.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            return value;
+        }
+
+        return identity?.ResumeUrl ?? string.Empty;
+    }
 }

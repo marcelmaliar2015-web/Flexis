@@ -179,8 +179,8 @@ export function MailCheckAutoStatus() {
         anchorEl={anchor}
         open={open}
         onClose={closeMenu}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-        transformOrigin={{ vertical: "top", horizontal: "right" }}
+        anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
+        transformOrigin={{ vertical: "top", horizontal: "left" }}
       >
         <StatusIdentity>
           <Stack spacing={1}>

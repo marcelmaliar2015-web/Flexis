@@ -22,6 +22,11 @@ public static class FlexisDriveLayout
 
     public const string JobMasterDescription = "Flexis job master workbook for resume generation profile management.";
 
+    public const string ResumesName = "Resumes";
+
+    public const string ResumesDescription =
+        "Generated resume PDFs, one folder per profile. Files are shared as anyone with the link can view.";
+
     public const string SearchBaseFileName = "search-base";
 
     public const string SearchBaseSheetName = "Main";
@@ -36,8 +41,25 @@ public sealed record FlexisDriveFolders(
     string ProfilesFolderId,
     string SourcesFolderId);
 
+public sealed record DriveUploadedFile(string FileId, string WebViewLink);
+
 public interface IGoogleDriveGateway
 {
+    Task<DriveUploadedFile> UploadFileAsync(
+        string accessToken,
+        string name,
+        string mimeType,
+        byte[] content,
+        string parentFolderId,
+        string description,
+        CancellationToken cancellationToken);
+
+    /// <summary>Shares a file as "anyone with the link can view".</summary>
+    Task MakeFilePublicAsync(string accessToken, string fileId, CancellationToken cancellationToken);
+
+    /// <summary>Moves a file Flexis created to the trash. Missing files are ignored.</summary>
+    Task TrashFileAsync(string accessToken, string fileId, CancellationToken cancellationToken);
+
     Task<bool> FolderIsActiveAsync(string accessToken, string folderId, CancellationToken cancellationToken);
 
     Task<string> CreateFolderAsync(

@@ -158,7 +158,213 @@ internal sealed class OutlookMailboxClient : IMailMailbox
         return ToContent(payload, labels);
     }
 
-    public async Task ApplyLabelAsync(
+    private const int InlineImageBudget = 4 * 1024 * 1024;
+
+    public async Task<string?> FindMovedMessageIdAsync(
+        string accessToken,
+        string subject,
+        string from,
+        DateTimeOffset? receivedAt,
+        IReadOnlySet<string> excludeIds,
+        CancellationToken cancellationToken)
+    {
+        var sender = ExtractAddress(from);
+        string url;
+        if (receivedAt is { } at)
+        {
+            var start = at.UtcDateTime.AddSeconds(-2).ToString("yyyy-MM-ddTHH:mm:ssZ");
+            var end = at.UtcDateTime.AddSeconds(2).ToString("yyyy-MM-ddTHH:mm:ssZ");
+            url = $"{GraphBase}/me/messages?$top=10&$select=id,subject,from,receivedDateTime&$filter=receivedDateTime ge {start} and receivedDateTime le {end}";
+        }
+        else if (!string.IsNullOrWhiteSpace(subject))
+        {
+            // No arrival time on record: look up the exact subject, then match the sender.
+            var escaped = subject.Trim().Replace("'", "''");
+            url = $"{GraphBase}/me/messages?$top=25&$select=id,subject,from,receivedDateTime&$filter={Uri.EscapeDataString($"subject eq '{escaped}'")}";
+        }
+        else
+        {
+            return null;
+        }
+
+        MessageList list;
+        try
+        {
+            list = await SendJson<MessageList>(accessToken, HttpMethod.Get, url, null, cancellationToken);
+        }
+        catch (MicrosoftOAuthException)
+        {
+            return null;
+        }
+
+        return (list.Value ?? [])
+            .Where(item => string.Equals((item.Subject ?? string.Empty).Trim(), subject.Trim(), StringComparison.Ordinal))
+            .Where(item => sender.Length == 0
+                || string.Equals(item.From?.EmailAddress?.Address, sender, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(item => item.ReceivedDateTime, StringComparer.Ordinal)
+            .Select(item => item.Id)
+            .FirstOrDefault(id => !string.IsNullOrEmpty(id) && !excludeIds.Contains(id));
+    }
+
+    private static string ExtractAddress(string from)
+    {
+        var start = from.LastIndexOf('<');
+        var end = from.LastIndexOf('>');
+        return start >= 0 && end > start ? from[(start + 1)..end].Trim() : from.Trim();
+    }
+
+    public async Task<MailMessageView> GetMessageViewAsync(
+        string accessToken,
+        string messageId,
+        CancellationToken cancellationToken)
+    {
+        var payload = await SendJson<GraphViewMessage>(
+            accessToken,
+            HttpMethod.Get,
+            $"{GraphBase}/me/messages/{Uri.EscapeDataString(messageId)}?$select=id,conversationId,subject,from,toRecipients,ccRecipients,receivedDateTime,body,bodyPreview,hasAttachments",
+            null,
+            cancellationToken);
+        var isHtml = string.Equals(payload.Body?.ContentType, "html", StringComparison.OrdinalIgnoreCase);
+        var html = isHtml ? payload.Body?.Content ?? string.Empty : string.Empty;
+        var text = isHtml ? string.Empty : payload.Body?.Content ?? payload.BodyPreview ?? string.Empty;
+        var attachments = new List<string>();
+        if (payload.HasAttachments == true || html.Contains("cid:", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var list = await SendJson<GraphAttachmentList>(
+                    accessToken,
+                    HttpMethod.Get,
+                    $"{GraphBase}/me/messages/{Uri.EscapeDataString(messageId)}/attachments?$select=id,name,contentType,isInline,size",
+                    null,
+                    cancellationToken);
+                var budget = InlineImageBudget;
+                foreach (var item in list.Value ?? [])
+                {
+                    if (item.IsInline != true || !html.Contains("cid:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!string.IsNullOrWhiteSpace(item.Name) && item.IsInline != true)
+                        {
+                            attachments.Add(item.Name);
+                        }
+
+                        continue;
+                    }
+
+                    if (item.Size is > 0 && item.Size > budget)
+                    {
+                        continue;
+                    }
+
+                    // Inline images (cid:) need the bytes, which the list does not return.
+                    var full = await SendJson<GraphAttachment>(
+                        accessToken,
+                        HttpMethod.Get,
+                        $"{GraphBase}/me/messages/{Uri.EscapeDataString(messageId)}/attachments/{Uri.EscapeDataString(item.Id ?? string.Empty)}",
+                        null,
+                        cancellationToken);
+                    if (string.IsNullOrEmpty(full.ContentBytes) || string.IsNullOrEmpty(full.ContentId)
+                        || full.ContentBytes.Length > budget)
+                    {
+                        continue;
+                    }
+
+                    budget -= full.ContentBytes.Length;
+                    html = html.Replace(
+                        $"cid:{full.ContentId.Trim('<', '>')}",
+                        $"data:{full.ContentType ?? "image/png"};base64,{full.ContentBytes}",
+                        StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            catch (MicrosoftOAuthException)
+            {
+                // Attachments are a nice-to-have; the message still shows without them.
+            }
+        }
+
+        return new MailMessageView(
+            payload.Id ?? messageId,
+            payload.ConversationId ?? string.Empty,
+            payload.Subject ?? string.Empty,
+            FormatAddress(payload.From?.EmailAddress),
+            string.Join(", ", (payload.ToRecipients ?? []).Select(item => FormatAddress(item.EmailAddress))),
+            string.Join(", ", (payload.CcRecipients ?? []).Select(item => FormatAddress(item.EmailAddress))),
+            DateTimeOffset.TryParse(payload.ReceivedDateTime, out var received) ? received : null,
+            html,
+            text,
+            attachments);
+    }
+
+    private static string FormatAddress(GraphViewAddress? address)
+    {
+        if (address is null)
+        {
+            return string.Empty;
+        }
+
+        return string.IsNullOrWhiteSpace(address.Name) || address.Name == address.Address
+            ? address.Address ?? string.Empty
+            : $"{address.Name} <{address.Address}>";
+    }
+
+    private sealed class GraphViewMessage
+    {
+        public string? Id { get; set; }
+
+        public string? ConversationId { get; set; }
+
+        public string? Subject { get; set; }
+
+        public GraphViewRecipient? From { get; set; }
+
+        public List<GraphViewRecipient>? ToRecipients { get; set; }
+
+        public List<GraphViewRecipient>? CcRecipients { get; set; }
+
+        public string? ReceivedDateTime { get; set; }
+
+        public string? BodyPreview { get; set; }
+
+        public GraphBody? Body { get; set; }
+
+        public bool? HasAttachments { get; set; }
+    }
+
+    private sealed class GraphViewRecipient
+    {
+        public GraphViewAddress? EmailAddress { get; set; }
+    }
+
+    private sealed class GraphViewAddress
+    {
+        public string? Name { get; set; }
+
+        public string? Address { get; set; }
+    }
+
+    private sealed class GraphAttachmentList
+    {
+        public List<GraphAttachment>? Value { get; set; }
+    }
+
+    private sealed class GraphAttachment
+    {
+        public string? Id { get; set; }
+
+        public string? Name { get; set; }
+
+        public string? ContentType { get; set; }
+
+        public string? ContentId { get; set; }
+
+        public string? ContentBytes { get; set; }
+
+        public bool? IsInline { get; set; }
+
+        public long? Size { get; set; }
+    }
+
+    public async Task<string> ApplyLabelAsync(
         string accessToken,
         string messageId,
         string labelId,
@@ -196,13 +402,120 @@ internal sealed class OutlookMailboxClient : IMailMailbox
 
         if (currentLabelIds.Contains("junkemail", StringComparer.OrdinalIgnoreCase))
         {
-            await SendJson<object>(
+            // Moving gives the message a new id; return it so Flexis keeps a working reference.
+            var moved = await SendJson<GraphMessage>(
                 accessToken,
                 HttpMethod.Post,
                 $"{GraphBase}/me/messages/{Uri.EscapeDataString(messageId)}/move",
                 new { destinationId = "inbox" },
                 cancellationToken);
+            return string.IsNullOrEmpty(moved?.Id) ? messageId : moved.Id;
         }
+
+        return messageId;
+    }
+
+    public async Task<MailMessageState> GetStateAsync(string accessToken, string messageId, CancellationToken cancellationToken)
+    {
+        var expand = Uri.EscapeDataString($"singleValueExtendedProperties($filter=id eq '{OutlookPinPropertyId2}')");
+        var message = await SendJson<GraphMessage>(
+            accessToken,
+            HttpMethod.Get,
+            $"{GraphBase}/me/messages/{Uri.EscapeDataString(messageId)}?$select=id,isRead,categories,parentFolderId&$expand={expand}",
+            null,
+            cancellationToken);
+        var deletedFolderId = await GetDeletedFolderIdAsync(accessToken, cancellationToken);
+        Console.WriteLine($"Outlook pin check: {DescribePin(message)} pinned={IsOutlookPinned(message)}");
+        return new MailMessageState(
+            message.Id ?? messageId,
+            IsOutlookPinned(message),
+            message.IsRead ?? true,
+            !string.IsNullOrWhiteSpace(deletedFolderId)
+                && string.Equals(message.ParentFolderId, deletedFolderId, StringComparison.Ordinal),
+            message.Categories ?? []);
+    }
+
+    /// <summary>Temporary diagnostics: the pin property as Graph returns it (id and date only).</summary>
+    internal static string DescribePin(object row) =>
+        row is GraphMessage message
+            ? string.Join(", ", (message.SingleValueExtendedProperties ?? []).Select(item => $"{item.Id}={item.Value}")) is { Length: > 0 } text ? text : "(none)"
+            : "(n/a)";
+
+    public async Task SetPinnedAsync(string accessToken, string messageId, bool pinned, CancellationToken cancellationToken)
+    {
+        if (pinned)
+        {
+            await ApplyOutlookPinAsync(accessToken, messageId, cancellationToken);
+            return;
+        }
+
+        // Outlook unpins by putting the pin times back to the message's received time.
+        var message = await SendJson<GraphMessage>(
+            accessToken,
+            HttpMethod.Get,
+            $"{GraphBase}/me/messages/{Uri.EscapeDataString(messageId)}?$select=id,receivedDateTime",
+            null,
+            cancellationToken);
+        var received = DateTimeOffset.TryParse(message.ReceivedDateTime, out var at) ? at.UtcDateTime : DateTime.UtcNow;
+        var value = received.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+        await SendJson<object>(
+            accessToken,
+            HttpMethod.Patch,
+            $"{GraphBase}/me/messages/{Uri.EscapeDataString(messageId)}",
+            new
+            {
+                singleValueExtendedProperties = new[]
+                {
+                    new { id = OutlookPinPropertyId1, value },
+                    new { id = OutlookPinPropertyId2, value },
+                }
+            },
+            cancellationToken);
+    }
+
+    public Task SetReadAsync(string accessToken, string messageId, bool read, CancellationToken cancellationToken) =>
+        SendJson<object>(
+            accessToken,
+            HttpMethod.Patch,
+            $"{GraphBase}/me/messages/{Uri.EscapeDataString(messageId)}",
+            new { isRead = read },
+            cancellationToken);
+
+    public async Task SetLabelAsync(
+        string accessToken,
+        string messageId,
+        IReadOnlyCollection<string> removeLabelIds,
+        string addLabelId,
+        CancellationToken cancellationToken)
+    {
+        var message = await SendJson<GraphMessage>(
+            accessToken,
+            HttpMethod.Get,
+            $"{GraphBase}/me/messages/{Uri.EscapeDataString(messageId)}?$select=id,categories",
+            null,
+            cancellationToken);
+        var categories = (message.Categories ?? [])
+            .Where(item => !removeLabelIds.Contains(item, StringComparer.OrdinalIgnoreCase))
+            .Append(addLabelId)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        await SendJson<object>(
+            accessToken,
+            HttpMethod.Patch,
+            $"{GraphBase}/me/messages/{Uri.EscapeDataString(messageId)}",
+            new { categories },
+            cancellationToken);
+    }
+
+    public async Task<string> RestoreAsync(string accessToken, string messageId, CancellationToken cancellationToken)
+    {
+        var moved = await SendJson<GraphMessage>(
+            accessToken,
+            HttpMethod.Post,
+            $"{GraphBase}/me/messages/{Uri.EscapeDataString(messageId)}/move",
+            new { destinationId = "inbox" },
+            cancellationToken);
+        return string.IsNullOrEmpty(moved?.Id) ? messageId : moved.Id;
     }
 
     public Task MarkAsReadAsync(
@@ -220,14 +533,15 @@ internal sealed class OutlookMailboxClient : IMailMailbox
             cancellationToken);
     }
 
-    public Task TrashAsync(string accessToken, string messageId, CancellationToken cancellationToken)
+    public async Task<string> TrashAsync(string accessToken, string messageId, CancellationToken cancellationToken)
     {
-        return SendJson<object>(
+        var moved = await SendJson<GraphMessage>(
             accessToken,
             HttpMethod.Post,
             $"{GraphBase}/me/messages/{Uri.EscapeDataString(messageId)}/move",
             new { destinationId = "deleteditems" },
             cancellationToken);
+        return string.IsNullOrEmpty(moved?.Id) ? messageId : moved.Id;
     }
 
     public async Task CreateDraftReplyAsync(
@@ -262,11 +576,74 @@ internal sealed class OutlookMailboxClient : IMailMailbox
             cancellationToken);
     }
 
+    public async Task<MailTrashPage> ListTrashAsync(
+        string accessToken,
+        string? search,
+        int take,
+        string? pageToken,
+        CancellationToken cancellationToken)
+    {
+        const string select = "$select=id,conversationId,subject,from,receivedDateTime,bodyPreview,categories,isRead";
+        var top = Math.Clamp(take, 1, 100);
+        string url;
+        if (!string.IsNullOrWhiteSpace(pageToken))
+        {
+            // Graph's own next link; only ever follow it on Graph.
+            if (!pageToken.StartsWith(GraphBase + "/", StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Invalid page token.", nameof(pageToken));
+            }
+
+            url = pageToken;
+        }
+        else
+        {
+            // Graph does not allow $orderby with $search; search results come newest first anyway and are sorted below.
+            url = string.IsNullOrWhiteSpace(search)
+                ? $"{GraphBase}/me/mailFolders/deleteditems/messages?$top={top}&$orderby=receivedDateTime desc&{select}"
+                : $"{GraphBase}/me/mailFolders/deleteditems/messages?$top={top}&{select}&$search="
+                    + Uri.EscapeDataString($"\"{search.Trim().Replace("\"", string.Empty, StringComparison.Ordinal)}\"");
+        }
+
+        int? total = null;
+        if (string.IsNullOrWhiteSpace(search) && string.IsNullOrWhiteSpace(pageToken))
+        {
+            var folder = await SendJson<GraphFolderCounts>(
+                accessToken,
+                HttpMethod.Get,
+                $"{GraphBase}/me/mailFolders/deleteditems?$select=totalItemCount",
+                null,
+                cancellationToken);
+            total = folder.TotalItemCount;
+        }
+
+        var listed = await SendJson<MessageList>(accessToken, HttpMethod.Get, url, null, cancellationToken);
+        var items = (listed.Value ?? [])
+            .Where(row => !string.IsNullOrWhiteSpace(row.Id))
+            .Select(row =>
+            {
+                var content = ToContent(row);
+                return new MailTrashedMessage(
+                    content.Id,
+                    content.ThreadId,
+                    content.Subject,
+                    content.From,
+                    content.ReceivedAt,
+                    content.Snippet,
+                    content.LabelIds,
+                    row.IsRead ?? false);
+            })
+            .OrderByDescending(item => item.ReceivedAt ?? DateTimeOffset.MinValue)
+            .ToList();
+        return new MailTrashPage(items, listed.NextLink, total);
+    }
+
     public async Task<IReadOnlyList<MailLabeledMessage>> ListLabeledAsync(
         string accessToken,
         IReadOnlyDictionary<MailCheckLabel, string> labels,
         MailCheckLabel? filter,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DateTimeOffset? receivedBefore = null)
     {
         var wanted = filter is MailCheckLabel one
             ? new[] { one }
@@ -282,32 +659,46 @@ internal sealed class OutlookMailboxClient : IMailMailbox
             var escaped = categoryName.Replace("'", "''", StringComparison.Ordinal);
             var expand = Uri.EscapeDataString($"singleValueExtendedProperties($filter=id eq '{OutlookPinPropertyId2}')");
             var deletedFolderId = await GetDeletedFolderIdAsync(accessToken, cancellationToken);
-            var url =
-                $"{GraphBase}/me/messages?$top={LabeledPageSize}&$orderby=receivedDateTime desc&$select=id,conversationId,subject,from,receivedDateTime,bodyPreview,categories,parentFolderId&$expand={expand}&$filter=categories/any(c:c eq '{escaped}')";
-            var listed = await SendJson<MessageList>(accessToken, HttpMethod.Get, url, null, cancellationToken);
-            foreach (var row in listed.Value ?? [])
+            const string select = "$select=id,conversationId,subject,from,receivedDateTime,bodyPreview,categories,parentFolderId";
+            // Graph wants the $orderby property first in $filter, so the date filter leads.
+            var firstUrl = receivedBefore is DateTimeOffset before
+                ? $"{GraphBase}/me/messages?$top={LabeledPageSize}&$orderby=receivedDateTime asc&{select}&$expand={expand}&$filter="
+                    + Uri.EscapeDataString($"receivedDateTime lt {before.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ} and categories/any(c:c eq '{escaped}')")
+                : $"{GraphBase}/me/messages?$top={LabeledPageSize}&$orderby=receivedDateTime desc&{select}&$expand={expand}&$filter=categories/any(c:c eq '{escaped}')";
+            string? url = firstUrl;
+            // Mail in Deleted Items keeps its category. When listing old mail (oldest first) those
+            // would fill every page, so keep paging until live mail is found or the cap is reached.
+            var pages = receivedBefore is null ? 1 : 10;
+            var found = 0;
+            for (var page = 0; page < pages && url is not null && found < LabeledPageSize; page++)
             {
-                if (string.IsNullOrWhiteSpace(row.Id))
+                var listed = await SendJson<MessageList>(accessToken, HttpMethod.Get, url, null, cancellationToken);
+                url = listed.NextLink;
+                foreach (var row in listed.Value ?? [])
                 {
-                    continue;
-                }
+                    if (string.IsNullOrWhiteSpace(row.Id))
+                    {
+                        continue;
+                    }
 
-                if (!string.IsNullOrWhiteSpace(deletedFolderId)
-                    && string.Equals(row.ParentFolderId, deletedFolderId, StringComparison.Ordinal))
-                {
-                    continue;
-                }
+                    if (!string.IsNullOrWhiteSpace(deletedFolderId)
+                        && string.Equals(row.ParentFolderId, deletedFolderId, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
 
-                var content = ToContent(row);
-                results.Add(new MailLabeledMessage(
-                    content.Id,
-                    content.ThreadId,
-                    content.Subject,
-                    content.From,
-                    content.Date,
-                    content.Snippet,
-                    label,
-                    IsOutlookPinned(row)));
+                    var content = ToContent(row);
+                    results.Add(new MailLabeledMessage(
+                        content.Id,
+                        content.ThreadId,
+                        content.Subject,
+                        content.From,
+                        content.Date,
+                        content.Snippet,
+                        label,
+                        IsOutlookPinned(row)));
+                    found++;
+                }
             }
         }
 
@@ -354,17 +745,46 @@ internal sealed class OutlookMailboxClient : IMailMailbox
             cancellationToken);
     }
 
+    /// <summary>"SystemTime 0x0F02" equals "SystemTime 0xF02": same type, same tag number.</summary>
+    private static bool SamePropertyId(string? actual, string expected)
+    {
+        static (string Type, int Tag)? Split(string? id)
+        {
+            var parts = (id ?? string.Empty).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 2)
+            {
+                return null;
+            }
+
+            var hex = parts[1].StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? parts[1][2..] : parts[1];
+            return int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var tag)
+                ? (parts[0], tag)
+                : null;
+        }
+
+        var a = Split(actual);
+        var b = Split(expected);
+        return a is not null && b is not null
+            && string.Equals(a.Value.Type, b.Value.Type, StringComparison.OrdinalIgnoreCase)
+            && a.Value.Tag == b.Value.Tag;
+    }
+
     private static bool IsOutlookPinned(GraphMessage row)
     {
         foreach (var property in row.SingleValueExtendedProperties ?? [])
         {
-            if (!string.Equals(property.Id, OutlookPinPropertyId2, StringComparison.OrdinalIgnoreCase))
+            // Graph echoes the id in its own form ("SystemTime 0xF02"), not as requested ("SystemTime 0x0F02").
+            if (!SamePropertyId(property.Id, OutlookPinPropertyId2) && !SamePropertyId(property.Id, OutlookPinPropertyId1))
             {
                 continue;
             }
 
-            if (DateTime.TryParse(property.Value, out var pinnedAt)
-                && pinnedAt >= new DateTime(4500, 9, 1, 0, 0, 0, DateTimeKind.Utc))
+            if (DateTimeOffset.TryParse(
+                    property.Value,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal,
+                    out var pinnedAt)
+                && pinnedAt.UtcDateTime.Year >= 4500)
             {
                 return true;
             }
@@ -433,7 +853,8 @@ internal sealed class OutlookMailboxClient : IMailMailbox
             date,
             payload.BodyPreview ?? string.Empty,
             body,
-            labels?.ToArray() ?? payload.Categories?.ToArray() ?? []);
+            labels?.ToArray() ?? payload.Categories?.ToArray() ?? [],
+            DateTimeOffset.TryParse(payload.ReceivedDateTime, out var received) ? received : null);
     }
 
     private async Task<string?> GetJunkFolderIdAsync(string accessToken, CancellationToken cancellationToken)
@@ -517,6 +938,8 @@ internal sealed class OutlookMailboxClient : IMailMailbox
 
         public List<string>? Categories { get; set; }
 
+        public bool? IsRead { get; set; }
+
         public GraphFlag? Flag { get; set; }
 
         public string? ParentFolderId { get; set; }
@@ -551,6 +974,11 @@ internal sealed class OutlookMailboxClient : IMailMailbox
     private sealed class GraphFlag
     {
         public string? FlagStatus { get; set; }
+    }
+
+    private sealed class GraphFolderCounts
+    {
+        public int? TotalItemCount { get; set; }
     }
 
     private sealed class GraphFolder

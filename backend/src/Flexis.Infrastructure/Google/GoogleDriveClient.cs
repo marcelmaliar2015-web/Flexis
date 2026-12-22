@@ -174,6 +174,75 @@ internal sealed class GoogleDriveClient : IGoogleDriveGateway
             cancellationToken);
     }
 
+    public async Task<DriveUploadedFile> UploadFileAsync(
+        string accessToken,
+        string name,
+        string mimeType,
+        byte[] content,
+        string parentFolderId,
+        string description,
+        CancellationToken cancellationToken)
+    {
+        var metadata = JsonSerializer.Serialize(
+            new { name, description, mimeType, parents = new[] { parentFolderId } },
+            JsonOptions);
+        using var body = new MultipartContent("related");
+        body.Add(new StringContent(metadata, Encoding.UTF8, "application/json"));
+        var file = new ByteArrayContent(content);
+        file.Headers.ContentType = new MediaTypeHeaderValue(mimeType);
+        body.Add(file);
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink&supportsAllDrives=true");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        request.Content = body;
+        using var response = await _http.SendAsync(request, cancellationToken);
+        var payload = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new GoogleOAuthException(ReadGoogleError(payload, "Google Drive upload failed."));
+        }
+
+        var uploaded = JsonSerializer.Deserialize<DriveFile>(payload, JsonOptions);
+        if (string.IsNullOrWhiteSpace(uploaded?.Id))
+        {
+            throw new GoogleOAuthException("Google Drive did not return the uploaded file.");
+        }
+
+        var link = string.IsNullOrWhiteSpace(uploaded.WebViewLink)
+            ? $"https://drive.google.com/file/d/{uploaded.Id}/view"
+            : uploaded.WebViewLink;
+        return new DriveUploadedFile(uploaded.Id, link);
+    }
+
+    public async Task MakeFilePublicAsync(string accessToken, string fileId, CancellationToken cancellationToken)
+    {
+        await SendJson<object>(
+            accessToken,
+            HttpMethod.Post,
+            $"https://www.googleapis.com/drive/v3/files/{Uri.EscapeDataString(fileId)}/permissions?supportsAllDrives=true&fields=id",
+            new { role = "reader", type = "anyone", allowFileDiscovery = false },
+            cancellationToken);
+    }
+
+    public async Task TrashFileAsync(string accessToken, string fileId, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(
+            HttpMethod.Patch,
+            $"https://www.googleapis.com/drive/v3/files/{Uri.EscapeDataString(fileId)}?supportsAllDrives=true&fields=id");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        request.Content = new StringContent("{\"trashed\":true}", Encoding.UTF8, "application/json");
+        using var response = await _http.SendAsync(request, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.NotFound || response.IsSuccessStatusCode)
+        {
+            return;
+        }
+
+        var payload = await response.Content.ReadAsStringAsync(cancellationToken);
+        throw new GoogleOAuthException(ReadGoogleError(payload, "Google Drive could not trash the file."));
+    }
+
     private async Task<DriveFile?> GetFileAsync(
         string accessToken,
         string fileId,
@@ -260,6 +329,8 @@ internal sealed class GoogleDriveClient : IGoogleDriveGateway
         public string? ModifiedTime { get; set; }
 
         public bool? Trashed { get; set; }
+
+        public string? WebViewLink { get; set; }
 
         [JsonPropertyName("parents")]
         public List<string>? Parents { get; set; }

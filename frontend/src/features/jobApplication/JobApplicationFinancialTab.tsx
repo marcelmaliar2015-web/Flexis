@@ -20,6 +20,7 @@ import {
   FinancialSummaryCards,
 } from "@/features/jobApplication/FinancialSummaryCards";
 import { FinancialPerformanceChart } from "@/features/jobApplication/FinancialPerformanceChart";
+import { FinancialInvoicePanel } from "@/features/jobApplication/FinancialInvoicePanel";
 import { formatFinancialMetrics, formatPrice, formatRate, parseRate } from "@/features/jobApplication/financialUi";
 import { refreshJobApplicationWorkspace } from "@/features/jobApplication/refreshWorkspace";
 import type { JobFinancialRow } from "@/shared/types/jobApplication";
@@ -103,7 +104,8 @@ export function JobApplicationFinancialTab() {
             Financial
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Today is listings from the last Update. Ready is Download filled. Not ready is blank
+            The open invoice is what you owe for Applied rows and finished interviews (Job Application → Interviews; cancelled ones never count) since your last payment; Pay starts the
+            next invoice from $0.00. Below, Today is listings from the last Update. Ready is Download filled. Not ready is blank
             Download and blank Status. Applied and blank Status count among ready rows only. Main is
             the full profile main sheet. Archived uses numbered sheets from Forward. Lifetime is main
             plus archived.
@@ -113,6 +115,12 @@ export function JobApplicationFinancialTab() {
           Refresh
         </Button>
       </Stack>
+
+      <FinancialInvoicePanel />
+
+      <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 700, pt: 1 }}>
+        Breakdown
+      </Typography>
 
       <FinancialSummaryCards
         loading={boardLoading}

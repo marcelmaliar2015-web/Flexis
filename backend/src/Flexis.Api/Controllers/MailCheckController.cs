@@ -111,6 +111,88 @@ public sealed class MailCheckController : ControllerBase
         return mailCheck.GetInboxAsync(CurrentUserId(), label, cancellationToken);
     }
 
+    [HttpGet("trash")]
+    public Task<MailCheckTrashDto> GetTrash(
+        [FromQuery] Guid? mailboxId,
+        [FromQuery] string? search,
+        [FromQuery] int take,
+        [FromQuery] string? cursor,
+        [FromServices] MailCheckService mailCheck,
+        CancellationToken cancellationToken)
+    {
+        return mailCheck.GetTrashAsync(
+            CurrentUserId(), mailboxId, search, take <= 0 ? 50 : Math.Min(take, 100), cursor, cancellationToken);
+    }
+
+    [HttpGet("insights")]
+    public Task<MailInsightsDto> GetInsights(
+        [FromQuery] DateTimeOffset from,
+        [FromQuery] DateTimeOffset to,
+        [FromQuery] string? bucket,
+        [FromQuery] string? timeZone,
+        [FromQuery] Guid? mailboxId,
+        [FromServices] MailCheckInsightsService insights,
+        CancellationToken cancellationToken)
+    {
+        return insights.GetInsightsAsync(CurrentUserId(), from, to, bucket, timeZone, mailboxId, cancellationToken);
+    }
+
+    [HttpGet("messages")]
+    public Task<MailListDto> ListMessages(
+        [FromQuery] DateTimeOffset from,
+        [FromQuery] DateTimeOffset to,
+        [FromQuery] Guid? mailboxId,
+        [FromQuery] string? label,
+        [FromQuery] string? search,
+        [FromQuery] int page,
+        [FromQuery] int pageSize,
+        [FromServices] MailCheckInsightsService insights,
+        CancellationToken cancellationToken)
+    {
+        return insights.ListMessagesAsync(
+            CurrentUserId(), from, to, mailboxId, label, search, page, pageSize == 0 ? 25 : pageSize, cancellationToken);
+    }
+
+    [HttpGet("messages/{mailboxId:guid}/view")]
+    public Task<MailMessageViewDto> ViewMessage(
+        Guid mailboxId,
+        [FromQuery] string id,
+        [FromServices] MailCheckInsightsService insights,
+        CancellationToken cancellationToken)
+    {
+        return insights.GetMessageAsync(CurrentUserId(), mailboxId, id, cancellationToken);
+    }
+
+    [HttpGet("messages/{mailboxId:guid}/state")]
+    public Task<MailMessageStateDto> MessageState(
+        Guid mailboxId,
+        [FromQuery] string id,
+        [FromServices] MailMessageActionService actions,
+        CancellationToken cancellationToken)
+    {
+        return actions.GetStateAsync(CurrentUserId(), mailboxId, id, cancellationToken);
+    }
+
+    [HttpGet("messages/{mailboxId:guid}/application")]
+    public Task<Flexis.Application.JobApplication.MailApplicationDto> MessageApplication(
+        Guid mailboxId,
+        [FromQuery] string id,
+        [FromServices] Flexis.Application.JobApplication.JobApplicationTrackerService tracker,
+        CancellationToken cancellationToken)
+    {
+        return tracker.FindForMailAsync(CurrentUserId(), mailboxId, id ?? string.Empty, cancellationToken);
+    }
+
+    [HttpPost("messages/{mailboxId:guid}/actions")]
+    public Task<MailMessageStateDto> MessageAction(
+        Guid mailboxId,
+        [FromBody] MailMessageActionRequest request,
+        [FromServices] MailMessageActionService actions,
+        CancellationToken cancellationToken)
+    {
+        return actions.ActAsync(CurrentUserId(), mailboxId, request, cancellationToken);
+    }
+
     [HttpGet("need-action")]
     public Task<MailCheckInboxDto> GetNeedActionInbox(
         [FromServices] MailCheckService mailCheck,

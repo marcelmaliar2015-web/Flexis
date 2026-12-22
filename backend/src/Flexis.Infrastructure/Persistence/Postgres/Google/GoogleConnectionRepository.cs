@@ -21,6 +21,13 @@ internal sealed class GoogleConnectionRepository : IGoogleConnectionRepository
             cancellationToken);
     }
 
+    public Task<GoogleConnection?> GetByIdAsync(Guid connectionId, CancellationToken cancellationToken)
+    {
+        return _db.GoogleConnections.FirstOrDefaultAsync(
+            connection => connection.Id == connectionId,
+            cancellationToken);
+    }
+
     public async Task AddAsync(GoogleConnection connection, CancellationToken cancellationToken)
     {
         await _db.GoogleConnections.AddAsync(connection, cancellationToken);

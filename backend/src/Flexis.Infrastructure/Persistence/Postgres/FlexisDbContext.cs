@@ -1,3 +1,4 @@
+using Flexis.Domain.Ai;
 using Flexis.Domain.Google;
 using Flexis.Domain.JobApplication;
 using Flexis.Domain.MailCheck;
@@ -20,13 +21,34 @@ public sealed class FlexisDbContext : DbContext
 
     public DbSet<GoogleClientCredentials> GoogleClientCredentials => Set<GoogleClientCredentials>();
 
+    public DbSet<GoogleFallbackGrant> GoogleFallbackGrants => Set<GoogleFallbackGrant>();
+
     public DbSet<MicrosoftClientCredentials> MicrosoftClientCredentials => Set<MicrosoftClientCredentials>();
 
     public DbSet<JobCatalogItem> JobCatalogItems => Set<JobCatalogItem>();
 
+    public DbSet<JobrightConnection> JobrightConnections => Set<JobrightConnection>();
+    public DbSet<JobrightSeenJob> JobrightSeenJobs => Set<JobrightSeenJob>();
+
+    public DbSet<JobrightFetchRun> JobrightFetchRuns => Set<JobrightFetchRun>();
+
+    public DbSet<JobListingIdentity> JobListingIdentities => Set<JobListingIdentity>();
+
+    public DbSet<JobInterview> JobInterviews => Set<JobInterview>();
+
+    public DbSet<JobInterviewSuggestion> JobInterviewSuggestions => Set<JobInterviewSuggestion>();
+
+    public DbSet<Flexis.Domain.Notifications.UserNotificationState> UserNotificationStates => Set<Flexis.Domain.Notifications.UserNotificationState>();
+
+    public DbSet<Flexis.Domain.Notifications.UserNotificationPreferences> UserNotificationPreferences => Set<Flexis.Domain.Notifications.UserNotificationPreferences>();
+    public DbSet<Flexis.Domain.Automation.PipelineAutomation> PipelineAutomations => Set<Flexis.Domain.Automation.PipelineAutomation>();
+
     public DbSet<JobPipelineEntry> JobPipelineEntries => Set<JobPipelineEntry>();
 
     public DbSet<JobProfileBannedCompany> JobProfileBannedCompanies => Set<JobProfileBannedCompany>();
+
+    public DbSet<ProfileStatusUnlock> ProfileStatusUnlocks => Set<ProfileStatusUnlock>();
+    public DbSet<JobFinancialInvoice> JobFinancialInvoices => Set<JobFinancialInvoice>();
 
     public DbSet<JobFinancialSettings> JobFinancialSettings => Set<JobFinancialSettings>();
 
@@ -50,9 +72,17 @@ public sealed class FlexisDbContext : DbContext
 
     public DbSet<JobProfileResumeSettings> JobProfileResumeSettings => Set<JobProfileResumeSettings>();
 
+    public DbSet<JobResumeGeneration> JobResumeGenerations => Set<JobResumeGeneration>();
+
     public DbSet<JobApplicationLog> JobApplicationLogs => Set<JobApplicationLog>();
 
     public DbSet<MailCheckSettings> MailCheckSettings => Set<MailCheckSettings>();
+
+    public DbSet<AiApiKey> AiApiKeys => Set<AiApiKey>();
+
+    public DbSet<AiUsageEvent> AiUsageEvents => Set<AiUsageEvent>();
+
+    public DbSet<JobResumeGenerationPrompt> JobResumeGenerationPrompts => Set<JobResumeGenerationPrompt>();
 
     public DbSet<MailCheckProcessedMessage> MailCheckProcessedMessages => Set<MailCheckProcessedMessage>();
 

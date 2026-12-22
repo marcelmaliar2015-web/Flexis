@@ -1,14 +1,17 @@
+using Flexis.Domain.Ai;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
+using Flexis.Application.Ai;
 using Flexis.Application.Common;
 using Flexis.Application.MailCheck;
+using Flexis.Domain.MailCheck;
 
 namespace Flexis.Infrastructure.OpenAi;
 
-internal sealed class OpenAiClient : IOpenAiGateway
+internal sealed class OpenAiClient : IMailClassifierGateway, IAiJsonGateway
 {
     private const int DefaultOutputTokens = 256;
     private const int ReasoningOutputTokens = 768;
@@ -22,11 +25,13 @@ internal sealed class OpenAiClient : IOpenAiGateway
 
     private readonly HttpClient _http;
 
+    public AiProvider Provider => AiProvider.OpenAi;
+
     public OpenAiClient(HttpClient http)
     {
         _http = http;
         _http.BaseAddress = new Uri("https://api.openai.com/");
-        _http.Timeout = TimeSpan.FromSeconds(120);
+        _http.Timeout = TimeSpan.FromSeconds(600);
     }
 
     public async Task<IReadOnlyList<OpenAiModelInfo>> ListModelsAsync(string apiKey, CancellationToken cancellationToken)
@@ -80,6 +85,50 @@ internal sealed class OpenAiClient : IOpenAiGateway
         }
 
         throw last ?? new ValidationFailedException("OpenAI classification failed.");
+    }
+
+    public async Task<AiJsonResult> GenerateJsonAsync(AiJsonRequest request, CancellationToken cancellationToken)
+    {
+        // Same adaptive request shapes as classification, with a large output budget.
+        var shape = ShapeFor(request.Model);
+        shape.OutputTokens = Math.Max(1024, request.MaxOutputTokens);
+        shape.IncludeTemperature = false;
+        var combined = $"{request.SystemPrompt}\n\n---\n\n{request.UserPrompt}";
+        ValidationFailedException? last = null;
+        var usage = OpenAiTokenUsage.Empty;
+        for (var attempt = 0; attempt < 6; attempt++)
+        {
+            try
+            {
+                var result = shape.UseResponsesApi
+                    ? await ClassifyWithResponsesAsync(request.ApiKey, request.Model, combined, shape, cancellationToken)
+                    : await ClassifyWithChatAsync(
+                        request.ApiKey,
+                        request.Model,
+                        request.UserPrompt,
+                        request.SystemPrompt,
+                        combined,
+                        shape,
+                        cancellationToken);
+                usage = usage.Add(result.Usage);
+                if (string.IsNullOrWhiteSpace(result.Content))
+                {
+                    throw new ValidationFailedException("OpenAI returned an empty payload.");
+                }
+
+                return new AiJsonResult(result.Content, usage);
+            }
+            catch (ValidationFailedException exception)
+            {
+                last = exception;
+                if (!Adapt(shape, exception.Message))
+                {
+                    throw;
+                }
+            }
+        }
+
+        throw last ?? new ValidationFailedException("OpenAI request failed.");
     }
 
     private async Task<ClassifyAttempt> ClassifyWithChatAsync(

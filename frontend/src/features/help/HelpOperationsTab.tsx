@@ -70,7 +70,7 @@ export function HelpOperationsTab() {
               <ListItemText primary="Update" secondary="Copies Company Name, Position, Link, and JD from the source location onto the named profile main tab, written right after the last filled listing row. Removes blank rows between filled listings first. Skips rows already on that tab (same company, position, and link). Skips banned companies. Result counts added, skipped, and banned. Appended listing keys are stored so Financial and Statistics Today use that last Update batch. Then locks rows that are no longer in the source so invited editors cannot edit them; Status and Issue stay editable only on rows still present in the source." />
             </ListItem>
             <ListItem disableGutters>
-              <ListItemText primary="Forward" secondary="Renames the current main tab to the next unused positive integer (1, 2, 3, …) and creates a new empty main tab with the original profile name. Numbered tabs are locked logs. Update always writes to the named main tab, never a numbered tab." />
+              <ListItemText primary="Forward" secondary="Renames the current main tab to the next unused positive integer (1, 2, 3, …) and creates a new empty main tab with the original profile name. Numbered tabs are locked logs. On the main tab, Update copies each job's Added time from the source into column H; shared editors can change Status for 24 hours after Added, then it locks (checked every 10 minutes). Issue stays editable. Everything else is editable only by the owner account. Update always writes to the named main tab, never a numbered tab." />
             </ListItem>
             <ListItem disableGutters>
               <ListItemText primary="Delete" secondary="Removes this pairing only. The Google Sheets stay." />
@@ -95,19 +95,34 @@ export function HelpOperationsTab() {
             Profiles, sources, locations
           </Typography>
           <Typography variant="body2">
-            Settings (Job Application) holds Gmail, default rates, profiles, sources, and source
-            location tabs. Creating a profile or source creates a Google Sheet and then shows that
-            URL.
+            Job Application → Profiles holds profiles and profile info. Job Application → Sources holds sources and their location tabs.
+            Settings (Job Application) keeps Gmail and default rates. Creating a profile or source
+            creates a Google Sheet and then shows that URL.
           </Typography>
           <List disablePadding>
             <ListItem disableGutters>
-              <ListItemText primary="Profile" secondary="Main tab name is the profile title. Columns: Company Name, Position, Link, JD, Download, Status, Issue. Status is Applied, Interview, Banned, Invalid, Expired, or Other, each with its own color." />
+              <ListItemText primary="Profile" secondary="Main tab name is the profile title. Columns: Company Name, Position, Link, JD, Salary range, Download, Status, Issue, Added, Applied after posting, ID. ID is the permanent job ID (for example FX-00123) Flexis gives a row once it has both a Link and a resume in Download; search for it on Job Application → Search. Status is Applied, Interview, Banned, Invalid, Expired, or Other, each with its own color." />
             </ListItem>
             <ListItem disableGutters>
-              <ListItemText primary="Source" secondary="First location tab is US. Further tabs are locations. Source tabs have Company Name, Position, Link, and JD. No Status column." />
+              <ListItemText primary="Interviews" secondary="Job Application → Interviews lists every interview with its status: Not started, Finished or Cancelled. When Mail Check labels a mail Scheduled, it appears there as a suggestion with the company, role and time read from the mail and the application it most likely belongs to; Review & add turns it into an interview, Dismiss hides it. Once an interview's time (plus its length) has passed and it is still Not started, Flexis asks whether it finished or was cancelled. Only Finished interviews count on Financial and invoices, at the profile's Bonus rate. Duplicates are removed: the same application (same row, or the same company with a similar or unknown job title) at the same time is kept once, extra mails about it are marked handled, and only the newest mail per application stays as a suggestion. When a mail gives a new time for an upcoming interview you already have, it offers Update that interview or Add as another round. When a Rejected mail matches an interview's application (same company, similar or unknown role, received after the interview was added), the interview shows Rejected with the mail's date; if it is still Not started it appears under Needs your attention with Cancel interview or Keep interview." />
+            </ListItem>
+            <ListItem disableGutters>
+              <ListItemText
+                primary="Rejections"
+                secondary="Mail Check reads the company and role from mails it labels Rejected and ties each to its application the same way as applied mails (company, then role, Applied rows first). Mail that Mail Check already moved to the trash counts too. Job Application → Applications then shows Rejected in the Status column, in red (hover for the mail's date and what your sheet says; click to read the mail). Only the table shows it; your Google sheet is not changed. The Rejected view lists only those rows."
+              />
+            </ListItem>
+            <ListItem disableGutters>
+              <ListItemText primary="Source" secondary="First location tab is US. Further tabs are locations. Source tabs have Company Name, Position, Link, JD, and Added. Added is when the row arrived: rows written by Flexis get the exact time, rows pasted by hand get the time Flexis first saw them (opening the Sources tab or running Update). No Status column." />
             </ListItem>
             <ListItem disableGutters>
               <ListItemText primary="Locations" secondary="Rename or add tabs on the source workbook. A source must keep at least one location. Duplicate location names are rejected." />
+            </ListItem>
+            <ListItem disableGutters>
+              <ListItemText primary="jobright.ai fetch engine" secondary="Two places. Job Application → Sources: paste your jobright browser session once and set the filters (which jobs count). Automation → Sources: the schedule, Fetch now, target source and location tab, new jobs per fetch, feed order, fetch history, live progress and the list of recent fetches. Each run reads your jobright Recommended jobs (they follow the filter active on jobright), skips jobs already in the tab, and adds the rest at the bottom with Company Name, Position, the company apply link, a JD built from jobright's job details, and Added. Existing rows are never replaced. When the session expires the card says so and nothing is written." />
+            </ListItem>
+              <ListItem disableGutters>
+              <ListItemText primary="Automation" secondary="Automation in the left bar holds every schedule, in three tabs. Sources: when, where and how jobright fetches new jobs, with progress and recent fetches. Pipelines: per pipeline row, turn on Automatic, pick how often, and choose Update + generate resumes or Update only; each run copies new source rows onto the profile main tab and queues resumes for rows without one (locked rows and earlier failures are skipped, at most 200 per profile per run). Run now runs one row immediately. Mail Check: the auto check switch. Everything runs on the server. On Operations, Update + Generate does the same as a pipeline run, on demand." />
             </ListItem>
           </List>
         </Stack>

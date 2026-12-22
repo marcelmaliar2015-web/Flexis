@@ -1,0 +1,299 @@
+using System.Globalization;
+using System.Text.Json;
+using Flexis.Application.Ai;
+using Flexis.Application.Common;
+using Flexis.Application.JobApplication;
+using Flexis.Application.Users;
+using Flexis.Domain.JobApplication;
+using Microsoft.Extensions.Logging;
+
+namespace Flexis.Application.MailCheck;
+
+/// <summary>
+/// Turns every mail Mail Check labelled "scheduled" into an interview suggestion on Job Application → Interviews,
+/// and reads the company, role, interview name and time from it with the user's Mail Check AI key (one small call
+/// per mail, once). Without a key the suggestion still appears, with blank details.
+/// </summary>
+public sealed class InterviewMailService
+{
+    public static readonly IReadOnlyCollection<string> Labels = ["scheduled"];
+
+    private const int MaxBodyChars = 6000;
+
+    private const string SystemPrompt = """
+        You read one email a job applicant received that schedules or confirms a live interview. Return:
+
+        company: the hiring company, written the way it writes its own name (drop "Inc.", "LLC", "Ltd."). NOT the
+          scheduling or applicant-tracking service (Greenhouse, Lever, Workday, Ashby, GoodTime, Calendly, Gem,
+          ModernLoop, Zoom, Teams…). For an agency hiring for a client, the client if named. "" if none is named.
+        jobTitle: the job title as written, or "".
+        interviewTitle: a short name for this interview, for example "Phone screen with recruiter",
+          "Technical interview", "Onsite – final round". "" if unclear.
+        start: the interview's start as local date and time "YYYY-MM-DDTHH:MM" exactly as the mail states it,
+          or "" if the mail gives no specific date and time (for example it only asks for availability).
+          Resolve relative days ("tomorrow", "Monday") from the Received date.
+        timeZone: the time zone the mail states for that time, as an IANA name ("America/New_York"), a UTC
+          offset ("-05:00"), or an abbreviation ("ET", "PST"); "" if none is stated.
+        durationMinutes: the interview length in minutes if stated (or from start and end times), else 0.
+
+        Do not guess: only use what the email says.
+        """;
+
+    private static readonly IReadOnlyDictionary<string, JsonElement> Schema = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>("""
+        {
+          "type": "object",
+          "properties": {
+            "company": { "type": "string" },
+            "jobTitle": { "type": "string" },
+            "interviewTitle": { "type": "string" },
+            "start": { "type": "string" },
+            "timeZone": { "type": "string" },
+            "durationMinutes": { "type": "integer" }
+          },
+          "required": ["company", "jobTitle", "interviewTitle", "start", "timeZone", "durationMinutes"],
+          "additionalProperties": false
+        }
+        """)!;
+
+    private static readonly IReadOnlyDictionary<string, string> Abbreviations = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["ET"] = "America/New_York", ["EST"] = "America/New_York", ["EDT"] = "America/New_York", ["Eastern"] = "America/New_York",
+        ["CT"] = "America/Chicago", ["CST"] = "America/Chicago", ["CDT"] = "America/Chicago", ["Central"] = "America/Chicago",
+        ["MT"] = "America/Denver", ["MST"] = "America/Denver", ["MDT"] = "America/Denver", ["Mountain"] = "America/Denver",
+        ["PT"] = "America/Los_Angeles", ["PST"] = "America/Los_Angeles", ["PDT"] = "America/Los_Angeles", ["Pacific"] = "America/Los_Angeles",
+        ["BRT"] = "America/Sao_Paulo", ["GMT"] = "Etc/UTC", ["UTC"] = "Etc/UTC", ["BST"] = "Europe/London",
+        ["CET"] = "Europe/Paris", ["CEST"] = "Europe/Paris", ["IST"] = "Asia/Kolkata"
+    };
+
+    private readonly IMailCheckSettingsRepository _settings;
+    private readonly IMailCheckProcessedMessageRepository _messages;
+    private readonly IJobInterviewRepository _interviews;
+    private readonly IUserRepository _users;
+    private readonly MailBodyReader _bodies;
+    private readonly AiKeyStore _aiKeys;
+    private readonly IEnumerable<IAiJsonGateway> _gateways;
+    private readonly AiUsageService _aiUsage;
+    private readonly AiDailyLimitService _limits;
+    private readonly ILogger<InterviewMailService> _logger;
+
+    public InterviewMailService(
+        IMailCheckSettingsRepository settings,
+        IMailCheckProcessedMessageRepository messages,
+        IJobInterviewRepository interviews,
+        IUserRepository users,
+        MailBodyReader bodies,
+        AiKeyStore aiKeys,
+        IEnumerable<IAiJsonGateway> gateways,
+        AiUsageService aiUsage,
+        AiDailyLimitService limits,
+        ILogger<InterviewMailService> logger)
+    {
+        _settings = settings;
+        _messages = messages;
+        _interviews = interviews;
+        _users = users;
+        _bodies = bodies;
+        _aiKeys = aiKeys;
+        _gateways = gateways;
+        _aiUsage = aiUsage;
+        _limits = limits;
+        _logger = logger;
+    }
+
+    /// <summary>Adds suggestions for new "scheduled" mails, then reads up to <paramref name="take"/> of them.
+    /// Returns how many were read.</summary>
+    public async Task<int> ProcessAsync(Guid userId, int take, CancellationToken cancellationToken)
+    {
+        var suggestions = (await _interviews.ListSuggestionsAsync(userId, cancellationToken)).ToList();
+        var known = suggestions.Select(item => (item.MailConnectionId, item.MessageId)).ToHashSet();
+        var now = DateTimeOffset.UtcNow;
+        var added = 0;
+        var mails = await _messages.ListByLabelsAsync(userId, Labels, cancellationToken);
+        var snippets = mails
+            .GroupBy(mail => (mail.MailConnectionId, mail.MessageId))
+            .ToDictionary(group => group.Key, group => group.First().Snippet);
+        foreach (var mail in mails)
+        {
+            if (known.Add((mail.MailConnectionId, mail.MessageId)))
+            {
+                var suggestion = JobInterviewSuggestion.Create(
+                    userId, mail.MailConnectionId, mail.MessageId, mail.Subject, mail.FromAddress, mail.ReceivedAt ?? mail.ProcessedAt, now);
+                await _interviews.AddSuggestionAsync(suggestion, cancellationToken);
+                suggestions.Add(suggestion);
+                added++;
+            }
+        }
+
+        if (added > 0)
+        {
+            await _interviews.SaveChangesAsync(cancellationToken);
+            _logger.LogInformation("Interview suggestions: {Count} new from scheduled mail user={UserId}", added, userId);
+        }
+
+        var unread = suggestions
+            .Where(item => !item.Read && item.State == JobInterviewSuggestionState.Pending)
+            .OrderBy(item => item.ReceivedAt)
+            .Take(take)
+            .ToList();
+        if (unread.Count == 0)
+        {
+            return 0;
+        }
+
+        var settings = await _settings.GetByUserIdAsync(userId, cancellationToken);
+        var key = settings?.ApiKeyId is { } keyId ? await _aiKeys.ResolveAsync(userId, keyId, cancellationToken) : null;
+        var gateway = key is null ? null : _gateways.FirstOrDefault(item => item.Provider == key.Provider);
+        if (settings?.ApiKeyId is not { } apiKeyId || key is null || gateway is null)
+        {
+            // No Mail Check key: still offer the mail, the user fills in the details.
+            foreach (var suggestion in unread)
+            {
+                suggestion.SetDetails(string.Empty, string.Empty, string.Empty, null, null);
+            }
+
+            await _interviews.SaveChangesAsync(cancellationToken);
+            return unread.Count;
+        }
+
+        var user = await _users.GetByIdAsync(userId, cancellationToken);
+        var userZone = FindZone(user?.TimeZoneId) ?? TimeZoneInfo.Utc;
+        var done = 0;
+        foreach (var suggestion in unread)
+        {
+            try
+            {
+                await _limits.EnsureAvailableAsync(userId, apiKeyId, cancellationToken);
+            }
+            catch (ValidationFailedException)
+            {
+                break; // Daily AI limit reached: continue tomorrow.
+            }
+
+            var body = await _bodies.ReadAsync(userId, suggestion.MailConnectionId, suggestion.MessageId, MaxBodyChars, cancellationToken);
+            var received = suggestion.ReceivedAt is { } at ? TimeZoneInfo.ConvertTime(at, userZone) : (DateTimeOffset?)null;
+            var prompt = $"""
+                From: {suggestion.FromAddress}
+                Subject: {suggestion.Subject}
+                Received: {received?.ToString("yyyy-MM-dd HH:mm (dddd)", CultureInfo.InvariantCulture) ?? "unknown"} in the reader's time zone {userZone.Id}
+
+                {(body.Length > 0 ? body : snippets.GetValueOrDefault((suggestion.MailConnectionId, suggestion.MessageId)) ?? string.Empty)}
+                """;
+            try
+            {
+                var result = await gateway.GenerateJsonAsync(
+                    new AiJsonRequest(key.Secret, settings.ActiveModel, SystemPrompt, prompt, Schema, 1000),
+                    cancellationToken);
+                await _aiUsage.RecordAsync(
+                    new AiUsageRecord(
+                        userId,
+                        apiKeyId,
+                        key.Provider,
+                        settings.ActiveModel,
+                        AiUsageFeatures.MailCheck,
+                        "Read interview time from scheduled mail",
+                        null,
+                        string.Empty,
+                        suggestion.Subject,
+                        result.Usage.PromptTokens,
+                        result.Usage.CompletionTokens),
+                    cancellationToken);
+                var parsed = Parse(result.Text);
+                suggestion.SetDetails(
+                    parsed.Company,
+                    parsed.JobTitle,
+                    parsed.InterviewTitle,
+                    ToInstant(parsed.Start, parsed.TimeZone, userZone),
+                    parsed.DurationMinutes);
+                await _interviews.SaveChangesAsync(cancellationToken);
+                done++;
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // Leave it unread; the next tick tries again.
+                _logger.LogWarning(exception, "Interview mail read failed user={UserId} suggestion={Id}", userId, suggestion.Id);
+                break;
+            }
+        }
+
+        return done;
+    }
+
+    /// <summary>"2026-12-23T14:00" in the stated zone (or the user's) → an instant; null when unreadable.</summary>
+    internal static DateTimeOffset? ToInstant(string start, string zoneText, TimeZoneInfo userZone)
+    {
+        if (!DateTime.TryParseExact(
+                start.Trim(),
+                ["yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd HH:mm"],
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var local))
+        {
+            return null;
+        }
+
+        local = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+        var text = zoneText.Trim();
+        if (text.Length > 0
+            && TimeSpan.TryParseExact(text.TrimStart('+', '-'), ["hh\\:mm", "hhmm", "hh"], CultureInfo.InvariantCulture, out var offset))
+        {
+            return new DateTimeOffset(local, text.StartsWith('-') ? -offset : offset);
+        }
+
+        var zone = FindZone(text) ?? userZone;
+        return new DateTimeOffset(local, zone.GetUtcOffset(local));
+    }
+
+    private static TimeZoneInfo? FindZone(string? text)
+    {
+        var name = (text ?? string.Empty).Trim();
+        if (name.Length == 0)
+        {
+            return null;
+        }
+
+        if (Abbreviations.TryGetValue(name, out var mapped))
+        {
+            name = mapped;
+        }
+
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(name);
+        }
+        catch (Exception exception) when (exception is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            return null;
+        }
+    }
+
+    private static (string Company, string JobTitle, string InterviewTitle, string Start, string TimeZone, int? DurationMinutes) Parse(string text)
+    {
+        var start = text.IndexOf('{');
+        var end = text.LastIndexOf('}');
+        if (start < 0 || end <= start)
+        {
+            return (string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, null);
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(text[start..(end + 1)]);
+            var root = document.RootElement;
+            static string Read(JsonElement root, string name) =>
+                root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+                    ? value.GetString()?.Trim() ?? string.Empty
+                    : string.Empty;
+            int? minutes = root.TryGetProperty("durationMinutes", out var duration)
+                && duration.ValueKind == JsonValueKind.Number
+                && duration.TryGetInt32(out var value)
+                && value > 0
+                    ? value
+                    : null;
+            return (Read(root, "company"), Read(root, "jobTitle"), Read(root, "interviewTitle"), Read(root, "start"), Read(root, "timeZone"), minutes);
+        }
+        catch (JsonException)
+        {
+            return (string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, null);
+        }
+    }
+}

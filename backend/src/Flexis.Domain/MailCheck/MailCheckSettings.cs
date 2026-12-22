@@ -1,8 +1,12 @@
+using Flexis.Domain.Ai;
+
 namespace Flexis.Domain.MailCheck;
 
 public sealed class MailCheckSettings
 {
     public const string DefaultModel = "gpt-4.1-mini";
+
+    public const string DefaultAnthropicModel = "claude-opus-5-5";
 
     public const string DefaultLabelActionsJson =
         "{\"rejected\":\"trash\",\"applied\":\"keep\",\"schedule\":\"pin\",\"scheduled\":\"pin\",\"assessment\":\"pin\",\"availability\":\"pin\",\"ai_interview\":\"pin\",\"code\":\"pin\",\"success\":\"pin\",\"need_action\":\"keep\",\"other\":\"keep\",\"less_important\":\"trash\"}";
@@ -13,10 +17,12 @@ public sealed class MailCheckSettings
     private MailCheckSettings()
     {
         Model = DefaultModel;
+        AnthropicModel = DefaultAnthropicModel;
         LastError = string.Empty;
         ClassifierPrompt = string.Empty;
         LabelActionsJson = MailCheckSettings.DefaultLabelActionsJson;
         NeedActionLabelsJson = MailCheckSettings.DefaultNeedActionLabelsJson;
+        PinDeleteAfterJson = "{}";
         AutoCheckEnabled = true;
     }
 
@@ -24,15 +30,24 @@ public sealed class MailCheckSettings
 
     public Guid UserId { get; private set; }
 
-    public string? ApiKeyProtected { get; private set; }
+    /// <summary>Saved API key (Settings → API keys) used to classify mail. Null when none is chosen.</summary>
+    public Guid? ApiKeyId { get; private set; }
 
     public string Model { get; private set; }
+
+    public AiProvider Provider { get; private set; }
+
+
+    public string AnthropicModel { get; private set; }
 
     public string ClassifierPrompt { get; private set; }
 
     public string LabelActionsJson { get; private set; }
 
     public string NeedActionLabelsJson { get; private set; }
+
+    /// <summary>Label slug → seconds. A mail with a Pin label is deleted once it is older than this. Absent = never.</summary>
+    public string PinDeleteAfterJson { get; private set; }
 
     public bool AutoCheckEnabled { get; private set; }
 
@@ -63,23 +78,32 @@ public sealed class MailCheckSettings
             Id = Guid.NewGuid(),
             UserId = userId,
             Model = DefaultModel,
+            AnthropicModel = DefaultAnthropicModel,
+            Provider = AiProvider.OpenAi,
             LastError = string.Empty,
             LabelActionsJson = DefaultLabelActionsJson,
             NeedActionLabelsJson = DefaultNeedActionLabelsJson,
+            PinDeleteAfterJson = "{}",
             AutoCheckEnabled = true
         };
     }
 
-    public bool HasApiKey => !string.IsNullOrWhiteSpace(ApiKeyProtected);
+    /// <summary>True when the active provider has a saved key.</summary>
+    public bool HasApiKey => ApiKeyId.HasValue;
 
-    public void SetApiKeyProtected(string protectedKey)
+    /// <summary>Model for the chosen key's provider.</summary>
+    public string ActiveModel => Provider == AiProvider.Anthropic ? AnthropicModel : Model;
+
+    /// <summary>Chooses the API key. <paramref name="provider"/> is the key's provider and picks which model applies.</summary>
+    public void SelectApiKey(Guid? apiKeyId, AiProvider provider)
     {
-        ApiKeyProtected = protectedKey;
+        ApiKeyId = apiKeyId;
+        Provider = provider;
     }
 
-    public void ClearApiKey()
+    public void SetAnthropicModel(string model)
     {
-        ApiKeyProtected = null;
+        AnthropicModel = model;
     }
 
     public void SetModel(string model)
@@ -95,6 +119,11 @@ public sealed class MailCheckSettings
     public void SetLabelActionsJson(string json)
     {
         LabelActionsJson = json;
+    }
+
+    public void SetPinDeleteAfterJson(string json)
+    {
+        PinDeleteAfterJson = json;
     }
 
     public void SetNeedActionLabelsJson(string json)

@@ -20,7 +20,7 @@ import TableRow from "@mui/material/TableRow";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { styled } from "@mui/material/styles";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 import { getGoogleConnection, googleConnectionQueryKey } from "@/shared/api/google";
@@ -39,6 +39,8 @@ import {
   deleteJobPipelineEntry,
   forwardJobPipelineEntry,
   getJobPipelineBoard,
+  jobPipelineApplyMutationKey,
+  jobPipelineForwardMutationKey,
   jobPipelineQueryKey,
   updateJobPipelineEntry,
 } from "@/shared/api/pipeline";
@@ -120,6 +122,7 @@ export function JobApplicationPipelineEntryPage() {
   });
 
   const applyMutation = useMutation({
+    mutationKey: jobPipelineApplyMutationKey(entryId ?? ""),
     mutationFn: () => applyJobPipelineEntry(entryId ?? ""),
     onSuccess: async (result) => {
       setNotice(listingsNotice(result, false));
@@ -129,6 +132,7 @@ export function JobApplicationPipelineEntryPage() {
   });
 
   const forwardMutation = useMutation({
+    mutationKey: jobPipelineForwardMutationKey(entryId ?? ""),
     mutationFn: () => forwardJobPipelineEntry(entryId ?? ""),
     onSuccess: async (result) => {
       setNotice(forwardNotice(result));
@@ -181,7 +185,9 @@ export function JobApplicationPipelineEntryPage() {
     },
   });
 
-  const actionsBusy = applyMutation.isPending || forwardMutation.isPending;
+  const applyRunning = useIsMutating({ mutationKey: jobPipelineApplyMutationKey(entryId ?? "") }) > 0;
+  const forwardRunning = useIsMutating({ mutationKey: jobPipelineForwardMutationKey(entryId ?? "") }) > 0;
+  const actionsBusy = applyRunning || forwardRunning;
   const bans = bannedQuery.data ?? [];
   const matches = matchesQuery.data?.matches ?? [];
 
@@ -260,7 +266,7 @@ export function JobApplicationPipelineEntryPage() {
               <Stack direction="row" spacing={1}>
                 <Button
                   disabled={!connected || actionsBusy}
-                  loading={applyMutation.isPending}
+                  loading={applyRunning}
                   onClick={() => {
                     setNotice(null);
                     applyMutation.mutate();
@@ -270,7 +276,7 @@ export function JobApplicationPipelineEntryPage() {
                 </Button>
                 <Button
                   disabled={!connected || actionsBusy}
-                  loading={forwardMutation.isPending}
+                  loading={forwardRunning}
                   onClick={() => {
                     setNotice(null);
                     forwardMutation.mutate();

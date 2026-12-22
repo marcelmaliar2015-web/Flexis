@@ -6,6 +6,8 @@ Job seekers need interview mail kept and application receipts discarded. Mail Ch
 
 ## Decision
 
+The classifier provider is selectable (OpenAI or Claude); see [039-mail-check-claude-provider.md](039-mail-check-claude-provider.md). The OpenAI details below still apply when OpenAI is selected.
+
 Mail Check is a signed-in module under `/mail-check` with Need action, Inbox, Check, and Usage tabs. Mailbox, OpenAI, label, and prompt settings live on Settings (Mail Check tab); see [030-consolidated-settings-tabs.md](030-consolidated-settings-tabs.md). Activity history lives on Logs (Mail Check tab); see [031-consolidated-logs-page.md](031-consolidated-logs-page.md). It stores per-user mailbox connections in `mail_connections` (any number of Gmail and Outlook accounts; see [023-multi-mailbox-mail-check.md](023-multi-mailbox-mail-check.md)). Gmail and Outlook connect and disconnect live on Settings. Job Application Gmail stays on Settings (Job Application) for Sheets and Drive.
 
 Gmail OAuth uses `openid`, `userinfo.email`, and `gmail.modify`. Outlook OAuth uses Microsoft identity with `User.Read`, `Mail.ReadWrite`, and `MailboxSettings.ReadWrite` through Microsoft Graph. Outlook requires an admin to save the Microsoft client on Settings. The API returns `outlookAvailable: true` when that client is saved and `Microsoft:RedirectUri` is set. Microsoft OAuth HTTP calls use a 60 second timeout.

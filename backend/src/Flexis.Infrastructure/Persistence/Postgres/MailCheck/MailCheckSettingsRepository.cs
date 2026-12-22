@@ -23,7 +23,7 @@ internal sealed class MailCheckSettingsRepository : IMailCheckSettingsRepository
         return await _db.MailCheckSettings
             .AsNoTracking()
             .Where(item => item.AutoCheckEnabled)
-            .Where(item => item.ApiKeyProtected != null && item.ApiKeyProtected != string.Empty)
+            .Where(item => item.ApiKeyId != null)
             .Where(item => _db.MailConnections.Any(connection => connection.UserId == item.UserId))
             .Select(item => item.UserId)
             .Distinct()

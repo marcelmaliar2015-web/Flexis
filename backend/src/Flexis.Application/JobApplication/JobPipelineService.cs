@@ -16,6 +16,7 @@ public sealed class JobPipelineService
     private readonly IJobListingCopyRepository _copies;
     private readonly JobListingProjectionService _projections;
     private readonly JobApplicationActivity _activity;
+    private readonly JobPipelineLocks _locks;
 
     public JobPipelineService(
         IJobPipelineRepository entries,
@@ -27,8 +28,10 @@ public sealed class JobPipelineService
         JobFinancialService financial,
         IJobListingCopyRepository copies,
         JobListingProjectionService projections,
-        JobApplicationActivity activity)
+        JobApplicationActivity activity,
+        JobPipelineLocks locks)
     {
+        _locks = locks;
         _entries = entries;
         _items = items;
         _banned = banned;
@@ -224,6 +227,15 @@ public sealed class JobPipelineService
         Guid id,
         CancellationToken cancellationToken)
     {
+        using var gate = await _locks.AcquireAsync(userId, cancellationToken);
+        return await ApplyCoreLockedAsync(userId, id, cancellationToken);
+    }
+
+    private async Task<JobPipelineUpdateResultDto> ApplyCoreLockedAsync(
+        Guid userId,
+        Guid id,
+        CancellationToken cancellationToken)
+    {
         var entry = await RequireEntry(userId, id, cancellationToken);
         var profile = await RequireCatalog(userId, entry.ProfileId, JobCatalogKind.Profile, cancellationToken);
         var source = await RequireCatalog(userId, entry.SourceId, JobCatalogKind.Source, cancellationToken);
@@ -239,20 +251,55 @@ public sealed class JobPipelineService
         var profileSheets = await _sheets.ListSheetsAsync(access.AccessToken, profile.SpreadsheetId, cancellationToken);
         var main = RequireMainProfileSheet(profileSheets, profile.Title);
 
+        try
+        {
+            await _sheets.StampSourceRowsAsync(
+                access.AccessToken,
+                source.SpreadsheetId,
+                location.Name,
+                DateTimeOffset.UtcNow,
+                cancellationToken);
+        }
+        catch (GoogleOAuthException)
+        {
+            // The Added stamp is a convenience; never block copying listings over it.
+        }
+
         var bans = await _banned.ListByProfileIdAsync(entry.ProfileId, cancellationToken);
-        var incoming = await _sheets.ReadListingsAsync(
+        var sourceRows = await _sheets.ReadListingSheetRowsAsync(
             access.AccessToken,
             source.SpreadsheetId,
             location.Name,
+            cancellationToken);
+        var sourceAdded = await _sheets.ReadAddedTimesAsync(
+            access.AccessToken,
+            source.SpreadsheetId,
+            location.Name,
+            JobWorkbookKind.Source,
+            cancellationToken);
+        // Each listing carries its source Added time onto the profile sheet; it drives the 24-hour Status lock.
+        var incoming = sourceRows
+            .Select(row => sourceAdded.TryGetValue(row.RowNumber, out var addedAt)
+                ? row.Listing with { AddedAt = addedAt }
+                : row.Listing)
+            .ToArray();
+        await _sheets.EnsureProfileAddedColumnAsync(
+            access.AccessToken,
+            profile.SpreadsheetId,
+            main.Name,
             cancellationToken);
         var existingRows = await _sheets.CompactListingRowsAsync(
             access.AccessToken,
             profile.SpreadsheetId,
             main.Name,
             cancellationToken);
-        var sourceKeys = new HashSet<string>(
-            incoming.Where(listing => !listing.IsEmpty).Select(JobFinancialRules.ListingKey),
-            StringComparer.Ordinal);
+        await BackfillProfileAddedAsync(
+            access.AccessToken,
+            profile.SpreadsheetId,
+            main.Name,
+            existingRows,
+            incoming,
+            cancellationToken);
         var seen = new HashSet<string>(
             existingRows.Select(row => JobFinancialRules.ListingKey(row.Listing)),
             StringComparer.Ordinal);
@@ -284,7 +331,6 @@ public sealed class JobPipelineService
         var lastDataRow = existingRows.Count == 0
             ? 1
             : existingRows.Max(row => row.RowNumber);
-        var appendedRowNumbers = new List<int>();
         if (fresh.Count > 0)
         {
             await _sheets.AppendListingsAsync(
@@ -293,10 +339,6 @@ public sealed class JobPipelineService
                 main.Name,
                 fresh,
                 cancellationToken);
-            for (var offset = 1; offset <= fresh.Count; offset++)
-            {
-                appendedRowNumbers.Add(lastDataRow + offset);
-            }
         }
 
         await _sheets.RewriteUrlColumnsAsHyperlinksAsync(
@@ -304,14 +346,6 @@ public sealed class JobPipelineService
             profile.SpreadsheetId,
             main.Name,
             cancellationToken);
-
-        var sourceMatchedRows = existingRows
-            .Where(row => !row.Listing.IsEmpty && sourceKeys.Contains(JobFinancialRules.ListingKey(row.Listing)))
-            .Select(row => row.RowNumber)
-            .Concat(appendedRowNumbers)
-            .Distinct()
-            .OrderBy(row => row)
-            .ToArray();
 
         var todayKeys = incoming
             .Where(listing => !listing.IsEmpty && MatchingBan(listing.CompanyName, bans) is null)
@@ -342,12 +376,12 @@ public sealed class JobPipelineService
             profile.SpreadsheetId,
             cancellationToken);
 
-        await _sheets.ProtectProfileMainAfterUpdateAsync(
+        // Status stays editable for 24 hours after a row's Added time; Issue stays editable on every row.
+        await _sheets.ProtectWorkbookAsync(
             access.AccessToken,
             profile.SpreadsheetId,
             access.OwnerEmail,
-            main.Name,
-            sourceMatchedRows,
+            JobWorkbookKind.Profile,
             cancellationToken);
         await _sheets.ProtectWorkbookAsync(
             access.AccessToken,
@@ -357,6 +391,56 @@ public sealed class JobPipelineService
             cancellationToken);
 
         return new JobPipelineUpdateResultDto(fresh.Count, skipped, banned);
+    }
+
+    /// <summary>
+    /// Rows copied before profile sheets had an Added column get the time from the matching source row.
+    /// Rows no longer in the source stay blank, which keeps their Status locked.
+    /// </summary>
+    private async Task BackfillProfileAddedAsync(
+        string accessToken,
+        string spreadsheetId,
+        string mainSheetName,
+        IReadOnlyList<JobListingSheetRow> existingRows,
+        IReadOnlyList<JobListingRow> incoming,
+        CancellationToken cancellationToken)
+    {
+        if (existingRows.Count == 0)
+        {
+            return;
+        }
+
+        var sourceTimes = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+        foreach (var listing in incoming)
+        {
+            if (!listing.IsEmpty && listing.AddedAt is { } at)
+            {
+                sourceTimes.TryAdd(JobFinancialRules.ListingKey(listing), at);
+            }
+        }
+
+        if (sourceTimes.Count == 0)
+        {
+            return;
+        }
+
+        var profileTimes = await _sheets.ReadAddedTimesAsync(
+            accessToken,
+            spreadsheetId,
+            mainSheetName,
+            JobWorkbookKind.Profile,
+            cancellationToken);
+        var missing = new Dictionary<int, DateTimeOffset>();
+        foreach (var row in existingRows)
+        {
+            if (!profileTimes.ContainsKey(row.RowNumber)
+                && sourceTimes.TryGetValue(JobFinancialRules.ListingKey(row.Listing), out var at))
+            {
+                missing[row.RowNumber] = at;
+            }
+        }
+
+        await _sheets.WriteProfileAddedTimesAsync(accessToken, spreadsheetId, mainSheetName, missing, cancellationToken);
     }
 
     private async Task SaveCopyBatchAsync(
@@ -430,6 +514,15 @@ public sealed class JobPipelineService
     }
 
     private async Task<JobPipelineForwardResultDto> ForwardCoreAsync(
+        Guid userId,
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        using var gate = await _locks.AcquireAsync(userId, cancellationToken);
+        return await ForwardCoreLockedAsync(userId, id, cancellationToken);
+    }
+
+    private async Task<JobPipelineForwardResultDto> ForwardCoreLockedAsync(
         Guid userId,
         Guid id,
         CancellationToken cancellationToken)

@@ -257,9 +257,26 @@ public sealed class JobCatalogService
         CancellationToken cancellationToken)
     {
         var item = await RequireSource(userId, sourceId, cancellationToken);
-        var accessToken = await _tokens.GetAccessTokenAsync(userId, cancellationToken);
-        var sheets = await _sheets.ListSheetsAsync(accessToken, item.SpreadsheetId, cancellationToken);
-        return sheets.Select(sheet => new SourceLocationDto(sheet.SheetId, sheet.Name)).ToArray();
+        try
+        {
+            // Opening the Source tab adds the Added column to older tabs and stamps rows pasted by hand.
+            var access = await _tokens.GetSheetAccessAsync(userId, cancellationToken);
+            var stamps = await _sheets.StampSourceRowsAsync(
+                access.AccessToken,
+                item.SpreadsheetId,
+                null,
+                DateTimeOffset.UtcNow,
+                cancellationToken);
+            return stamps
+                .Select(tab => new SourceLocationDto(tab.SheetId, tab.Name, tab.Rows, tab.LastAdded, tab.AddedColumn))
+                .ToArray();
+        }
+        catch (GoogleOAuthException)
+        {
+            var accessToken = await _tokens.GetAccessTokenAsync(userId, cancellationToken);
+            var sheets = await _sheets.ListSheetsAsync(accessToken, item.SpreadsheetId, cancellationToken);
+            return sheets.Select(sheet => new SourceLocationDto(sheet.SheetId, sheet.Name)).ToArray();
+        }
     }
 
     public async Task<SourceLocationDto> AddLocationAsync(

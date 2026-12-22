@@ -18,7 +18,7 @@ import { MailCheckProgressPanel } from "@/features/mailCheck/MailCheckProgressPa
 import { EmptyState, Panel } from "@/features/mailCheck/mailCheckLayout";
 import type { MailboxCheckStats } from "@/features/mailCheck/mailCheckRunSession";
 import { actionLabel, formatMailboxScanStatus, providerLabel } from "@/features/mailCheck/mailCheckUi";
-import type { useMailCheckRun } from "@/features/mailCheck/useMailCheckRun";
+import type { MailCheckRunState } from "@/app/providers/MailCheckRunProvider";
 import { formatDateTimeSeconds } from "@/shared/time/formatTime";
 import { useTimeZone } from "@/shared/time/useTimeZone";
 import type { MailCheckMailboxItem, MailCheckSettings } from "@/shared/types/mailCheck";
@@ -39,8 +39,6 @@ const StatBlock = styled(Stack)(({ theme }) => ({
   minWidth: 72,
   gap: theme.spacing(0.25),
 }));
-
-type MailCheckRunState = ReturnType<typeof useMailCheckRun>;
 
 type MailCheckCheckTabProps = {
   settings: MailCheckSettings | undefined;
@@ -90,7 +88,7 @@ export function MailCheckCheckTab({ settings, mailCheckRun }: MailCheckCheckTabP
         <Alert severity="info">Connect a mailbox on Settings before checking mail.</Alert>
       ) : null}
       {hasMailbox && !settings?.hasApiKey ? (
-        <Alert severity="info">Save an OpenAI API key on Settings. That is the only paid piece.</Alert>
+        <Alert severity="info">Save an OpenAI or Claude API key on Settings. That is the only paid piece.</Alert>
       ) : null}
       {runError ? <Alert severity="error">{runError}</Alert> : null}
 

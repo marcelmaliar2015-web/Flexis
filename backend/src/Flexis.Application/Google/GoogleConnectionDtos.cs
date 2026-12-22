@@ -5,7 +5,15 @@ public sealed record GoogleConnectionStatusDto(
     bool Connected,
     string? GoogleEmail,
     DateTimeOffset? ConnectedAt,
-    IReadOnlyList<string> Capabilities);
+    IReadOnlyList<string> Capabilities,
+    IReadOnlyList<GoogleFallbackClientDto> FallbackClients);
+
+public sealed record GoogleFallbackClientDto(
+    Guid ClientCredentialId,
+    string Label,
+    bool IsMain,
+    bool Linked,
+    DateTimeOffset? RateLimitedUntil);
 
 public sealed record GoogleConnectStartRequest(string ReturnUrl);
 

@@ -1,3 +1,5 @@
+using Flexis.Application.Ai;
+using Flexis.Domain.Ai;
 using System.Diagnostics;
 using Flexis.Application.Common;
 using Flexis.Application.Google;
@@ -17,7 +19,10 @@ public sealed class MailCheckService
         "gpt-4o-mini",
         "gpt-4o",
         "gpt-4.1-mini",
-        "gpt-4.1"
+        "gpt-4.1",
+        "claude-opus-5-5",
+        "claude-sonnet-5-5",
+        "claude-haiku-5-5"
     };
 
     private readonly IMailCheckSettingsRepository _settings;
@@ -28,9 +33,11 @@ public sealed class MailCheckService
     private readonly MailAccessTokenService _mailTokens;
     private readonly IMailMailboxGateway _mailboxes;
     private readonly IMicrosoftOAuthGateway _microsoftOAuth;
-    private readonly IGoogleTokenProtector _protector;
-    private readonly IOpenAiGateway _openAi;
+    private readonly AiKeyStore _aiKeys;
+    private readonly IReadOnlyList<IMailClassifierGateway> _classifiers;
     private readonly MailCheckUsageService _usage;
+    private readonly Flexis.Application.Ai.AiUsageService _aiUsage;
+    private readonly Flexis.Application.Ai.AiDailyLimitService _limits;
     private readonly MailCheckRunProgressStore _runProgress;
     private readonly MailCheckRunCoordinator _runCoordinator;
     private readonly ILogger<MailCheckService> _logger;
@@ -44,9 +51,11 @@ public sealed class MailCheckService
         MailAccessTokenService mailTokens,
         IMailMailboxGateway mailboxes,
         IMicrosoftOAuthGateway microsoftOAuth,
-        IGoogleTokenProtector protector,
-        IOpenAiGateway openAi,
+        AiKeyStore aiKeys,
+        IEnumerable<IMailClassifierGateway> classifiers,
         MailCheckUsageService usage,
+        Flexis.Application.Ai.AiUsageService aiUsage,
+        Flexis.Application.Ai.AiDailyLimitService limits,
         MailCheckRunProgressStore runProgress,
         MailCheckRunCoordinator runCoordinator,
         ILogger<MailCheckService> logger)
@@ -59,9 +68,11 @@ public sealed class MailCheckService
         _mailTokens = mailTokens;
         _mailboxes = mailboxes;
         _microsoftOAuth = microsoftOAuth;
-        _protector = protector;
-        _openAi = openAi;
+        _aiKeys = aiKeys;
+        _classifiers = classifiers.ToList();
         _usage = usage;
+        _aiUsage = aiUsage;
+        _limits = limits;
         _runProgress = runProgress;
         _runCoordinator = runCoordinator;
         _logger = logger;
@@ -109,27 +120,15 @@ public sealed class MailCheckService
         MailCheckSettingsWriteRequest request,
         CancellationToken cancellationToken)
     {
-        var model = (request.Model ?? string.Empty).Trim();
-        if (model.Length is 0 or > 128)
-        {
-            throw new ValidationFailedException("Choose a model.");
-        }
-
         var settings = await GetOrCreateSettingsAsync(userId, cancellationToken);
-        settings.SetModel(model);
-        if (request.ClearApiKey)
+        if (request.Model is not null)
         {
-            settings.ClearApiKey();
+            settings.SetModel(ValidateModel(request.Model, AiProvider.OpenAi));
         }
-        else if (!string.IsNullOrWhiteSpace(request.ApiKey))
-        {
-            var key = request.ApiKey.Trim();
-            if (key.Length < 20)
-            {
-                throw new ValidationFailedException("OpenAI API key looks too short.");
-            }
 
-            settings.SetApiKeyProtected(_protector.Protect(key));
+        if (request.AnthropicModel is not null)
+        {
+            settings.SetAnthropicModel(ValidateModel(request.AnthropicModel, AiProvider.Anthropic));
         }
 
         if (request.ClassifierPrompt is not null)
@@ -147,6 +146,12 @@ public sealed class MailCheckService
         {
             var rules = ParseLabelActionsRequest(request.LabelActions);
             settings.SetLabelActionsJson(MailCheckLabelActionRules.Serialize(rules));
+        }
+
+        if (request.PinDeleteAfterSeconds is not null)
+        {
+            var seconds = ParsePinDeleteAfterRequest(request.PinDeleteAfterSeconds);
+            settings.SetPinDeleteAfterJson(MailCheckPinExpiry.Serialize(seconds));
         }
 
         if (request.NeedActionLabels is not null)
@@ -174,10 +179,14 @@ public sealed class MailCheckService
         return await ToSettingsDtoAsync(settings, userId, cancellationToken);
     }
 
-    public async Task<MailCheckModelsDto> ListModelsAsync(Guid userId, CancellationToken cancellationToken)
+    /// <summary>Models available to the key assigned to Mail Check.</summary>
+    public async Task<MailCheckModelsDto> ListModelsAsync(
+        Guid userId,
+        CancellationToken cancellationToken)
     {
-        var apiKey = await RequireApiKeyAsync(userId, cancellationToken);
-        var listed = await _openAi.ListModelsAsync(apiKey, cancellationToken);
+        var settings = await GetOrCreateSettingsAsync(userId, cancellationToken);
+        var key = await RequireAssignedKeyAsync(userId, settings, cancellationToken);
+        var listed = await ResolveClassifier(key.Provider).ListModelsAsync(key.Secret, cancellationToken);
         var models = listed
             .Select(item => new MailCheckModelDto(item.Id, RecommendedModels.Contains(item.Id)))
             .OrderByDescending(item => item.Recommended)
@@ -309,6 +318,133 @@ public sealed class MailCheckService
                 .ToList());
     }
 
+    /// <summary>
+    /// Live view of the mailbox trash (Gmail Trash, Outlook Deleted Items), newest first, with the provider's own
+    /// search. Each mail carries its Mail Check label from Flexis' record or, failing that, the mailbox label.
+    /// </summary>
+    public async Task<MailCheckTrashDto> GetTrashAsync(
+        Guid userId,
+        Guid? mailboxId,
+        string? search,
+        int take,
+        string? cursor,
+        CancellationToken cancellationToken)
+    {
+        var connections = await RequireConnectionsAsync(userId, mailboxId, cancellationToken);
+        // The cursor holds each mailbox's next-page token; a mailbox missing from it has no more pages.
+        var pageTokens = DecodeTrashCursor(cursor);
+        if (pageTokens is not null)
+        {
+            connections = connections.Where(connection => pageTokens.ContainsKey(connection.Id)).ToList();
+        }
+
+        var items = new List<MailCheckTrashItemDto>();
+        var failed = new List<string>();
+        var next = new Dictionary<Guid, string>();
+        int? total = null;
+        foreach (var connection in connections)
+        {
+            try
+            {
+                var access = await _mailTokens.GetAccessAsync(userId, connection.Id, cancellationToken);
+                var mailbox = _mailboxes.Resolve(access.Provider);
+                var page = await mailbox.ListTrashAsync(
+                    access.AccessToken,
+                    search,
+                    take,
+                    pageTokens?.GetValueOrDefault(connection.Id),
+                    cancellationToken);
+                if (page.NextPageToken is { Length: > 0 } nextToken)
+                {
+                    next[connection.Id] = nextToken;
+                }
+
+                if (page.Total is int count)
+                {
+                    total = (total ?? 0) + count;
+                }
+
+                var listed = page.Items;
+                if (listed.Count == 0)
+                {
+                    continue;
+                }
+
+                var labelIds = await mailbox.EnsureLabelsAsync(access.AccessToken, MailCheckLabelCatalog.All, cancellationToken);
+                var byProviderId = labelIds
+                    .GroupBy(pair => pair.Value, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(group => group.Key, group => group.First().Key, StringComparer.OrdinalIgnoreCase);
+                var records = (await _processed.ListByMessageIdsAsync(
+                        userId,
+                        connection.Id,
+                        listed.Select(item => item.Id).ToList(),
+                        cancellationToken))
+                    .GroupBy(record => record.MessageId, StringComparer.Ordinal)
+                    .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+                var providerName = MailConnectionService.ToProviderName(connection.Provider);
+                foreach (var item in listed)
+                {
+                    records.TryGetValue(item.Id, out var record);
+                    MailCheckLabel? label = record is not null
+                        ? MailCheckLabelCatalog.Parse(record.Label)
+                        : item.LabelIds
+                            .Select(id => byProviderId.TryGetValue(id, out var found) ? found : (MailCheckLabel?)null)
+                            .FirstOrDefault(found => found is not null);
+                    items.Add(new MailCheckTrashItemDto(
+                        item.Id,
+                        item.ThreadId,
+                        item.Subject,
+                        item.From,
+                        item.ReceivedAt,
+                        item.Snippet,
+                        label is MailCheckLabel name ? MailCheckLabelCatalog.NameFor(name) : string.Empty,
+                        label is MailCheckLabel slug ? MailCheckLabelCatalog.SlugFor(slug) : string.Empty,
+                        item.Read,
+                        record is not null,
+                        connection.Id,
+                        connection.Email,
+                        providerName));
+                }
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException and not ValidationFailedException)
+            {
+                _logger.LogWarning(exception, "MailCheck trash skipped user={UserId} mailbox={Mailbox}", userId, connection.Id);
+                failed.Add(connection.Email);
+            }
+        }
+
+        return new MailCheckTrashDto(
+            items.OrderByDescending(item => item.ReceivedAt ?? DateTimeOffset.MinValue).ToList(),
+            failed,
+            next.Count == 0 ? null : EncodeTrashCursor(next),
+            total);
+    }
+
+    private static string EncodeTrashCursor(Dictionary<Guid, string> tokens) =>
+        Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(tokens)))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    private static Dictionary<Guid, string>? DecodeTrashCursor(string? cursor)
+    {
+        if (string.IsNullOrWhiteSpace(cursor))
+        {
+            return null;
+        }
+
+        try
+        {
+            var base64 = cursor.Replace('-', '+').Replace('_', '/');
+            base64 = base64.PadRight(base64.Length + (4 - base64.Length % 4) % 4, '=');
+            return System.Text.Json.JsonSerializer.Deserialize<Dictionary<Guid, string>>(
+                System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(base64)))
+                ?? throw new ValidationFailedException("That page link is no longer valid. Reload the list.");
+        }
+        catch (Exception exception) when (exception is FormatException or System.Text.Json.JsonException)
+        {
+            throw new ValidationFailedException("That page link is no longer valid. Reload the list.");
+        }
+    }
+
     public async Task<MailCheckInboxDto> GetNeedActionInboxAsync(
         Guid userId,
         CancellationToken cancellationToken)
@@ -317,6 +453,7 @@ public sealed class MailCheckService
         var wanted = MailCheckNeedActionLabels.Resolve(settings).ToList();
         if (wanted.Count == 0)
         {
+            MailNeedActionSnapshot.Set(userId, [], DateTimeOffset.UtcNow);
             return new MailCheckInboxDto([]);
         }
 
@@ -358,10 +495,11 @@ public sealed class MailCheckService
             }
         }
 
-        return new MailCheckInboxDto(
-            items
-                .OrderByDescending(item => item.Date)
-                .ToList());
+        var ordered = items
+            .OrderByDescending(item => item.Date)
+            .ToList();
+        MailNeedActionSnapshot.Set(userId, ordered, DateTimeOffset.UtcNow);
+        return new MailCheckInboxDto(ordered);
     }
 
     private async Task<MailCheckRunDto> RunLockedAsync(
@@ -375,7 +513,7 @@ public sealed class MailCheckService
     {
         if (!settings.HasApiKey)
         {
-            throw new ValidationFailedException("Save an OpenAI API key on Mail Check Settings.");
+            throw new ValidationFailedException(NoKeyMessage);
         }
 
         var connections = await RequireConnectionsAsync(userId, mailboxId, cancellationToken);
@@ -464,6 +602,32 @@ public sealed class MailCheckService
                     break;
                 }
 
+                var pinExpiry = MailCheckPinExpiry.ForPinLabels(MailCheckPinExpiry.Resolve(settings), labelRules);
+                if (pinExpiry.Count > 0)
+                {
+                    Report("apply", $"Deleting expired pinned mail in {connection.Email}", connection.Email);
+                    var expired = await timing.TrackApplyAsync(() => EnforcePinExpiryAsync(
+                        userId,
+                        connection,
+                        providerName,
+                        mailbox,
+                        access.AccessToken,
+                        labels,
+                        pinExpiry,
+                        BatchSize - processed,
+                        items,
+                        runId,
+                        source,
+                        cancellationToken));
+                    trashed += expired;
+                    processed += expired;
+                    if (processed >= BatchSize)
+                    {
+                        hasMore = true;
+                        break;
+                    }
+                }
+
                 var mailboxHasMore = false;
                 var mailboxCaughtUp = false;
                 var skipMessageIds = new HashSet<string>(StringComparer.Ordinal);
@@ -472,7 +636,16 @@ public sealed class MailCheckService
                 while (processed < BatchSize && handledSkips < MailCheckAutoCheck.MaxAlreadyHandledSkipsPerRun)
                 {
                     settings = await GetFreshSettingsAsync(userId, cancellationToken);
-                    var apiKey = _protector.Unprotect(settings.ApiKeyProtected!);
+                    if (!settings.HasApiKey)
+                    {
+                        throw new ValidationFailedException(NoKeyMessage);
+                    }
+
+                    var assignedKey = await RequireAssignedKeyAsync(userId, settings, cancellationToken);
+                    // Daily spend limit: stop before touching the next message, so it is handled tomorrow.
+                    await _limits.EnsureAvailableAsync(userId, settings.ApiKeyId, cancellationToken);
+                    var apiKey = assignedKey.Secret;
+                    var classifier = ResolveClassifier(assignedKey.Provider);
                     var classifierPrompt = ResolveClassifierPrompt(settings);
                     labelRules = MailCheckLabelActionRules.Resolve(settings);
 
@@ -560,21 +733,35 @@ public sealed class MailCheckService
                             continue;
                         }
 
-                        Report("classify", $"Classifying mail on {connection.Email} with OpenAI", connection.Email);
+                        Report("classify", $"Classifying mail on {connection.Email} with {ProviderDisplayName(settings.Provider)}", connection.Email);
                         MailCheckClassification classification;
                         var classifyDetail = string.Empty;
                         try
                         {
-                            classification = await timing.TrackClassifyAsync(() => _openAi.ClassifyAsync(
+                            classification = await timing.TrackClassifyAsync(() => classifier.ClassifyAsync(
                                 apiKey,
-                                settings.Model,
+                                settings.ActiveModel,
                                 classifierPrompt,
                                 MailCheckMailText.FormatForClassification(message),
                                 cancellationToken));
                             await _usage.RecordClassifyAsync(
                                 userId,
-                                settings.Model,
+                                settings.ActiveModel,
                                 classification.Usage,
+                                cancellationToken);
+                            await _aiUsage.RecordAsync(
+                                new Flexis.Application.Ai.AiUsageRecord(
+                                    userId,
+                                    settings.ApiKeyId,
+                                    settings.Provider,
+                                    settings.ActiveModel,
+                                    Flexis.Application.Ai.AiUsageFeatures.MailCheck,
+                                    "Classify mail",
+                                    null,
+                                    string.Empty,
+                                    $"{connection.Email} · {message.Subject}",
+                                    classification.Usage.PromptTokens,
+                                    classification.Usage.CompletionTokens),
                                 cancellationToken);
                         }
                         catch (ValidationFailedException classifyException)
@@ -735,6 +922,7 @@ public sealed class MailCheckService
                 }
             }
 
+            MailNeedActionSnapshot.Invalidate(userId);
             settings.RecordRun(labeled, trashed, skipped, processed, errors, hasMore, string.Empty);
             var timingDto = timing.ToDto();
             await AppendRunSummaryLogAsync(
@@ -757,6 +945,7 @@ public sealed class MailCheckService
         }
         catch (Exception exception) when (exception is ValidationFailedException or GoogleOAuthException or MicrosoftOAuthException)
         {
+            MailNeedActionSnapshot.Invalidate(userId);
             settings.RecordRun(labeled, trashed, skipped, processed, errors + 1, hasMore, exception.Message);
             await AppendRunSummaryLogAsync(
                 userId,
@@ -828,16 +1017,16 @@ public sealed class MailCheckService
         var pin = mailboxAction == MailCheckMailboxAction.Pin;
         var isGmail = string.Equals(providerName, "gmail", StringComparison.OrdinalIgnoreCase);
 
-        await mailbox.ApplyLabelAsync(token, message.Id, labelId, message.LabelIds, pin && isGmail, pin, cancellationToken);
+        message = message with { Id = await mailbox.ApplyLabelAsync(token, message.Id, labelId, message.LabelIds, pin && isGmail, pin, cancellationToken) };
         await mailbox.MarkAsReadAsync(token, message.Id, message.LabelIds, cancellationToken);
 
         if (mailboxAction == MailCheckMailboxAction.Trash && !MailCheckMessageState.IsTrashed(message))
         {
-            await mailbox.TrashAsync(token, message.Id, cancellationToken);
+            message = message with { Id = await mailbox.TrashAsync(token, message.Id, cancellationToken) };
         }
 
         await _processed.UpsertAsync(
-            MailCheckProcessedMessage.Create(userId, connection.Id, message.Id, classification.Label),
+            ProcessedRecord(userId, connection.Id, message, classification.Label),
             cancellationToken);
         var action = MailCheckLabelActionRules.ActionSlug(mailboxAction);
         var labelName = MailCheckLabelCatalog.NameFor(classification.Label);
@@ -914,15 +1103,20 @@ public sealed class MailCheckService
         return settings;
     }
 
-    private async Task<string> RequireApiKeyAsync(Guid userId, CancellationToken cancellationToken)
+    private const string NoKeyMessage = "Assign an API key to Mail Check on Settings → API keys.";
+
+    /// <summary>The key assigned on Settings → API keys, decrypted. Fails with a fix-it message when missing or mistyped.</summary>
+    private async Task<AiResolvedKey> RequireAssignedKeyAsync(
+        Guid userId,
+        MailCheckSettings settings,
+        CancellationToken cancellationToken)
     {
-        var settings = await GetOrCreateSettingsAsync(userId, cancellationToken);
-        if (!settings.HasApiKey)
+        if (settings.ApiKeyId is not { } apiKeyId)
         {
-            throw new ValidationFailedException("Save an OpenAI API key on Mail Check Settings.");
+            throw new ValidationFailedException(NoKeyMessage);
         }
 
-        return _protector.Unprotect(settings.ApiKeyProtected!);
+        return await _aiKeys.ResolveAsync(userId, apiKeyId, cancellationToken);
     }
 
     private async Task<MailCheckSettingsDto> ToSettingsDtoAsync(
@@ -931,6 +1125,9 @@ public sealed class MailCheckService
         CancellationToken cancellationToken)
     {
         var connections = await _mailConnections.ListByUserIdAsync(userId, cancellationToken);
+        var apiKeyName = settings.ApiKeyId is { } assignedId
+            ? (await _aiKeys.ListOptionsAsync(userId, cancellationToken)).FirstOrDefault(key => key.Id == assignedId)?.Name
+            : null;
         var outlookAvailable = await _microsoftOAuth.IsConfiguredAsync(cancellationToken);
         var labelRules = MailCheckLabelActionRules.Resolve(settings);
         var needAction = MailCheckNeedActionLabels.Resolve(settings);
@@ -956,10 +1153,15 @@ public sealed class MailCheckService
         return new MailCheckSettingsDto(
             settings.HasApiKey,
             settings.Model,
+            ProviderSlug(settings.Provider),
+            settings.ApiKeyId,
+            apiKeyName,
+            settings.AnthropicModel,
             ResolveClassifierPrompt(settings),
             MailCheckClassifierPrompt.Default,
             MailCheckLabelActionRules.ToSlugMap(labelRules),
             MailCheckLabelActionRules.ToSlugMap(MailCheckLabelActionRules.Parse(MailCheckSettings.DefaultLabelActionsJson)),
+            MailCheckPinExpiry.ToSlugMap(MailCheckPinExpiry.Resolve(settings)),
             MailCheckNeedActionLabels.ToSlugList(needAction),
             MailCheckNeedActionLabels.ToSlugList(MailCheckNeedActionLabels.Default),
             settings.AutoCheckEnabled,
@@ -976,6 +1178,54 @@ public sealed class MailCheckService
             settings.TotalTrashed,
             mailboxes,
             outlookAvailable);
+    }
+
+    private IMailClassifierGateway ResolveClassifier(AiProvider provider)
+    {
+        return _classifiers.FirstOrDefault(item => item.Provider == provider)
+            ?? throw new InvalidOperationException($"No classifier registered for {provider}.");
+    }
+
+    private static AiProvider ParseProvider(string raw)
+    {
+        return raw.Trim().ToLowerInvariant() switch
+        {
+            "openai" => AiProvider.OpenAi,
+            "anthropic" or "claude" => AiProvider.Anthropic,
+            _ => throw new ValidationFailedException("Choose OpenAI or Claude as the AI provider.")
+        };
+    }
+
+    private static string ProviderSlug(AiProvider provider)
+    {
+        return provider == AiProvider.Anthropic ? "anthropic" : "openai";
+    }
+
+    private static string ProviderDisplayName(AiProvider provider)
+    {
+        return provider == AiProvider.Anthropic ? "Claude" : "OpenAI";
+    }
+
+    private static string ValidateModel(string raw, AiProvider provider)
+    {
+        var model = raw.Trim();
+        if (model.Length is 0 or > 128)
+        {
+            throw new ValidationFailedException("Choose a model.");
+        }
+
+        var isClaude = model.StartsWith("claude-", StringComparison.OrdinalIgnoreCase);
+        if (provider == AiProvider.Anthropic && !isClaude)
+        {
+            throw new ValidationFailedException("Choose a Claude model (its id starts with claude-).");
+        }
+
+        if (provider == AiProvider.OpenAi && isClaude)
+        {
+            throw new ValidationFailedException("Claude models need the Claude provider.");
+        }
+
+        return model;
     }
 
     private async Task RecordMessageScanAsync(
@@ -1013,6 +1263,33 @@ public sealed class MailCheckService
         return string.IsNullOrWhiteSpace(settings.ClassifierPrompt)
             ? MailCheckClassifierPrompt.Default
             : settings.ClassifierPrompt.Trim();
+    }
+
+    private static IReadOnlyDictionary<MailCheckLabel, int> ParsePinDeleteAfterRequest(
+        IReadOnlyDictionary<string, int> request)
+    {
+        var result = new Dictionary<MailCheckLabel, int>();
+        foreach (var (slug, seconds) in request)
+        {
+            if (MailCheckLabelCatalog.ParseSlug(slug) is not MailCheckLabel label)
+            {
+                throw new ValidationFailedException($"Unknown label '{slug}'.");
+            }
+
+            if (seconds <= 0)
+            {
+                continue; // 0 = never delete
+            }
+
+            if (seconds is < MailCheckPinExpiry.MinSeconds or > MailCheckPinExpiry.MaxSeconds)
+            {
+                throw new ValidationFailedException("Delete pinned mail after must be between 1 second and 365 days.");
+            }
+
+            result[label] = seconds;
+        }
+
+        return result;
     }
 
     private static IReadOnlyDictionary<MailCheckLabel, MailCheckMailboxAction> ParseLabelActionsRequest(
@@ -1080,6 +1357,21 @@ public sealed class MailCheckService
         return null;
     }
 
+    private static MailCheckProcessedMessage ProcessedRecord(
+        Guid userId,
+        Guid connectionId,
+        MailMessageContent message,
+        MailCheckLabel label)
+    {
+        return MailCheckProcessedMessage.Create(userId, connectionId, message.Id, label)
+            .Describe(
+                message.ThreadId,
+                message.Subject,
+                message.From,
+                message.Snippet,
+                message.ReceivedAt ?? MailDates.Parse(message.Date));
+    }
+
     private async Task RecordMissingMessageAsync(
         Guid userId,
         Guid connectionId,
@@ -1122,21 +1414,21 @@ public sealed class MailCheckService
             && !MailCheckMessageState.IsTrashed(message))
         {
             await mailbox.MarkAsReadAsync(accessToken, message.Id, message.LabelIds, cancellationToken);
-            await mailbox.TrashAsync(accessToken, message.Id, cancellationToken);
+            message = message with { Id = await mailbox.TrashAsync(accessToken, message.Id, cancellationToken) };
             trashedNow = true;
         }
         else if (existingLabel is MailCheckLabel pinLabel
             && labelRules[pinLabel] == MailCheckMailboxAction.Pin
             && labels.TryGetValue(pinLabel, out var pinLabelId))
         {
-            await mailbox.ApplyLabelAsync(
+            message = message with { Id = await mailbox.ApplyLabelAsync(
                 accessToken,
                 message.Id,
                 pinLabelId,
                 message.LabelIds,
                 string.Equals(providerName, "gmail", StringComparison.OrdinalIgnoreCase),
                 true,
-                cancellationToken);
+                cancellationToken) };
             await mailbox.MarkAsReadAsync(accessToken, message.Id, message.LabelIds, cancellationToken);
         }
         else
@@ -1146,11 +1438,7 @@ public sealed class MailCheckService
 
         await RecordMessageScanAsync(userId, connection.Id, message, cancellationToken);
         await _processed.UpsertAsync(
-            MailCheckProcessedMessage.Create(
-                userId,
-                connection.Id,
-                message.Id,
-                existingLabel ?? MailCheckLabel.Other),
+            ProcessedRecord(userId, connection.Id, message, existingLabel ?? MailCheckLabel.Other),
             cancellationToken);
         var actionSlug = trashedNow ? "trash" : "already_checked";
         var labelName = existingLabel is MailCheckLabel named ? MailCheckLabelCatalog.NameFor(named) : "Already labeled";
@@ -1306,9 +1594,9 @@ public sealed class MailCheckService
                 }
 
                 await mailbox.MarkAsReadAsync(accessToken, message.Id, message.LabelIds, cancellationToken);
-                await mailbox.TrashAsync(accessToken, message.Id, cancellationToken);
+                message = message with { Id = await mailbox.TrashAsync(accessToken, message.Id, cancellationToken) };
                 await _processed.UpsertAsync(
-                    MailCheckProcessedMessage.Create(userId, connection.Id, message.Id, label),
+                    ProcessedRecord(userId, connection.Id, message, label),
                     cancellationToken);
                 var labelName = MailCheckLabelCatalog.NameFor(label);
                 items.Add(new MailCheckRunItemDto(
@@ -1342,6 +1630,103 @@ public sealed class MailCheckService
         }
 
         return enforced;
+    }
+
+    /// <summary>Moves Pin-labeled mail to trash once it is older than the label's "delete after" time.</summary>
+    private async Task<int> EnforcePinExpiryAsync(
+        Guid userId,
+        MailConnection connection,
+        string providerName,
+        IMailMailbox mailbox,
+        string accessToken,
+        IReadOnlyDictionary<MailCheckLabel, string> labels,
+        IReadOnlyDictionary<MailCheckLabel, int> pinExpiry,
+        int limit,
+        List<MailCheckRunItemDto> items,
+        Guid runId,
+        string source,
+        CancellationToken cancellationToken)
+    {
+        var remaining = limit;
+        var deleted = 0;
+        var now = DateTimeOffset.UtcNow;
+        foreach (var label in MailCheckLabelCatalog.All.Where(pinExpiry.ContainsKey))
+        {
+            if (remaining <= 0)
+            {
+                break;
+            }
+
+            var seconds = pinExpiry[label];
+            var cutoff = now.AddSeconds(-seconds);
+            var listed = await mailbox.ListLabeledAsync(accessToken, labels, label, cancellationToken, cutoff);
+            foreach (var item in listed)
+            {
+                if (remaining <= 0)
+                {
+                    break;
+                }
+
+                // The mailbox filtered by time already; check again so a bad date never deletes new mail.
+                if (MailDates.Parse(item.Date) is not DateTimeOffset received || received >= cutoff)
+                {
+                    continue;
+                }
+
+                var messageClock = Stopwatch.StartNew();
+                MailMessageContent message;
+                try
+                {
+                    message = await mailbox.GetMessageAsync(accessToken, item.Id, cancellationToken);
+                }
+                catch (Exception exception) when (MailCheckMailboxErrors.IsMissingMessage(exception))
+                {
+                    await RecordMissingMessageAsync(userId, connection.Id, item.Id, cancellationToken);
+                    continue;
+                }
+
+                if (MailCheckMessageState.IsTrashed(message))
+                {
+                    continue;
+                }
+
+                message = message with { Id = await mailbox.TrashAsync(accessToken, message.Id, cancellationToken) };
+                await _processed.UpsertAsync(
+                    ProcessedRecord(userId, connection.Id, message, label),
+                    cancellationToken);
+                var labelName = MailCheckLabelCatalog.NameFor(label);
+                var reason = $"Pinned mail deleted after {MailCheckPinExpiry.Describe(seconds)}";
+                items.Add(new MailCheckRunItemDto(
+                    message.Id,
+                    message.Subject,
+                    message.From,
+                    "trash",
+                    reason,
+                    labelName,
+                    connection.Id,
+                    connection.Email,
+                    providerName));
+                await AppendMessageLogAsync(
+                    userId,
+                    runId,
+                    source,
+                    connection.Id,
+                    connection.Email,
+                    providerName,
+                    message.Id,
+                    message.Subject,
+                    message.From,
+                    "trash",
+                    labelName,
+                    reason,
+                    (int)messageClock.ElapsedMilliseconds,
+                    cancellationToken);
+                deleted++;
+                remaining--;
+            }
+        }
+
+        return deleted;
     }
 
     private Task AppendMessageLogAsync(

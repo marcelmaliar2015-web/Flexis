@@ -16,6 +16,9 @@ public sealed class GoogleConnectionService
     private readonly IGoogleOAuthStateStore _states;
     private readonly IGoogleTokenProtector _protector;
     private readonly IGoogleConnectionRepository _connections;
+    private readonly IGoogleFallbackGrantRepository _grants;
+    private readonly IGoogleClientCredentialStore _clients;
+    private readonly GoogleClientCooldown _cooldown;
     private readonly IFrontendOrigins _frontendOrigins;
     private readonly GoogleDriveLayoutService _driveLayout;
     private readonly JobApplicationActivity _activity;
@@ -26,6 +29,9 @@ public sealed class GoogleConnectionService
         IGoogleOAuthStateStore states,
         IGoogleTokenProtector protector,
         IGoogleConnectionRepository connections,
+        IGoogleFallbackGrantRepository grants,
+        IGoogleClientCredentialStore clients,
+        GoogleClientCooldown cooldown,
         IFrontendOrigins frontendOrigins,
         GoogleDriveLayoutService driveLayout,
         JobApplicationActivity activity,
@@ -35,6 +41,9 @@ public sealed class GoogleConnectionService
         _states = states;
         _protector = protector;
         _connections = connections;
+        _grants = grants;
+        _clients = clients;
+        _cooldown = cooldown;
         _frontendOrigins = frontendOrigins;
         _driveLayout = driveLayout;
         _activity = activity;
@@ -51,7 +60,8 @@ public sealed class GoogleConnectionService
             connection is not null,
             connection?.GoogleEmail,
             connection?.ConnectedAt,
-            GoogleWorkspaceScopes.Capabilities);
+            GoogleWorkspaceScopes.Capabilities,
+            connection is null ? [] : await ListFallbackClientsAsync(connection, cancellationToken));
     }
 
     public async Task<GoogleConnectStartDto> StartConnectAsync(
@@ -59,25 +69,60 @@ public sealed class GoogleConnectionService
         GoogleConnectStartRequest request,
         CancellationToken cancellationToken)
     {
-        if (!await _oauth.IsConfiguredAsync(cancellationToken))
+        var client = await _clients.GetPrimaryAsync(cancellationToken)
+            ?? throw new ValidationFailedException("An admin must save the Google Cloud client in Settings.");
+        return StartAuthorization(
+            userId,
+            request.ReturnUrl,
+            OAuthConnectTarget.JobApplication,
+            GoogleWorkspaceScopes.Request,
+            client);
+    }
+
+    public async Task<GoogleConnectStartDto> StartFallbackLinkAsync(
+        Guid userId,
+        Guid clientCredentialId,
+        GoogleConnectStartRequest request,
+        CancellationToken cancellationToken)
+    {
+        var connection = await _connections.GetByUserIdAsync(userId, cancellationToken)
+            ?? throw new ValidationFailedException("Connect Gmail first.");
+        if (connection.GoogleClientCredentialId == clientCredentialId)
         {
-            throw new ValidationFailedException("An admin must save the Google Cloud client in Settings.");
+            throw new ValidationFailedException("This is already the main client for your Gmail connection.");
         }
 
-        var returnUrl = NormalizeReturnUrl(request.ReturnUrl);
-        var state = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
-        var (verifier, challenge) = CreatePkce();
-        _states.Save(
-            state,
-            new GoogleOAuthPending(
-                userId,
-                verifier,
-                returnUrl,
-                OAuthConnectTarget.JobApplication,
-                GoogleWorkspaceScopes.Request),
-            OAuthStateLifetime);
-        return new GoogleConnectStartDto(
-            await _oauth.CreateAuthorizationUrlAsync(state, challenge, GoogleWorkspaceScopes.Request, cancellationToken));
+        var client = await _clients.GetForConnectionAsync(clientCredentialId, cancellationToken)
+            ?? throw new NotFoundException("Google Cloud client was not found.");
+        return StartAuthorization(
+            userId,
+            request.ReturnUrl,
+            OAuthConnectTarget.JobApplicationFallback,
+            GoogleWorkspaceScopes.SheetsFallbackRequest,
+            client);
+    }
+
+    public async Task UnlinkFallbackAsync(
+        Guid userId,
+        Guid clientCredentialId,
+        CancellationToken cancellationToken)
+    {
+        var connection = await _connections.GetByUserIdAsync(userId, cancellationToken);
+        if (connection is null)
+        {
+            return;
+        }
+
+        var grants = await _grants.ListByConnectionIdAsync(connection.Id, cancellationToken);
+        var grant = grants.FirstOrDefault(item => item.GoogleClientCredentialId == clientCredentialId);
+        if (grant is null)
+        {
+            return;
+        }
+
+        await _oauth.RevokeAsync(_protector.Unprotect(grant.RefreshTokenProtected), cancellationToken);
+        _grants.Remove(grant);
+        await _grants.SaveChangesAsync(cancellationToken);
     }
 
     public async Task<string> CompleteCallbackAsync(
@@ -103,14 +148,31 @@ public sealed class GoogleConnectionService
             return RedirectResult(pending, "error");
         }
 
+        var client = await _clients.GetForConnectionAsync(pending.ClientCredentialId, cancellationToken);
+        if (client is null)
+        {
+            return RedirectResult(pending, "error");
+        }
+
         try
         {
-            var tokens = await _oauth.ExchangeCodeAsync(code, pending.CodeVerifier, cancellationToken);
+            var tokens = await _oauth.ExchangeCodeAsync(code, pending.CodeVerifier, client, cancellationToken);
             var profile = await _oauth.GetUserInfoAsync(tokens.AccessToken, cancellationToken);
             if (pending.Target == OAuthConnectTarget.MailCheck)
             {
-                await _mailConnections.CompleteGmailConnectAsync(pending.UserId, tokens, profile, cancellationToken);
+                await _mailConnections.CompleteGmailConnectAsync(
+                    pending.UserId,
+                    tokens,
+                    profile,
+                    client.Id,
+                    cancellationToken);
                 return MailConnectionService.AppendMailboxResult(pending.ReturnUrl, "connected");
+            }
+
+            if (pending.Target == OAuthConnectTarget.JobApplicationFallback)
+            {
+                var linkResult = await CompleteFallbackLinkAsync(pending.UserId, client, tokens, profile, cancellationToken);
+                return RedirectResult(pending, linkResult);
             }
 
             if (string.IsNullOrWhiteSpace(tokens.RefreshToken))
@@ -131,18 +193,21 @@ public sealed class GoogleConnectionService
                         refreshProtected,
                         accessProtected,
                         tokens.AccessTokenExpiresAt,
-                        tokens.Scope),
+                        tokens.Scope,
+                        client.Id),
                     cancellationToken);
             }
             else
             {
+                await RemoveStaleFallbackGrantsAsync(existing, profile.Subject, client.Id, cancellationToken);
                 existing.ReplaceCredentials(
                     profile.Subject,
                     profile.Email,
                     refreshProtected,
                     accessProtected,
                     tokens.AccessTokenExpiresAt,
-                    tokens.Scope);
+                    tokens.Scope,
+                    client.Id);
             }
 
             await _connections.SaveChangesAsync(cancellationToken);
@@ -173,6 +238,11 @@ public sealed class GoogleConnectionService
         var email = connection.GoogleEmail;
         var refreshToken = _protector.Unprotect(connection.RefreshTokenProtected);
         await _oauth.RevokeAsync(refreshToken, cancellationToken);
+        foreach (var grant in await _grants.ListByConnectionIdAsync(connection.Id, cancellationToken))
+        {
+            await _oauth.RevokeAsync(_protector.Unprotect(grant.RefreshTokenProtected), cancellationToken);
+        }
+
         _connections.Remove(connection);
         await _connections.SaveChangesAsync(cancellationToken);
         await _activity.WriteAsync(
@@ -184,6 +254,118 @@ public sealed class GoogleConnectionService
                 ? "Google access was revoked. Job Application sheet actions stay disabled until Gmail is connected again."
                 : $"Google account {email} was disconnected. Job Application sheet actions stay disabled until Gmail is connected again.",
             cancellationToken);
+    }
+
+    private GoogleConnectStartDto StartAuthorization(
+        Guid userId,
+        string returnUrl,
+        OAuthConnectTarget target,
+        string scopes,
+        GoogleClientPair client)
+    {
+        var normalizedReturnUrl = NormalizeReturnUrl(returnUrl);
+        var state = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+        var (verifier, challenge) = CreatePkce();
+        _states.Save(
+            state,
+            new GoogleOAuthPending(userId, verifier, normalizedReturnUrl, target, scopes, client.Id),
+            OAuthStateLifetime);
+        return new GoogleConnectStartDto(_oauth.CreateAuthorizationUrl(state, challenge, scopes, client));
+    }
+
+    private async Task<string> CompleteFallbackLinkAsync(
+        Guid userId,
+        GoogleClientPair client,
+        GoogleOAuthTokenSet tokens,
+        GoogleUserInfo profile,
+        CancellationToken cancellationToken)
+    {
+        var connection = await _connections.GetByUserIdAsync(userId, cancellationToken);
+        if (connection is null || client.Id is not Guid clientCredentialId)
+        {
+            return "error";
+        }
+
+        if (!string.Equals(connection.GoogleSubject, profile.Subject, StringComparison.Ordinal))
+        {
+            await _oauth.RevokeAsync(tokens.RefreshToken.Length > 0 ? tokens.RefreshToken : tokens.AccessToken, cancellationToken);
+            return "fallback-mismatch";
+        }
+
+        if (string.IsNullOrWhiteSpace(tokens.RefreshToken))
+        {
+            throw new GoogleOAuthException("Google did not return a refresh token.");
+        }
+
+        var refreshProtected = _protector.Protect(tokens.RefreshToken);
+        var accessProtected = _protector.Protect(tokens.AccessToken);
+        var grants = await _grants.ListByConnectionIdAsync(connection.Id, cancellationToken);
+        var existing = grants.FirstOrDefault(grant => grant.GoogleClientCredentialId == clientCredentialId);
+        if (existing is null)
+        {
+            await _grants.AddAsync(
+                GoogleFallbackGrant.Create(
+                    connection.Id,
+                    clientCredentialId,
+                    refreshProtected,
+                    accessProtected,
+                    tokens.AccessTokenExpiresAt),
+                cancellationToken);
+        }
+        else
+        {
+            existing.ReplaceCredentials(refreshProtected, accessProtected, tokens.AccessTokenExpiresAt);
+        }
+
+        await _grants.SaveChangesAsync(cancellationToken);
+        await _activity.WriteAsync(
+            userId,
+            "account",
+            "gmail-fallback-link",
+            "Linked fallback Google client",
+            $"Google account {profile.Email} is linked to fallback client {client.Label}. Sheets requests switch to it when the main client hits its quota.",
+            cancellationToken);
+        return "fallback-linked";
+    }
+
+    private async Task RemoveStaleFallbackGrantsAsync(
+        GoogleConnection connection,
+        string newSubject,
+        Guid? newMainClientId,
+        CancellationToken cancellationToken)
+    {
+        var accountChanged = !string.Equals(connection.GoogleSubject, newSubject, StringComparison.Ordinal);
+        foreach (var grant in await _grants.ListByConnectionIdAsync(connection.Id, cancellationToken))
+        {
+            if (accountChanged || grant.GoogleClientCredentialId == newMainClientId)
+            {
+                await _oauth.RevokeAsync(_protector.Unprotect(grant.RefreshTokenProtected), cancellationToken);
+                _grants.Remove(grant);
+            }
+        }
+    }
+
+    private async Task<IReadOnlyList<GoogleFallbackClientDto>> ListFallbackClientsAsync(
+        GoogleConnection connection,
+        CancellationToken cancellationToken)
+    {
+        var clients = await _clients.ListAsync(cancellationToken);
+        if (clients.Count <= 1 && connection.GoogleClientCredentialId is not null)
+        {
+            return [];
+        }
+
+        var grants = await _grants.ListByConnectionIdAsync(connection.Id, cancellationToken);
+        return clients
+            .Where(client => client.Id is not null)
+            .Select(client => new GoogleFallbackClientDto(
+                client.Id!.Value,
+                client.Label,
+                client.Id == connection.GoogleClientCredentialId,
+                client.Id == connection.GoogleClientCredentialId
+                    || grants.Any(grant => grant.GoogleClientCredentialId == client.Id),
+                _cooldown.CoolingUntil(client.Id)))
+            .ToList();
     }
 
     private async Task TryEnsureDriveLayoutAsync(

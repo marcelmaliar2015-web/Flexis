@@ -16,14 +16,4 @@ public sealed class GoogleClientController : ControllerBase
     {
         return clients.GetPublicAsync(cancellationToken);
     }
-
-    [HttpPut]
-    public async Task<ActionResult<GoogleClientSettingsDto>> Save(
-        [FromBody] SaveGoogleClientSettingsRequest request,
-        [FromServices] IGoogleClientCredentialStore clients,
-        CancellationToken cancellationToken)
-    {
-        await clients.SaveAsync(request, cancellationToken);
-        return await clients.GetPublicAsync(cancellationToken);
-    }
 }

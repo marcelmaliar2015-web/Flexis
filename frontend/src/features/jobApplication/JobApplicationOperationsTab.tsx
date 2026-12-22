@@ -1,11 +1,14 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
+import Collapse from "@mui/material/Collapse";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import FormControl from "@mui/material/FormControl";
+import IconButton from "@mui/material/IconButton";
 import InputLabel from "@mui/material/InputLabel";
 import MenuItem from "@mui/material/MenuItem";
 import Select from "@mui/material/Select";
@@ -19,7 +22,7 @@ import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
 import { styled } from "@mui/material/styles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { getGoogleConnection, googleConnectionQueryKey } from "@/shared/api/google";
 import { isQueryLoading } from "@/shared/api/queryState";
@@ -32,14 +35,31 @@ import { appPaths } from "@/shared/config/paths";
 import type { JobPipelineWriteRequest } from "@/shared/types/pipeline";
 import {
   errorMessage,
-  listingsNotice,
   parseSourceChoice,
   profileTitle,
   sourceChoicesFromBoard,
   sourceLabel,
 } from "@/features/jobApplication/pipelineUi";
 import { refreshJobApplicationWorkspace } from "@/features/jobApplication/refreshWorkspace";
-import type { usePipelineBulkRun } from "@/features/jobApplication/usePipelineBulkRun";
+import type { PipelineBulkRunState } from "@/app/providers/PipelineBulkRunProvider";
+import type { JobResumeProfileSummary } from "@/shared/types/resume";
+import { ResumeListingsPanel } from "@/features/jobApplication/ResumeListingsPanel";
+import { useAutomationRun } from "@/features/automation/useAutomationRun";
+import {
+  RunConfirmDialog,
+  RunProgress,
+  type RunConfirm,
+} from "@/features/automation/PipelineAutomationCard";
+import type { ResumeRunsState } from "@/features/jobApplication/useResumeRuns";
+import {
+  cancelJobResumeRun,
+  getJobResumeListings,
+  getJobResumeSummary,
+  jobResumeSummaryQueryKey,
+  jobResumeListingsQueryKey,
+  jobResumeRunsQueryKey,
+  startJobResumeGeneration,
+} from "@/shared/api/resume";
 
 const Panel = styled(Box)(({ theme }) => ({
   border: `1px solid ${theme.palette.divider}`,
@@ -52,13 +72,12 @@ const ClickableRow = styled(TableRow)({
   cursor: "pointer",
 });
 
-type PipelineBulkRun = ReturnType<typeof usePipelineBulkRun>;
-
 type JobApplicationOperationsTabProps = {
-  bulkRun: PipelineBulkRun;
+  bulkRun: PipelineBulkRunState;
+  resumeRuns: ResumeRunsState;
 };
 
-export function JobApplicationOperationsTab({ bulkRun }: JobApplicationOperationsTabProps) {
+export function JobApplicationOperationsTab({ bulkRun, resumeRuns }: JobApplicationOperationsTabProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const connectionQuery = useQuery({
@@ -72,9 +91,77 @@ export function JobApplicationOperationsTab({ bulkRun }: JobApplicationOperation
     enabled: connected,
   });
   const [creating, setCreating] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [deleteAllOpen, setDeleteAllOpen] = useState(false);
+  const summaryQuery = useQuery({
+    queryKey: jobResumeSummaryQueryKey,
+    queryFn: getJobResumeSummary,
+    enabled: connected,
+    staleTime: 30_000,
+  });
+  const summaryByProfile = new Map((summaryQuery.data ?? []).map((item) => [item.profileId, item]));
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const [selections, setSelections] = useState<Record<string, Set<string>>>({});
+  const [resumeError, setResumeError] = useState<{ profileId: string; message: string } | null>(null);
+  const automation = useAutomationRun(connected);
+  const automationRun = automation.running;
+  const [runConfirm, setRunConfirm] = useState<RunConfirm | null>(null);
+  const [automationError, setAutomationError] = useState<string | null>(null);
+  const [automationNotice, setAutomationNotice] = useState<string | null>(null);
+
+  const generateMutation = useMutation({
+    mutationFn: async (profileId: string) => {
+      const keys = selections[profileId] ?? new Set<string>();
+      const listings = queryClient.getQueryData<Awaited<ReturnType<typeof getJobResumeListings>>>(
+        jobResumeListingsQueryKey(profileId),
+      );
+      const items = (listings?.listings ?? [])
+        .filter((item) => keys.has(item.listingKey))
+        .map((item) => ({ rowNumber: item.rowNumber, listingKey: item.listingKey }));
+      return startJobResumeGeneration(profileId, { items });
+    },
+    onSuccess: async (_run, profileId) => {
+      setResumeError(null);
+      setSelections((current) => ({ ...current, [profileId]: new Set() }));
+      await queryClient.invalidateQueries({ queryKey: jobResumeRunsQueryKey });
+      await queryClient.invalidateQueries({ queryKey: jobResumeListingsQueryKey(profileId) });
+      await queryClient.invalidateQueries({ queryKey: jobResumeSummaryQueryKey });
+    },
+    onError: (error, profileId) =>
+      setResumeError({ profileId, message: errorMessage(error) ?? "Could not start resume generation." }),
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: (runId: string) => cancelJobResumeRun(runId),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: jobResumeRunsQueryKey });
+    },
+  });
+
+  function toggleExpanded(entryId: string, open?: boolean) {
+    setExpanded((current) => {
+      const next = new Set(current);
+      const shouldOpen = open ?? !next.has(entryId);
+      if (shouldOpen) {
+        next.add(entryId);
+      } else {
+        next.delete(entryId);
+      }
+
+      return next;
+    });
+  }
+
+  function handleGenerate(entryId: string, profileId: string) {
+    const count = selections[profileId]?.size ?? 0;
+    if (count === 0) {
+      toggleExpanded(entryId, true);
+      setResumeError({ profileId, message: "Tick the listings to generate resumes for, then press Generate." });
+      return;
+    }
+
+    generateMutation.mutate(profileId);
+  }
 
   const createMutation = useMutation({
     mutationFn: (request: JobPipelineWriteRequest) => createJobPipelineEntry(request),
@@ -90,48 +177,71 @@ export function JobApplicationOperationsTab({ bulkRun }: JobApplicationOperation
   const board = boardQuery.data;
   const boardLoading = isQueryLoading(boardQuery.data, boardQuery.isPending);
   const entries = board?.entries ?? [];
-  const actionsBusy = bulkRun.running || createMutation.isPending;
+  const actionsBusy = bulkRun.running || createMutation.isPending || automationRun !== null;
   const sourceChoices = board ? sourceChoicesFromBoard(board) : [];
 
-  async function handleUpdateAll() {
-    if (!board) {
-      return;
-    }
-
-    setNotice(null);
-    bulkRun.clearError();
-    const result = await bulkRun.startUpdateAll(board);
-    if (result) {
-      setNotice(listingsNotice(result, true));
-    }
+  function waitingFor(profileIds: string[]): number {
+    const unique = new Set(profileIds);
+    return (summaryQuery.data ?? [])
+      .filter((item) => unique.has(item.profileId))
+      .reduce((total, item) => total + item.toGenerate, 0);
   }
 
-  async function handleForwardAll() {
+  function askUpdateAndGenerate(entryIds: string[], label: string) {
+    setAutomationError(null);
+    const profileIds = entries.filter((entry) => entryIds.includes(entry.id)).map((entry) => entry.profileId);
+    setRunConfirm({ pipelineIds: entryIds, label, generateResumes: true, waiting: waitingFor(profileIds) });
+  }
+
+  function startUpdateAndGenerate(confirm: RunConfirm) {
+    automation.runMutation.mutate(
+      { pipelineIds: confirm.pipelineIds, generateResumes: true },
+      {
+        onSuccess: () => {
+          setRunConfirm(null);
+          setAutomationNotice(null);
+        },
+        onError: (failure) => {
+          setRunConfirm(null);
+          setAutomationError(errorMessage(failure) ?? "Could not start Update + Generate.");
+        },
+      },
+    );
+  }
+
+  const lastAutomationRun = automation.data?.lastRun ?? null;
+  const lastRunNotice =
+    lastAutomationRun &&
+    lastAutomationRun.trigger === "manual" &&
+    automationNotice !== lastAutomationRun.id &&
+    lastAutomationRun.finishedAt !== null &&
+    Date.now() - new Date(lastAutomationRun.finishedAt).getTime() < 60 * 60 * 1000
+      ? lastAutomationRun
+      : null;
+
+  function handleUpdateAll() {
     if (!board) {
       return;
     }
 
-    setNotice(null);
     bulkRun.clearError();
-    const forwarded = await bulkRun.startForwardAll(board);
-    if (forwarded !== null) {
-      setNotice(
-        forwarded === 1 ? "Forwarded 1 profile sheet." : `Forwarded ${forwarded} profile sheets.`,
-      );
+    void bulkRun.startUpdateAll(board);
+  }
+
+  function handleForwardAll() {
+    if (!board) {
+      return;
     }
+
+    bulkRun.clearError();
+    void bulkRun.startForwardAll(board);
   }
 
   async function handleDeleteAll() {
-    setNotice(null);
     bulkRun.clearError();
     const removed = await bulkRun.startDeleteAll(entries.length);
     if (removed) {
       setDeleteAllOpen(false);
-      setNotice(
-        entries.length === 1
-          ? "Removed 1 pipeline entry."
-          : `Removed ${entries.length} pipeline entries.`,
-      );
     }
   }
 
@@ -140,8 +250,39 @@ export function JobApplicationOperationsTab({ bulkRun }: JobApplicationOperation
       {!connected ? (
         <Alert severity="info">Connect Gmail on Settings before using the pipeline.</Alert>
       ) : null}
-      {notice ? <Alert severity="success">{notice}</Alert> : null}
+      {bulkRun.notice ? (
+        <Alert severity="success" onClose={bulkRun.clearNotice}>
+          {bulkRun.notice}
+        </Alert>
+      ) : null}
       {bulkRun.error ? <Alert severity="error">{bulkRun.error}</Alert> : null}
+      {automationError ? (
+        <Alert severity="error" onClose={() => setAutomationError(null)}>
+          {automationError}
+        </Alert>
+      ) : null}
+      {automationRun ? <RunProgress run={automationRun} /> : null}
+      {!automationRun && lastRunNotice ? (
+        <Alert
+          severity={
+            lastRunNotice.outcome === "failed" ? "error" : lastRunNotice.outcome === "warning" ? "warning" : "success"
+          }
+          onClose={() => setAutomationNotice(lastRunNotice.id)}
+        >
+          {lastRunNotice.message}
+          {lastRunNotice.items.some((item) => item.state === "failed" || item.state === "warning") ? (
+            <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
+              {lastRunNotice.items
+                .filter((item) => item.state === "failed" || item.state === "warning")
+                .map((item) => (
+                  <li key={item.pipelineId}>
+                    {item.label}: {item.message}
+                  </li>
+                ))}
+            </Box>
+          ) : null}
+        </Alert>
+      ) : null}
       <Stack
         direction="row"
         spacing={2}
@@ -154,18 +295,21 @@ export function JobApplicationOperationsTab({ bulkRun }: JobApplicationOperation
           <Button
             disabled={!connected || entries.length === 0 || actionsBusy}
             loading={bulkRun.running && bulkRun.session?.action === "update"}
-            onClick={() => {
-              void handleUpdateAll();
-            }}
+            onClick={handleUpdateAll}
           >
             Update All
           </Button>
           <Button
+            disabled={!connected || entries.length === 0 || actionsBusy || automation.runMutation.isPending}
+            loading={automationRun !== null}
+            onClick={() => askUpdateAndGenerate(entries.map((entry) => entry.id), "every pipeline")}
+          >
+            Update + Generate
+          </Button>
+          <Button
             disabled={!connected || entries.length === 0 || actionsBusy}
             loading={bulkRun.running && bulkRun.session?.action === "forward"}
-            onClick={() => {
-              void handleForwardAll();
-            }}
+            onClick={handleForwardAll}
           >
             Forward All
           </Button>
@@ -191,14 +335,19 @@ export function JobApplicationOperationsTab({ bulkRun }: JobApplicationOperation
           <Table>
             <TableHead>
               <TableRow>
+                <TableCell padding="checkbox" />
                 <TableCell>Profile</TableCell>
                 <TableCell>Source</TableCell>
+                <TableCell align="right">Total rows</TableCell>
+                <TableCell align="right">Resumes generated</TableCell>
+                <TableCell align="right">To generate</TableCell>
+                <TableCell align="right">Resumes</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
               {boardLoading ? (
                 <TableRow>
-                  <TableCell colSpan={2}>
+                  <TableCell colSpan={7}>
                     <Typography variant="body2" color="text.secondary">
                       Loading…
                     </Typography>
@@ -206,32 +355,124 @@ export function JobApplicationOperationsTab({ bulkRun }: JobApplicationOperation
                 </TableRow>
               ) : entries.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={2}>
+                  <TableCell colSpan={7}>
                     <Typography variant="body2" color="text.secondary">
                       No pipeline rows yet.
                     </Typography>
                   </TableCell>
                 </TableRow>
               ) : (
-                entries.map((entry) => (
-                <ClickableRow
-                  key={entry.id}
-                  hover
-                  onClick={() => navigate(appPaths.jobApplicationPipeline(entry.id))}
-                >
-                  <TableCell>{board ? profileTitle(board, entry.profileId) : entry.profileId}</TableCell>
-                  <TableCell>
-                    {board
-                      ? sourceLabel(board, entry.sourceId, entry.locationSheetId, entry.locationName)
-                      : entry.locationName}
-                  </TableCell>
-                </ClickableRow>
-              ))
+                entries.map((entry) => {
+                  const isOpen = expanded.has(entry.id);
+                  const activeRun = resumeRuns.activeFor(entry.profileId);
+                  const selectedCount = selections[entry.profileId]?.size ?? 0;
+                  const summary = summaryByProfile.get(entry.profileId);
+                  const starting = generateMutation.isPending && generateMutation.variables === entry.profileId;
+                  return (
+                    <Fragment key={entry.id}>
+                      <ClickableRow
+                        hover
+                        onClick={() => navigate(appPaths.jobApplicationPipeline(entry.id))}
+                        sx={isOpen ? { "& > td": { borderBottom: "none" } } : undefined}
+                      >
+                        <TableCell padding="checkbox">
+                          <IconButton
+                            size="small"
+                            aria-label={isOpen ? "Hide listings" : "Show listings"}
+                            aria-expanded={isOpen}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              toggleExpanded(entry.id);
+                            }}
+                          >
+                            <Box component="span" sx={{ fontSize: 14, width: 16, lineHeight: 1 }}>
+                              {isOpen ? "▾" : "▸"}
+                            </Box>
+                          </IconButton>
+                        </TableCell>
+                        <TableCell>{board ? profileTitle(board, entry.profileId) : entry.profileId}</TableCell>
+                        <TableCell>
+                          {board
+                            ? sourceLabel(board, entry.sourceId, entry.locationSheetId, entry.locationName)
+                            : entry.locationName}
+                        </TableCell>
+                        <SummaryCells summary={summary} loading={summaryQuery.isPending && connected} />
+                        <TableCell align="right" onClick={(event) => event.stopPropagation()} sx={{ whiteSpace: "nowrap" }}>
+                          <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "flex-end" }}>
+                            {activeRun ? (
+                              <Chip
+                                size="small"
+                                color="info"
+                                label={`Generating ${activeRun.completed}/${activeRun.total}`}
+                              />
+                            ) : null}
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              disabled={!connected || actionsBusy || automation.runMutation.isPending}
+                              loading={automationRun?.items.some(
+                                (item) => item.pipelineId === entry.id && item.state === "updating",
+                              )}
+                              onClick={() =>
+                                askUpdateAndGenerate(
+                                  [entry.id],
+                                  board ? profileTitle(board, entry.profileId) : "this pipeline",
+                                )
+                              }
+                            >
+                              Update + generate
+                            </Button>
+                            <Button
+                              size="small"
+                              disabled={!connected || activeRun !== null || generateMutation.isPending}
+                              loading={starting || activeRun !== null}
+                              onClick={() => handleGenerate(entry.id, entry.profileId)}
+                            >
+                              {selectedCount > 0 ? `Generate (${selectedCount})` : "Generate"}
+                            </Button>
+                          </Stack>
+                        </TableCell>
+                      </ClickableRow>
+                      <TableRow>
+                        <TableCell colSpan={7} sx={{ p: 0, ...(isOpen ? {} : { borderBottom: "none" }) }}>
+                          <Collapse in={isOpen} timeout="auto" unmountOnExit>
+                            {resumeError?.profileId === entry.profileId ? (
+                              <Box sx={{ px: 2, pt: 2 }}>
+                                <Alert severity="info" onClose={() => setResumeError(null)}>
+                                  {resumeError.message}
+                                </Alert>
+                              </Box>
+                            ) : null}
+                            <ResumeListingsPanel
+                              profileId={entry.profileId}
+                              selected={selections[entry.profileId] ?? new Set()}
+                              selectionInitialized={entry.profileId in selections}
+                              onSelectedChange={(next) =>
+                                setSelections((current) => ({ ...current, [entry.profileId]: next }))
+                              }
+                              activeRun={activeRun}
+                              latestRun={resumeRuns.latestFor(entry.profileId)}
+                              onCancelRun={(runId) => cancelMutation.mutate(runId)}
+                              cancelling={cancelMutation.isPending}
+                            />
+                          </Collapse>
+                        </TableCell>
+                      </TableRow>
+                    </Fragment>
+                  );
+                })
               )}
             </TableBody>
           </Table>
         </TableContainer>
       </Panel>
+      <RunConfirmDialog
+        confirm={runConfirm}
+        maxResumes={automation.data?.maxResumesPerRun ?? 200}
+        starting={automation.runMutation.isPending}
+        onCancel={() => setRunConfirm(null)}
+        onStart={startUpdateAndGenerate}
+      />
       {creating && board ? (
         <CreatePipelineDialog
           profiles={board.profiles}
@@ -267,6 +508,64 @@ export function JobApplicationOperationsTab({ bulkRun }: JobApplicationOperation
         </Dialog>
       ) : null}
     </Stack>
+  );
+}
+
+function SummaryCells({
+  summary,
+  loading,
+}: {
+  summary: JobResumeProfileSummary | undefined;
+  loading: boolean;
+}) {
+  if (!summary) {
+    return (
+      <TableCell align="right" colSpan={3}>
+        <Typography variant="body2" color="text.secondary">
+          {loading ? "Counting…" : "—"}
+        </Typography>
+      </TableCell>
+    );
+  }
+
+  if (summary.error) {
+    return (
+      <TableCell align="right" colSpan={3}>
+        <Typography variant="body2" color="error" title={summary.error}>
+          Could not read sheet
+        </Typography>
+      </TableCell>
+    );
+  }
+
+  return (
+    <>
+      <TableCell align="right">{summary.totalRows}</TableCell>
+      <TableCell align="right">
+        <Typography variant="body2" color={summary.generated > 0 ? "success.main" : "text.secondary"}>
+          {summary.generated}
+        </Typography>
+      </TableCell>
+      <TableCell align="right">
+        <Typography
+          variant="body2"
+          color={summary.toGenerate > 0 ? "warning.main" : "text.secondary"}
+          sx={{ fontWeight: summary.toGenerate > 0 ? 600 : undefined }}
+        >
+          {summary.toGenerate}
+        </Typography>
+        {summary.locked > 0 ? (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            title="Not generated rows that were locked by the last pipeline update (no longer in the source). They are not counted in To generate."
+            sx={{ display: "block", whiteSpace: "nowrap" }}
+          >
+            {`+${summary.locked} locked`}
+          </Typography>
+        ) : null}
+      </TableCell>
+    </>
   );
 }
 

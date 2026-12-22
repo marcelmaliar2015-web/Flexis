@@ -9,12 +9,14 @@ import Tabs from "@mui/material/Tabs";
 import Typography from "@mui/material/Typography";
 import { styled } from "@mui/material/styles";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { MailCheckCheckTab } from "@/features/mailCheck/MailCheckCheckTab";
+import { MailCheckTrashTab } from "@/features/mailCheck/MailCheckTrashTab";
 import { MailCheckInboxTab } from "@/features/mailCheck/MailCheckInboxTab";
 import { MailCheckNeedActionTab } from "@/features/mailCheck/MailCheckNeedActionTab";
-import { MailCheckUsageTab } from "@/features/mailCheck/MailCheckUsageTab";
-import { useMailCheckRun } from "@/features/mailCheck/useMailCheckRun";
+import { useMailCheckRunState } from "@/app/providers/MailCheckRunProvider";
+import { BusyLabel } from "@/shared/ui/BusyLabel";
 import {
   getMailCheckNeedAction,
   getMailCheckSettings,
@@ -55,7 +57,7 @@ const TabLabelRoot = styled("span")(({ theme }) => ({
   paddingRight: theme.spacing(2.5),
 }));
 
-type MailCheckTab = "need-action" | "inbox" | "check" | "usage";
+type MailCheckTab = "need-action" | "inbox" | "deleted" | "check";
 
 function TabLabel({ label, count }: { label: string; count: number }) {
   if (count <= 0) {
@@ -83,12 +85,28 @@ function TabLabel({ label, count }: { label: string; count: number }) {
 }
 
 export function MailCheckPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useState<MailCheckTab>("need-action");
   const [visited, setVisited] = useState({
     inbox: false,
+    deleted: false,
     check: false,
-    usage: false,
   });
+  // Links such as the notification bell open a tab with ?tab=…; consume it so the URL stays clean.
+  const tabFromUrl = searchParams.get("tab");
+  useEffect(() => {
+    if (tabFromUrl === "need-action" || tabFromUrl === "inbox" || tabFromUrl === "deleted" || tabFromUrl === "check") {
+      setTab(tabFromUrl);
+      if (tabFromUrl !== "need-action") {
+        setVisited((current) => ({ ...current, [tabFromUrl]: true }));
+      }
+      setSearchParams((current) => {
+        const next = new URLSearchParams(current);
+        next.delete("tab");
+        return next;
+      }, { replace: true });
+    }
+  }, [tabFromUrl, setSearchParams]);
   const settingsQuery = useQuery({
     queryKey: mailCheckSettingsQueryKey,
     queryFn: getMailCheckSettings,
@@ -96,7 +114,7 @@ export function MailCheckPage() {
   const settings = settingsQuery.data;
   const mailboxes = settings?.mailboxes ?? [];
   const hasMailbox = mailboxes.length > 0;
-  const mailCheckRun = useMailCheckRun(mailboxes);
+  const mailCheckRun = useMailCheckRunState();
   const needActionQuery = useQuery({
     queryKey: mailCheckNeedActionQueryKey,
     queryFn: getMailCheckNeedAction,
@@ -118,7 +136,7 @@ export function MailCheckPage() {
             </Typography>
             <AccentRule />
             <Typography variant="body2" color="text.secondary">
-              Connect Gmail or Outlook and add your OpenAI key on Settings, then Flexis classifies
+              Connect Gmail or Outlook and add your OpenAI or Claude key on Settings, then Flexis classifies
               mail, pins what matters, and trashes noise.
             </Typography>
           </Stack>
@@ -156,7 +174,7 @@ export function MailCheckPage() {
             value={tab}
             onChange={(_event, value: MailCheckTab) => {
               setTab(value);
-              if (value === "inbox" || value === "check" || value === "usage") {
+              if (value !== "need-action") {
                 setVisited((current) => ({ ...current, [value]: true }));
               }
             }}
@@ -166,8 +184,11 @@ export function MailCheckPage() {
               value="need-action"
             />
             <MailCheckTabItem label="Inbox" value="inbox" />
-            <MailCheckTabItem label="Check" value="check" />
-            <MailCheckTabItem label="Usage" value="usage" />
+            <MailCheckTabItem label="Deleted" value="deleted" />
+            <MailCheckTabItem
+              label={<BusyLabel label="Check" busy={mailCheckRun.checking} busyTitle="Manual check in progress" />}
+              value="check"
+            />
           </MailCheckTabs>
           <Box role="tabpanel" hidden={tab !== "need-action"}>
             <MailCheckNeedActionTab />
@@ -177,14 +198,14 @@ export function MailCheckPage() {
               <MailCheckInboxTab />
             </Box>
           ) : null}
+          {tab === "deleted" || visited.deleted ? (
+            <Box role="tabpanel" hidden={tab !== "deleted"}>
+              <MailCheckTrashTab />
+            </Box>
+          ) : null}
           {tab === "check" || visited.check ? (
             <Box role="tabpanel" hidden={tab !== "check"}>
               <MailCheckCheckTab settings={settings} mailCheckRun={mailCheckRun} />
-            </Box>
-          ) : null}
-          {tab === "usage" || visited.usage ? (
-            <Box role="tabpanel" hidden={tab !== "usage"}>
-              <MailCheckUsageTab />
             </Box>
           ) : null}
         </Stack>

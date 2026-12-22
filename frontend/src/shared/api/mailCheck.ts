@@ -11,13 +11,20 @@ import type {
   MailCheckRunProgress,
   MailCheckSettings,
   MailCheckSettingsWrite,
-  MailCheckUsage,
+  MailInsights,
+  MailInsightsQuery,
+  MailList,
+  MailListQuery,
+  MailMessageView,
+  MailCheckTrash,
 } from "@/shared/types/mailCheck";
 export const mailCheckSettingsQueryKey = ["mail-check-settings"] as const;
 
 export const mailCheckMailboxQueryKey = ["mail-check-mailbox"] as const;
 
 export const mailCheckModelsQueryKey = ["mail-check-models"] as const;
+
+
 
 export const mailCheckLastRunQueryKey = ["mail-check-last-run"] as const;
 
@@ -29,7 +36,6 @@ export const mailCheckInboxRootQueryKey = ["mail-check-inbox"] as const;
 
 export const mailCheckLogsRootQueryKey = ["mail-check-logs"] as const;
 
-export const mailCheckUsageQueryKey = ["mail-check-usage"] as const;
 
 export const mailCheckInboxQueryKey = (label: MailCheckLabelSlug | "all") =>
   [...mailCheckInboxRootQueryKey, label] as const;
@@ -68,6 +74,7 @@ export function updateMailCheckSettings(
   return putJson<MailCheckSettings>("/api/mail-check/settings", request);
 }
 
+/** Models available to the key assigned to Mail Check. */
 export function listMailCheckModels(): Promise<MailCheckModels> {
   return getJson<MailCheckModels>("/api/mail-check/models");
 }
@@ -98,6 +105,25 @@ export function getMailCheckInbox(label: MailCheckLabelSlug | "all"): Promise<Ma
   return getJson<MailCheckInbox>(`/api/mail-check/inbox${query}`);
 }
 
+export const mailCheckTrashQueryKey = (mailboxId: string, search: string) =>
+  ["mail-check-trash", mailboxId, search] as const;
+
+/** Live view of the mailbox trash, newest first; `search` uses the provider's own search. */
+export function getMailCheckTrash(mailboxId: string, search: string, cursor?: string | null): Promise<MailCheckTrash> {
+  const params = new URLSearchParams();
+  if (mailboxId !== "all") {
+    params.set("mailboxId", mailboxId);
+  }
+  if (search.trim()) {
+    params.set("search", search.trim());
+  }
+  params.set("take", "100");
+  if (cursor) {
+    params.set("cursor", cursor);
+  }
+  return getJson<MailCheckTrash>(`/api/mail-check/trash?${params.toString()}`);
+}
+
 export function getMailCheckNeedAction(): Promise<MailCheckInbox> {
   return getJson<MailCheckInbox>("/api/mail-check/need-action");
 }
@@ -121,10 +147,6 @@ export function listMailCheckLogs(query: MailCheckActionLogQuery): Promise<MailC
   return getJson<MailCheckActionLogPage>(`/api/mail-check/logs?${params.toString()}`);
 }
 
-export function getMailCheckUsage(): Promise<MailCheckUsage> {
-  return getJson<MailCheckUsage>("/api/mail-check/usage");
-}
-
 export function getMailCheckMailbox(): Promise<MailCheckMailboxStatus> {
   return getJson<MailCheckMailboxStatus>("/api/mail-check/mailbox");
 }
@@ -139,4 +161,102 @@ export function startMailCheckOutlook(returnUrl: string): Promise<{ authorizatio
 
 export function disconnectMailCheckMailbox(id: string): Promise<void> {
   return deleteRequest(`/api/mail-check/mailbox/${id}`);
+}
+
+function queryString(values: Record<string, string | number | null | undefined>): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== null && value !== undefined && value !== "") {
+      params.set(key, String(value));
+    }
+  }
+  return params.toString();
+}
+
+export const mailInsightsQueryKey = (query: MailInsightsQuery) => ["mail-check", "insights", query] as const;
+
+export function getMailInsights(query: MailInsightsQuery): Promise<MailInsights> {
+  return getJson<MailInsights>(`/api/mail-check/insights?${queryString(query)}`);
+}
+
+export const mailListQueryKey = (query: MailListQuery) => ["mail-check", "messages", query] as const;
+
+export function listMailMessages(query: MailListQuery): Promise<MailList> {
+  return getJson<MailList>(`/api/mail-check/messages?${queryString(query)}`);
+}
+
+export const mailMessageViewQueryKey = (mailboxId: string, id: string) =>
+  ["mail-check", "message-view", mailboxId, id] as const;
+
+export function getMailMessageView(mailboxId: string, id: string): Promise<MailMessageView> {
+  return getJson<MailMessageView>(
+    `/api/mail-check/messages/${encodeURIComponent(mailboxId)}/view?${queryString({ id })}`,
+  );
+}
+
+export type MailMessageState = {
+  /** The message id now (Outlook gives a new id when a mail moves to or out of Deleted Items). */
+  id: string;
+  pinned: boolean;
+  read: boolean;
+  inTrash: boolean;
+  labelSlug: MailCheckLabelSlug | null;
+  labelName: string | null;
+};
+
+export type MailMessageAction = "pin" | "unpin" | "read" | "unread" | "trash" | "restore" | "label";
+
+export const mailMessageStateQueryKey = (mailboxId: string, id: string) =>
+  ["mail-check", "message-state", mailboxId, id] as const;
+
+export function getMailMessageState(mailboxId: string, id: string): Promise<MailMessageState> {
+  return getJson<MailMessageState>(
+    `/api/mail-check/messages/${encodeURIComponent(mailboxId)}/state?${queryString({ id })}`,
+  );
+}
+
+export function actOnMailMessage(
+  mailboxId: string,
+  id: string,
+  action: MailMessageAction,
+  label?: MailCheckLabelSlug,
+): Promise<MailMessageState> {
+  return postJson<MailMessageState>(`/api/mail-check/messages/${encodeURIComponent(mailboxId)}/actions`, {
+    id,
+    action,
+    label: label ?? null,
+  });
+}
+
+export type MailApplicationRow = {
+  profileId: string;
+  profileTitle: string;
+  listingKey: string;
+  /** Permanent job ID (FX-00123), or "". */
+  listingId: string;
+  company: string;
+  position: string;
+  status: string;
+  /** "" = profile main tab, else the archive tab. */
+  tab: string;
+  link: string;
+  resumeUrl: string;
+  match: "exact" | "close" | "sender";
+  roleMatch: "same" | "similar" | "different" | "missing";
+};
+
+export type MailApplication = {
+  state: "matched" | "pending" | "no-company" | "no-row" | "not-read";
+  company: string;
+  position: string;
+  rows: MailApplicationRow[];
+};
+
+export const mailApplicationQueryKey = (mailboxId: string, id: string) =>
+  ["mail-check", "message-application", mailboxId, id] as const;
+
+export function getMailApplication(mailboxId: string, id: string): Promise<MailApplication> {
+  return getJson<MailApplication>(
+    `/api/mail-check/messages/${encodeURIComponent(mailboxId)}/application?${queryString({ id })}`,
+  );
 }

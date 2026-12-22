@@ -183,7 +183,7 @@ export function JobApplicationProfilePage() {
                   </Link>
                 ) : (
                   <Typography variant="body2" color="text.secondary">
-                    No sheet URL yet. Connect Gmail and create the profile on Settings.
+                    No sheet URL yet. Connect Gmail on Settings, then create the profile on Job Application → Profiles.
                   </Typography>
                 )}
               </Stack>

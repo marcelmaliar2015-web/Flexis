@@ -8,7 +8,7 @@ import {
   jobPipelineQueryKey,
 } from "@/shared/api/pipeline";
 import type { JobPipelineBoard, JobPipelineUpdateResult } from "@/shared/types/pipeline";
-import { profileTitle, sourceLabel } from "@/features/jobApplication/pipelineUi";
+import { listingsNotice, profileTitle, sourceLabel } from "@/features/jobApplication/pipelineUi";
 import { refreshJobApplicationWorkspace } from "@/features/jobApplication/refreshWorkspace";
 
 export type PipelineBulkAction = "update" | "forward" | "delete";
@@ -35,6 +35,7 @@ export function usePipelineBulkRun() {
   const queryClient = useQueryClient();
   const [session, setSession] = useState<PipelineBulkSession | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const busyRef = useRef(false);
 
   const finish = useCallback(async () => {
@@ -51,6 +52,7 @@ export function usePipelineBulkRun() {
 
       busyRef.current = true;
       setError(null);
+      setNotice(null);
       const entries = board.entries;
       const total = entries.length;
       const totals: JobPipelineUpdateResult = { added: 0, skipped: 0, banned: 0 };
@@ -90,6 +92,7 @@ export function usePipelineBulkRun() {
           message: "Update All finished",
           detail: "",
         });
+        setNotice(listingsNotice(totals, true));
         return totals;
       } catch (caught) {
         setError(userFacingError(caught));
@@ -111,6 +114,7 @@ export function usePipelineBulkRun() {
 
       busyRef.current = true;
       setError(null);
+      setNotice(null);
       const targets: JobPipelineBoard["entries"] = [];
       const seenProfiles = new Set<string>();
       for (const entry of board.entries) {
@@ -155,6 +159,7 @@ export function usePipelineBulkRun() {
           message: "Forward All finished",
           detail: "",
         });
+        setNotice(total === 1 ? "Forwarded 1 profile sheet." : `Forwarded ${total} profile sheets.`);
         return total;
       } catch (caught) {
         setError(userFacingError(caught));
@@ -176,6 +181,7 @@ export function usePipelineBulkRun() {
 
       busyRef.current = true;
       setError(null);
+      setNotice(null);
       setSession({
         action: "delete",
         phase: "running",
@@ -198,6 +204,7 @@ export function usePipelineBulkRun() {
           message: "Delete All finished",
           detail: "",
         });
+        setNotice(entryCount === 1 ? "Removed 1 pipeline entry." : `Removed ${entryCount} pipeline entries.`);
         return true;
       } catch (caught) {
         setError(userFacingError(caught));
@@ -216,10 +223,12 @@ export function usePipelineBulkRun() {
   return {
     session,
     error,
+    notice,
     running,
     startUpdateAll,
     startForwardAll,
     startDeleteAll,
     clearError: () => setError(null),
+    clearNotice: () => setNotice(null),
   };
 }

@@ -1,13 +1,11 @@
 using Flexis.Application.Common;
+using Flexis.Application.Resume;
+using Flexis.Domain.JobApplication;
 
 namespace Flexis.Application.JobApplication;
 
 public static class JobResumeRules
 {
-    public const int MinResumeStyle = 1;
-
-    public const int MaxResumeStyle = 14;
-
     public const int MaxPromptLength = 20000;
 
     public const int MaxOwnerLength = 120;
@@ -22,6 +20,33 @@ public static class JobResumeRules
         if (trimmed.Length > MaxPromptLength)
         {
             throw new ValidationFailedException($"Prompt must be at most {MaxPromptLength} characters.");
+        }
+
+        return trimmed;
+    }
+
+    public static ResumeGenerationMethod ParseMethod(string? value)
+    {
+        return value?.Trim().ToLowerInvariant() switch
+        {
+            null or "" or "generic" => ResumeGenerationMethod.Generic,
+            "two-step" => ResumeGenerationMethod.TwoStep,
+            _ => throw new ValidationFailedException("Choose a resume generation method.")
+        };
+    }
+
+    public static string MethodSlug(ResumeGenerationMethod method) => method switch
+    {
+        ResumeGenerationMethod.TwoStep => "two-step",
+        _ => "generic"
+    };
+
+    public static string NormalizeModel(string? value)
+    {
+        var trimmed = value?.Trim() ?? string.Empty;
+        if (trimmed.Length > 128)
+        {
+            throw new ValidationFailedException("Model id must be at most 128 characters.");
         }
 
         return trimmed;
@@ -45,9 +70,9 @@ public static class JobResumeRules
             return null;
         }
 
-        if (value < MinResumeStyle || value > MaxResumeStyle)
+        if (!ResumeStyles.IsValid(value.Value))
         {
-            throw new ValidationFailedException($"Resume style must be between {MinResumeStyle} and {MaxResumeStyle}.");
+            throw new ValidationFailedException($"Resume style must be between 1 and {ResumeStyles.All.Count}.");
         }
 
         return value;

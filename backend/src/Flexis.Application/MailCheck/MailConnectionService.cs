@@ -13,6 +13,7 @@ public sealed class MailConnectionService
     private static readonly Uri MailCheckPath = new("/mail-check", UriKind.Relative);
 
     private readonly IGoogleOAuthGateway _googleOAuth;
+    private readonly IGoogleClientCredentialStore _googleClients;
     private readonly IMicrosoftOAuthGateway _microsoftOAuth;
     private readonly IGoogleOAuthStateStore _googleStates;
     private readonly IMicrosoftOAuthStateStore _microsoftStates;
@@ -23,6 +24,7 @@ public sealed class MailConnectionService
 
     public MailConnectionService(
         IGoogleOAuthGateway googleOAuth,
+        IGoogleClientCredentialStore googleClients,
         IMicrosoftOAuthGateway microsoftOAuth,
         IGoogleOAuthStateStore googleStates,
         IMicrosoftOAuthStateStore microsoftStates,
@@ -32,6 +34,7 @@ public sealed class MailConnectionService
         IFrontendOrigins frontendOrigins)
     {
         _googleOAuth = googleOAuth;
+        _googleClients = googleClients;
         _microsoftOAuth = microsoftOAuth;
         _googleStates = googleStates;
         _microsoftStates = microsoftStates;
@@ -77,6 +80,8 @@ public sealed class MailConnectionService
             throw new ValidationFailedException("An admin must save the Google Cloud client in Settings.");
         }
 
+        var client = await _googleClients.GetPrimaryAsync(cancellationToken)
+            ?? throw new ValidationFailedException("An admin must save the Google Cloud client in Settings.");
         var returnUrl = NormalizeReturnUrl(request.ReturnUrl);
         var state = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
         var (verifier, challenge) = CreatePkce();
@@ -87,10 +92,11 @@ public sealed class MailConnectionService
                 verifier,
                 returnUrl,
                 OAuthConnectTarget.MailCheck,
-                MailGmailScopes.Request),
+                MailGmailScopes.Request,
+                client.Id),
             OAuthStateLifetime);
         return new MailConnectStartDto(
-            await _googleOAuth.CreateAuthorizationUrlAsync(state, challenge, MailGmailScopes.Request, cancellationToken));
+            _googleOAuth.CreateAuthorizationUrl(state, challenge, MailGmailScopes.Request, client));
     }
 
     public async Task<MailConnectStartDto> StartOutlookConnectAsync(
@@ -122,6 +128,7 @@ public sealed class MailConnectionService
         Guid userId,
         GoogleOAuthTokenSet tokens,
         GoogleUserInfo profile,
+        Guid? googleClientCredentialId,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(tokens.RefreshToken))
@@ -129,7 +136,7 @@ public sealed class MailConnectionService
             throw new GoogleOAuthException("Google did not return a refresh token.");
         }
 
-        await SaveGmailConnectionAsync(userId, tokens, profile, cancellationToken);
+        await SaveGmailConnectionAsync(userId, tokens, profile, googleClientCredentialId, cancellationToken);
     }
 
     public async Task CompleteOutlookConnectAsync(
@@ -291,6 +298,7 @@ public sealed class MailConnectionService
         Guid userId,
         GoogleOAuthTokenSet tokens,
         GoogleUserInfo profile,
+        Guid? googleClientCredentialId,
         CancellationToken cancellationToken)
     {
         var refreshProtected = _protector.Protect(tokens.RefreshToken);
@@ -310,7 +318,8 @@ public sealed class MailConnectionService
                     refreshProtected,
                     accessProtected,
                     tokens.AccessTokenExpiresAt,
-                    tokens.Scope),
+                    tokens.Scope,
+                    googleClientCredentialId),
                 cancellationToken);
         }
         else
@@ -321,7 +330,8 @@ public sealed class MailConnectionService
                 refreshProtected,
                 accessProtected,
                 tokens.AccessTokenExpiresAt,
-                tokens.Scope);
+                tokens.Scope,
+                googleClientCredentialId);
         }
 
         await _connections.SaveChangesAsync(cancellationToken);

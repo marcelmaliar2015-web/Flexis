@@ -33,6 +33,10 @@ export async function putJson<T>(path: string, body: unknown): Promise<T> {
   return requestJson<T>(path, { method: "PUT", body: JSON.stringify(body) });
 }
 
+export async function deleteJson<T>(path: string): Promise<T> {
+  return requestJson<T>(path, { method: "DELETE" });
+}
+
 export async function deleteRequest(path: string): Promise<void> {
   const response = await send(path, { method: "DELETE" });
   if (response.status === 204) {

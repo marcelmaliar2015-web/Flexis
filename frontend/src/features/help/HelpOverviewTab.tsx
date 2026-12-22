@@ -114,7 +114,7 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
                 <TableRow>
                   <TableCell align="left">Job Application</TableCell>
                   <TableCell align="left">
-                    Operations pipeline, Profiles, Financial pricing, Statistics, and Resume
+                    Operations pipeline, Profiles, Applications, Financial pricing, and Resume
                     generation. Gmail, rates defaults, profiles catalog, and sources live on
                     Settings. Activity is on Logs.
                   </TableCell>
@@ -131,11 +131,11 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
                 <TableRow>
                   <TableCell align="left">Mail Check</TableCell>
                   <TableCell align="left">
-                    Need action, Inbox, Check, and Usage. Mailbox connect, OpenAI key, and model live
+                    Need action, Inbox, and Check (AI usage is on the Usage page, mail statistics on Statistics → Mail Check). Mailbox connect, AI provider key, and model live
                     on Settings. Activity is on Logs.
                   </TableCell>
                   <TableCell align="left">
-                    Connect Gmail or Outlook on Settings (Mail Check), then save an OpenAI key so Flexis
+                    Connect Gmail or Outlook on Settings (Mail Check), then add an OpenAI or Claude key on Settings → API keys and assign it to Mail Check so Flexis
                     can label, pin, and trash job mail.
                   </TableCell>
                   <TableCell align="left">
@@ -163,7 +163,7 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
                   <TableCell align="left">
                     Tabs for Account, Job Application, Mail Check, and Admin. Account is name, workspace
                     time zone, and password. Job Application is Gmail, rates, profiles, and sources. Mail Check is
-                    mailboxes and OpenAI. Admin is Google Cloud client, Microsoft client, and other
+                    mailboxes and the AI provider (OpenAI or Claude). Admin is Google Cloud client, Microsoft client, and other
                     users. You are not a row in that users table.
                   </TableCell>
                   <TableCell align="left">
@@ -202,32 +202,32 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
             <ListItem disableGutters>
               <ListItemText
                 primary="Workspace clock"
-                secondary="Leftmost when signed in. Live time and zone abbreviation. Click to open a popover with a large clock, searchable IANA zones, and quick chips (This device, UTC, common cities). Choosing a zone saves immediately and applies to every timestamp in Flexis. The same field is on Settings → Account."
+                secondary="Right side, before the account avatar. Live time and zone abbreviation. Click to open a popover with a large clock, searchable IANA zones, and quick chips (This device, UTC, common cities). Choosing a zone saves immediately and applies to every timestamp in Flexis. The same field is on Settings → Account."
+              />
+            </ListItem>
+            <ListItem disableGutters>
+              <ListItemText
+                primary="Notifications (bell)"
+                secondary="Right side of the header, first of the bell, Issues and the clock. The badge counts unread items and turns red when something stops Flexis from working. It lists: interviews suggested from Scheduled mail, interviews whose time passed without an outcome, interviews starting within 24 hours, mail on Mail Check → Need action (same live list as the tab: once you relabel or delete what you handled, it drops out), Mail Check problems or a missing Mail Check AI key, AI keys at 80% or 100% of their daily limit, an expired jobright session or failed fetch, a failed pipeline run, resume runs finished in the last 24 hours, Google not set up / not connected / rate limited, and Status columns that are unlocked. Each item opens the page that fixes it. Mark read or dismiss (x); an item comes back as unread only when it changes, for example a new day at the AI limit. Settings mutes whole kinds (red problems still show) and can turn on desktop alerts in this browser. Checked every minute."
               />
             </ListItem>
             <ListItem disableGutters>
               <ListItemText
                 primary="Issues"
-                secondary="After the workspace clock when signed in, and next to Sign in for visitors. Badge is the count. A snackbar appears on each new error or warning. Open Issues for time, source, HTTP method, path, status, and full message. Copy all produces a pasteable log. The API also appends the same facts to .flexis/issue-log.jsonl."
-              />
-            </ListItem>
-            <ListItem disableGutters>
-              <ListItemText
-                primary="Client integrations"
-                secondary="Left of Google sync. Google and Microsoft orbs show whether the admin OAuth apps are ready. Green means Ready. Open it for a short status and a link to Settings (admin) or Help. Saving clients stays on Settings."
+                secondary="Between the bell and the clock when signed in, and next to Sign in for visitors. Badge is the count. A snackbar appears on each new error or warning. Open Issues for time, source, HTTP method, path, status, and full message. Copy all produces a pasteable log. The API also appends the same facts to .flexis/issue-log.jsonl."
               />
             </ListItem>
            
             <ListItem disableGutters>
               <ListItemText
-                primary="Google sync"
-                secondary="Left of Gmail status. Updated x mins ago plus a red, amber, or green lamp bar. Green is under 2 minutes, amber under 8, red after that or on failure. Lamps chase while a sync runs. Click to refresh sheets and Job Application configuration now. Auto refresh is every 3 minutes while this browser tab is visible."
+                primary="Connections"
+                secondary="On the Dashboard (bottom, Connections), not in the header: your Google account (Sheets, Drive, Gmail), the Google Cloud and Microsoft clients, and every mailbox Mail Check reads, each with its state and a link to fix it."
               />
             </ListItem>
             <ListItem disableGutters>
               <ListItemText
-                primary="Gmail status"
-                secondary="Left of the account avatar. Live, waiting, or idle orb plus Gmail and the connected address. Open it for a short status and a link to Job Application, Settings, or Help. Connect and disconnect stay on Settings (Job Application)."
+                primary="Sheet refresh (Google sync)"
+                secondary="Left side, beside the Flexis logo, after Mail Check auto status. Updated x mins ago plus a red, amber, or green lamp bar. Green is under 2 minutes, amber under 8, red after that or on failure. Lamps chase while a sync runs. Click to refresh sheets and Job Application configuration now. Auto refresh is every 3 minutes while this browser tab is visible."
               />
             </ListItem>
             <ListItem disableGutters>
@@ -314,8 +314,10 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
                 <TableRow>
                   <TableCell align="left">Statistics</TableCell>
                   <TableCell align="left">
-                    Today is the last Update batch. Hourly through monthly views sum Applied and
-                    Interview status changes recorded with timestamps.
+                    Its own page in the left menu. Overview is today's Update batch and all-time
+                    totals; Trends sums Applied, Interview and Price hourly through monthly;
+                    Applications shows mail confirmation and timing; jobright shows fetch runs, jobs
+                    added, why jobs were skipped, and how jobright listings were applied.
                   </TableCell>
                   <TableCell align="left">
                     <Button variant="text" onClick={() => onOpenTab("financial")}>
@@ -326,8 +328,13 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
                 <TableRow>
                   <TableCell align="left">Resume generation</TableCell>
                   <TableCell align="left">
-                    Per-profile prompt, resume style, and owner. Syncs the job-master sheet when
-                    saved.
+                    Pick a generation method per profile: Generic (one prompt) or Two step generation
+                    (step 1 prompt with {"{${JD}$}"} writes the career list, step 2 prompt gets{" "}
+                    {"{${JD}$}"} and {"{${Career}$}"} and writes the resume). Also per profile: model
+                    (cost-effective default), resume style with a live preview, and owner.
+                    Generate from Operations: expand a pipeline row, tick listings, press Generate.
+                    PDFs go to Flexis/Resumes in Drive, shared by link, and the link is written to
+                    the Download column.
                   </TableCell>
                   <TableCell align="left">
                     <Button variant="text" onClick={() => onOpenTab("operations")}>
@@ -386,7 +393,7 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
             <ListItem disableGutters>
               <ListItemText
                 primary="3. Create a profile and a source"
-                secondary="Still on Settings (Job Application). Flexis makes a Google Sheet for each under Flexis / Job Application / Profiles or Sources, then shows that URL."
+                secondary="On Job Application → Profiles. Flexis makes a Google Sheet for each under Flexis / Job Application / Profiles or Sources, then shows that URL."
               />
             </ListItem>
             <ListItem disableGutters>
@@ -404,7 +411,7 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
             <ListItem disableGutters>
               <ListItemText
                 primary="6. Turn on Mail Check"
-                secondary="Optional: admin saves Microsoft client on Settings (Admin) for Outlook. Settings, Mail Check tab. Connect Gmail or Outlook, paste an OpenAI API key, and pick a model."
+                secondary="Optional: admin saves Microsoft client on Settings (Admin) for Outlook. Settings, Mail Check tab. Connect Gmail or Outlook. On Settings, API keys tab, add an OpenAI or Claude key and assign it to Mail Check, then pick a model on the Mail Check tab."
               />
             </ListItem>
           </List>

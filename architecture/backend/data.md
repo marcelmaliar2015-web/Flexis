@@ -17,7 +17,9 @@ Local containers: `docker-compose.yml` (user `flexis`, password `flexis`, databa
 
 `GoogleConnection` in `Flexis.Domain.Google`. Table `google_connections`, unique `UserId`, cascade from `users`. EF configuration: `Persistence/Postgres/Google/GoogleConnectionConfiguration.cs`. Refresh and access tokens are stored protected, not as plaintext. Drive folder IDs for `Flexis`, `Job Application`, `Profiles`, and `Sources` are stored on the same row.
 
-`GoogleClientCredentials` in `Flexis.Domain.Google`. Table `google_client_credentials`. One Flexis Google Cloud web client. The secret is stored protected. EF configuration: `Persistence/Postgres/Google/GoogleClientCredentialsConfiguration.cs`.
+`GoogleClientCredentials` in `Flexis.Domain.Google`. Table `google_client_credentials`. One or more Flexis Google Cloud web clients with `Label` and `Priority` (lowest is the main client). The secret is stored protected. `google_connections` and `mail_connections` store `GoogleClientCredentialId` (restrict delete). EF configuration: `Persistence/Postgres/Google/GoogleClientCredentialsConfiguration.cs`.
+
+`GoogleFallbackGrant` in `Flexis.Domain.Google`. Table `google_fallback_grants`, unique (`GoogleConnectionId`, `GoogleClientCredentialId`), cascade from `google_connections` and `google_client_credentials`. Protected Sheets-only tokens for the same Google account under a fallback client. See [../decisions/038-google-client-quota-fallback.md](../decisions/038-google-client-quota-fallback.md).
 
 `MicrosoftClientCredentials` in `Flexis.Domain.Microsoft`. Table `microsoft_client_credentials`. One Flexis Azure app for Mail Check Outlook. The secret is stored protected. EF configuration: `Persistence/Postgres/Microsoft/MicrosoftClientCredentialsConfiguration.cs`.
 
@@ -43,11 +45,13 @@ Local containers: `docker-compose.yml` (user `flexis`, password `flexis`, databa
 
 `JobResumeSettings` in `Flexis.Domain.JobApplication`. Table `job_resume_settings`. Unique `UserId`, cascade from `users`. Stores owner option list JSON and job-master spreadsheet id and url. EF configuration: `Persistence/Postgres/JobApplication/JobResumeSettingsConfiguration.cs`.
 
-`JobProfileResumeSettings` in `Flexis.Domain.JobApplication`. Table `job_profile_resume_settings`. Unique `ProfileId`, cascade from `job_catalog_items`. Per-profile prompt, resume style, and owner. EF configuration: `Persistence/Postgres/JobApplication/JobProfileResumeSettingsConfiguration.cs`.
+`JobProfileResumeSettings` in `Flexis.Domain.JobApplication`. Table `job_profile_resume_settings`. Unique `ProfileId`, cascade from `job_catalog_items`. Per-profile prompt, resume style (1–12), owner, generation `Method` (`ResumeGenerationMethod`, default `Generic`), `ApiKeyId` (nullable, `ai_api_keys`, set null on delete; assigned on Settings → API keys), and `Model` (empty = cost-effective default). `CareerPrompt` and `TwoStepResumePrompt` hold the Two step method's step 1 and step 2 prompts ([042](../decisions/042-resume-generation-two-step.md)). EF configuration: `Persistence/Postgres/JobApplication/JobProfileResumeSettingsConfiguration.cs`.
+
+`JobResumeGeneration` in `Flexis.Domain.JobApplication`. Table `job_resume_generations`. One row per resume generation attempt: user, profile, run id, listing key, company, position, link, method, provider, model, style, success, Drive file id, URL, error or warning, prompt and completion tokens, estimated cost, created time. Indexes on (`ProfileId`, `CreatedAt`) and `RunId`; cascade from `users` and `job_catalog_items`. The latest row per listing key gives the failed status and the previous Drive file to trash. See [040](../decisions/040-resume-generation-generic.md).
 
 `JobApplicationLog` in `Flexis.Domain.JobApplication`. Table `job_application_logs`. Cascade from `users`. Listed with server pagination and optional category or text filters. EF configuration: `Persistence/Postgres/JobApplication/JobApplicationLogConfiguration.cs`.
 
-`MailCheckSettings` in `Flexis.Domain.MailCheck`. Table `mail_check_settings`. Unique `UserId`, cascade from `users`. OpenAI key stored protected. Default model `gpt-4o-mini`. Optional `ClassifierPrompt` text; empty uses the built-in default. `LabelActionsJson` text maps each classifier label slug to `pin`, `trash`, or `keep`. `NeedActionLabelsJson` text lists label slugs shown on the Need action tab. `AutoCheckEnabled` bool defaults true. EF configuration: `Persistence/Postgres/MailCheck/MailCheckSettingsConfiguration.cs`.
+`MailCheckSettings` in `Flexis.Domain.MailCheck`. Table `mail_check_settings`. Unique `UserId`, cascade from `users`. `ApiKeyId` (nullable, `ai_api_keys`, set null on delete) is the key assigned on Settings → API keys; `Provider` int (`0` OpenAI, `1` Anthropic) mirrors that key's provider and picks the classifier and model. `Model` is the OpenAI model (default `gpt-4.1-mini`); `AnthropicModel` is the Claude model (default `claude-opus-5-5`). Auto-check eligibility needs an assigned key. See [041](../decisions/041-named-ai-api-keys.md). See [039-mail-check-claude-provider.md](../decisions/039-mail-check-claude-provider.md). Optional `ClassifierPrompt` text; empty uses the built-in default. `LabelActionsJson` text maps each classifier label slug to `pin`, `trash`, or `keep`. `NeedActionLabelsJson` text lists label slugs shown on the Need action tab. `AutoCheckEnabled` bool defaults true. EF configuration: `Persistence/Postgres/MailCheck/MailCheckSettingsConfiguration.cs`.
 
 `MailConnection` in `Flexis.Domain.MailCheck`. Table `mail_connections`. Unique (`UserId`, `Provider`, `ExternalSubject`), cascade from `users`. Provider is `Gmail` or `Outlook`. Refresh and access tokens are stored protected. EF configuration: `Persistence/Postgres/MailCheck/MailConnectionConfiguration.cs`.
 
@@ -67,3 +71,7 @@ EF Core migrations in `Flexis.Infrastructure`. In Development the API runs `Post
 
 - [overview.md](overview.md)
 - [structure.md](structure.md)
+
+`AiApiKey` in `Flexis.Domain.Ai`. Table `ai_api_keys`. Named Claude/OpenAI key per user: `Name` (unique per user), `Provider`, `KeyProtected` (AES-GCM), timestamps; cascade from `users`. Referenced by `mail_check_settings.ApiKeyId` and `job_profile_resume_settings.ApiKeyId` with `ON DELETE SET NULL`. EF configuration: `Persistence/Postgres/Ai/AiApiKeyConfiguration.cs`. See [041](../decisions/041-named-ai-api-keys.md).
+
+`JobResumeGenerationPrompt` in `Flexis.Domain.JobApplication`. Table `job_resume_generation_prompts`, key `GenerationId` (one-to-one with `job_resume_generations`, cascade). Holds the system prompt, prompt, and raw AI reply of one attempt, plus the private Drive prompt file id and URL. Two step attempts also keep `CareerPrompt`, `CareerResponse`, and `CareerText` (empty for Generic). See [040](../decisions/040-resume-generation-generic.md) and [042](../decisions/042-resume-generation-two-step.md).

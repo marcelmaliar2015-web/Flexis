@@ -1,10 +1,12 @@
-import { getJson, putJson } from "@/shared/api/client";
+import { getJson, postJson, putJson } from "@/shared/api/client";
 import type {
   JobFinancialBoard,
   JobFinancialDefaults,
   JobFinancialRatesRequest,
   JobFinancialRow,
   JobFinancialSnapshot,
+  JobInvoice,
+  JobInvoiceDraft,
   JobStatisticsBoard,
   JobStatisticsPoint,
   JobStatisticsProfile,
@@ -17,6 +19,26 @@ function asFiniteNumber(value: number | null | undefined, fallback = 0): number 
 export const jobFinancialQueryKey = ["job-financial"] as const;
 
 export const jobStatisticsQueryKey = ["job-statistics"] as const;
+
+export const jobInvoiceQueryKey = ["job-financial", "invoice"] as const;
+
+export const jobInvoicesQueryKey = ["job-financial", "invoices"] as const;
+
+export function getJobInvoiceDraft(): Promise<JobInvoiceDraft> {
+  return getJson<JobInvoiceDraft>("/api/job-application/financial/invoice");
+}
+
+export function payJobInvoice(expectedTotal: number, note: string): Promise<JobInvoice> {
+  return postJson<JobInvoice>("/api/job-application/financial/invoice/pay", { expectedTotal, note });
+}
+
+export function listJobInvoices(): Promise<JobInvoice[]> {
+  return getJson<JobInvoice[]>("/api/job-application/financial/invoices");
+}
+
+export function undoJobInvoice(id: string): Promise<JobInvoice> {
+  return postJson<JobInvoice>(`/api/job-application/financial/invoices/${id}/undo`, {});
+}
 
 export async function getJobFinancialBoard(): Promise<JobFinancialBoard> {
   const board = await getJson<JobFinancialBoard>("/api/job-application/financial");

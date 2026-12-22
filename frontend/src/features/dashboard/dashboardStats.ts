@@ -1,336 +1,635 @@
 import { userFacingError } from "@/shared/api/errors";
+import type { ApplicationsBoard } from "@/shared/api/applications";
 import { appPaths } from "@/shared/config/paths";
-import type { JobApplicationLog, JobFinancialBoard, JobFinancialRow } from "@/shared/types/jobApplication";
+import type { AutomationPipelines } from "@/shared/types/automation";
 import type { GoogleConnectionStatus } from "@/shared/types/google";
 import type { HealthStatusDto } from "@/shared/types/health";
+import type { JobFinancialBoard } from "@/shared/types/jobApplication";
+import type { JobrightStatus } from "@/shared/types/jobright";
+import type { MailCheckInbox, MailCheckSettings } from "@/shared/types/mailCheck";
 import type { JobPipelineBoard } from "@/shared/types/pipeline";
-import type { UserDto } from "@/shared/types/user";
+import type { JobResumeRun } from "@/shared/types/resume";
 
-export type StatusMix = {
-  blank: number;
-  ready: number;
-  notReady: number;
-  applied: number;
-  interviews: number;
-  total: number;
-  blankShare: number;
-  readyShare: number;
-  notReadyShare: number;
-  appliedShare: number;
-  interviewShare: number;
-  progressedShare: number;
-};
+/** Links into the detailed pages. Statistics is its own page now (literal until paths.ts carries it everywhere). */
+export const dashboardLinks = {
+  statistics: "/statistics",
+  applications: "/job-application?tab=applications",
+  operations: appPaths.jobApplication,
+  financial: "/job-application?tab=financial",
+  resume: "/job-application?tab=resume",
+  mailCheck: appPaths.mailCheck,
+  automation: appPaths.automation,
+  automationSources: appPaths.automationSourcesTab,
+  automationPipelines: appPaths.automationPipelinesTab,
+  automationMail: appPaths.automationMailTab,
+  usage: appPaths.usage,
+  logs: appPaths.logs,
+  settings: appPaths.settings,
+  health: appPaths.health,
+} as const;
 
-export type PriceBar = {
-  entryId: string;
-  label: string;
-  price: number;
-  mainPrice: number;
-  share: number;
-};
-
-export type DayActivity = {
-  key: string;
-  label: string;
-  count: number;
-  share: number;
-};
+export type Severity = "critical" | "warning" | "info";
 
 export type AttentionItem = {
   id: string;
-  severity: "warning" | "info" | "success";
+  severity: Severity;
   title: string;
   detail: string;
   to: string;
   action: string;
+  /** The button re-fetches instead of navigating (used for data that failed to load). */
+  retry?: boolean;
 };
 
-export type UserSummary = {
-  total: number;
-  active: number;
-  inactive: number;
-  admins: number;
-};
+/** A data source Needs attention depends on; "All clear" is only shown when every one of them loaded. */
+export type CheckedSource = { name: string; failed: boolean; pending: boolean };
 
-export function queryErrorMessage(error: unknown): string | null {
-  return userFacingError(error);
-}
-
-export function formatPrice(value: number | null | undefined): string {
-  const amount = typeof value === "number" && Number.isFinite(value) ? value : 0;
-  return new Intl.NumberFormat(undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(amount);
-}
-
-export function formatCount(value: number | null | undefined): string {
-  const amount = typeof value === "number" && Number.isFinite(value) ? value : 0;
-  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 }).format(amount);
-}
-
-export function formatOptionalCount(value: number | null): string {
-  return value === null ? "…" : formatCount(value);
-}
-
-export function formatOptionalPrice(value: number | null): string {
-  return value === null ? "…" : formatPrice(value);
-}
-
-export function formatPercent(value: number): string {
-  if (!Number.isFinite(value)) {
-    return "—";
+/** One item naming the sources that could not be loaded, or null when all loaded. */
+export function unavailableItem(sources: CheckedSource[]): AttentionItem | null {
+  const failed = sources.filter((source) => source.failed).map((source) => source.name);
+  if (failed.length === 0) {
+    return null;
   }
-  return new Intl.NumberFormat(undefined, {
-    style: "percent",
-    maximumFractionDigits: value > 0 && value < 0.01 ? 2 : 1,
-  }).format(value);
-}
-
-export function formatRate(value: number): string {
-  const amount = typeof value === "number" && Number.isFinite(value) ? value : 0;
-  return String(Number(amount.toFixed(4)));
-}
-
-export function formatWhen(value: string, timeZone: string): string {
-  return new Intl.DateTimeFormat(undefined, {
-    timeZone,
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(value));
-}
-
-export function locationCount(board: JobPipelineBoard | undefined): number {
-  if (!board) {
-    return 0;
-  }
-  return board.sources.reduce((sum, source) => sum + source.locations.length, 0);
-}
-
-export function statusMix(board: JobFinancialBoard | undefined): StatusMix {
-  const total = board?.allTotal ?? 0;
-  const ready = board?.allReady ?? 0;
-  const notReady = board?.allNotReady ?? 0;
-  const applied = board?.allApplied ?? 0;
-  const interviews = board?.allInterviews ?? 0;
-  const blank = board?.allUnapplied ?? 0;
-  const denom = total > 0 ? total : 1;
-  const readyDenom = ready > 0 ? ready : 1;
   return {
-    blank,
-    ready,
-    notReady,
-    applied,
-    interviews,
-    total,
-    blankShare: blank / readyDenom,
-    readyShare: ready / denom,
-    notReadyShare: notReady / denom,
-    appliedShare: applied / readyDenom,
-    interviewShare: interviews / readyDenom,
-    progressedShare: ready > 0 ? Math.min(1, (applied + interviews) / ready) : 0,
+    id: "unavailable",
+    severity: "critical",
+    title: failed.length === sources.length ? "Flexis could not load your data" : "Some data could not be loaded",
+    detail: `Not available: ${failed.join(", ")}. Problems in these areas can't be checked until they load.`,
+    to: "",
+    action: "Retry",
+    retry: true,
   };
 }
 
-export function priceBars(rows: JobFinancialRow[] | undefined, limit = 8): PriceBar[] {
-  if (!rows || rows.length === 0) {
-    return [];
-  }
-  const ranked = [...rows]
-    .sort((left, right) => (right.todayPrice ?? 0) - (left.todayPrice ?? 0))
-    .slice(0, limit);
-  const peak = Math.max(...ranked.map((row) => row.todayPrice ?? 0), 0);
-  return ranked.map((row) => ({
-    entryId: row.entryId,
-    label: `${row.profileTitle} · ${row.sourceLabel}`,
-    price: row.todayPrice ?? 0,
-    mainPrice: row.price ?? 0,
-    share: peak > 0 ? (row.todayPrice ?? 0) / peak : 0,
-  }));
+export function errorText(error: unknown): string {
+  return userFacingError(error) ?? "Could not load this section.";
 }
 
-export function activityByDay(
-  logs: JobApplicationLog[] | undefined,
+const countFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
+const moneyFormat = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export function formatCount(value: number | null | undefined): string {
+  return countFormat.format(typeof value === "number" && Number.isFinite(value) ? value : 0);
+}
+
+export function formatMoney(value: number | null | undefined): string {
+  return moneyFormat.format(typeof value === "number" && Number.isFinite(value) ? value : 0);
+}
+
+export function formatUsdAmount(value: number | null | undefined): string {
+  const amount = typeof value === "number" && Number.isFinite(value) ? value : 0;
+  if (amount > 0 && amount < 0.01) {
+    return "< $0.01";
+  }
+  return `$${amount.toFixed(2)}`;
+}
+
+export function formatShare(part: number, whole: number): string {
+  if (whole <= 0) {
+    return "—";
+  }
+  return `${Math.round((part / whole) * 100)}%`;
+}
+
+/** "in 12 min", "3 h ago" — short relative time for status lines. */
+export function relativeTime(iso: string | null | undefined, now: number): string {
+  if (!iso) {
+    return "—";
+  }
+  const at = Date.parse(iso);
+  if (Number.isNaN(at)) {
+    return "—";
+  }
+  const diff = at - now;
+  const minutes = Math.round(Math.abs(diff) / 60_000);
+  let text: string;
+  if (minutes < 1) {
+    return diff >= 0 ? "now" : "just now";
+  } else if (minutes < 60) {
+    text = `${minutes} min`;
+  } else if (minutes < 48 * 60) {
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    text = rest > 0 && hours < 10 ? `${hours} h ${rest} min` : `${hours} h`;
+  } else {
+    text = `${Math.round(minutes / 1440)} d`;
+  }
+  return diff >= 0 ? `in ${text}` : `${text} ago`;
+}
+
+/** yyyy-MM-dd of an instant in the user's time zone. */
+export function dayKey(value: Date | string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(typeof value === "string" ? new Date(value) : value);
+}
+
+export type DayPoint = {
+  key: string;
+  label: string;
+  weekday: string;
+  added: number;
+  applied: number;
+};
+
+export type ApplicationTotals = {
+  addedToday: number;
+  appliedToday: number;
+  addedYesterday: number;
+  appliedYesterday: number;
+  applied: number;
+  confirmed: number;
+  noMail: number;
+  notMarked: number;
+  mailsPending: number;
+  days: DayPoint[];
+};
+
+/** Calendar-day counts (user time zone) from the Applications board: rows added and rows first marked Applied. */
+export function applicationTotals(
+  board: ApplicationsBoard | undefined,
   timeZone: string,
-  dayCount = 7,
-): DayActivity[] {
-  const items = logs ?? [];
-  const counts = new Map<string, number>();
-  for (const item of items) {
-    const key = toDayKeyInZone(new Date(item.occurredAt), timeZone);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+  dayCount = 14,
+): ApplicationTotals {
+  const rows = board?.rows ?? [];
+  const now = new Date();
+  const days: DayPoint[] = [];
+  const index = new Map<string, DayPoint>();
+  for (let offset = dayCount - 1; offset >= 0; offset -= 1) {
+    const at = new Date(now.getTime() - offset * 86_400_000);
+    const key = dayKey(at, timeZone);
+    if (index.has(key)) {
+      continue;
+    }
+    const point: DayPoint = {
+      key,
+      label: new Intl.DateTimeFormat(undefined, { timeZone, month: "short", day: "numeric" }).format(at),
+      weekday: new Intl.DateTimeFormat(undefined, { timeZone, weekday: "short" }).format(at),
+      added: 0,
+      applied: 0,
+    };
+    days.push(point);
+    index.set(key, point);
   }
 
-  const now = new Date();
-  const days: DayActivity[] = [];
-  for (let offset = dayCount - 1; offset >= 0; offset -= 1) {
-    const day = new Date(now.getTime() - offset * 24 * 60 * 60 * 1000);
-    const key = toDayKeyInZone(day, timeZone);
-    days.push({
-      key,
-      label: new Intl.DateTimeFormat(undefined, {
-        timeZone,
-        weekday: "short",
-      }).format(day),
-      count: counts.get(key) ?? 0,
-      share: 0,
+  let applied = 0;
+  let confirmed = 0;
+  let noMail = 0;
+  let notMarked = 0;
+  for (const row of rows) {
+    if (row.addedAt) {
+      const point = index.get(dayKey(row.addedAt, timeZone));
+      if (point) point.added += 1;
+    }
+    if (row.markedAppliedAt) {
+      const point = index.get(dayKey(row.markedAppliedAt, timeZone));
+      if (point) point.applied += 1;
+    }
+    if (row.check === "confirmed") {
+      confirmed += 1;
+      applied += 1;
+    } else if (row.check === "no-mail") {
+      noMail += 1;
+      applied += 1;
+    } else if (row.check === "not-marked") {
+      notMarked += 1;
+    }
+  }
+
+  const today = days.at(-1);
+  const yesterday = days.at(-2);
+  return {
+    addedToday: today?.added ?? 0,
+    appliedToday: today?.applied ?? 0,
+    addedYesterday: yesterday?.added ?? 0,
+    appliedYesterday: yesterday?.applied ?? 0,
+    applied,
+    confirmed,
+    noMail,
+    notMarked,
+    mailsPending: board?.summary.mailsPending ?? 0,
+    days,
+  };
+}
+
+export type StatusSlice = { key: string; label: string; value: number; color: string };
+
+/** Main-sheet status mix. Fixed categorical order so colors never move between visits. */
+export function statusSlices(board: JobFinancialBoard | undefined): StatusSlice[] {
+  if (!board) {
+    return [];
+  }
+  const known = board.allApplied + board.allInterviews + board.allUnapplied + board.allNotReady;
+  return [
+    { key: "applied", label: "Applied", value: board.allApplied, color: "#257de0" },
+    { key: "interview", label: "Interview", value: board.allInterviews, color: "#00b894" },
+    { key: "waiting", label: "Ready, not applied", value: board.allUnapplied, color: "#f2a600" },
+    { key: "notReady", label: "Not ready (no resume)", value: board.allNotReady, color: "#6a4ce2" },
+    { key: "closed", label: "Other (Invalid, Expired…)", value: Math.max(board.allTotal - known, 0), color: "#9e9e9e" },
+  ];
+}
+
+export type ServiceState = "running" | "ok" | "warning" | "error" | "off";
+
+export type ServiceRow = {
+  id: string;
+  name: string;
+  state: ServiceState;
+  stateLabel: string;
+  detail: string;
+  next: string;
+  to: string;
+};
+
+export function serviceRows(input: {
+  jobright: JobrightStatus | undefined;
+  automation: AutomationPipelines | undefined;
+  mail: MailCheckSettings | undefined;
+  resumeRuns: JobResumeRun[] | undefined;
+  now: number;
+  /** Sources that failed to load; each still gets a row so nothing silently disappears. */
+  failed?: Partial<Record<"jobright" | "pipelines" | "resume" | "mail", boolean>>;
+}): ServiceRow[] {
+  const rows: ServiceRow[] = [];
+  const { jobright, automation, mail, resumeRuns, now } = input;
+  const failed = input.failed ?? {};
+  const unavailable = (id: string, name: string, to: string): ServiceRow => ({
+    id,
+    name,
+    state: "error",
+    stateLabel: "Unavailable",
+    detail: "Status could not be loaded. Use Refresh to try again.",
+    next: "—",
+    to,
+  });
+
+  if (!jobright && failed.jobright) rows.push(unavailable("jobright", "jobright fetch", dashboardLinks.automationSources));
+  if (jobright) {
+    let state: ServiceState;
+    let stateLabel: string;
+    let detail: string;
+    if (jobright.running) {
+      state = "running";
+      stateLabel = "Fetching";
+      detail = `${jobright.running.message} · read ${formatCount(jobright.running.read)}, added ${formatCount(jobright.running.added)}`;
+    } else if (!jobright.hasSession || jobright.sessionState === "none") {
+      state = "off";
+      stateLabel = "Not connected";
+      detail = "Paste a jobright session to fetch jobs.";
+    } else if (jobright.sessionState === "expired") {
+      state = "error";
+      stateLabel = "Session expired";
+      detail = "Paste a fresh jobright session.";
+    } else if (jobright.lastRun) {
+      const run = jobright.lastRun;
+      state = run.status === "ok" ? "ok" : run.status === "partial" ? "warning" : "error";
+      stateLabel = run.status === "ok" ? "Healthy" : run.status === "partial" ? "Stopped early" : "Failed";
+      detail = `Last fetch ${relativeTime(run.at, now)}: added ${formatCount(run.added)} of ${formatCount(run.read)} read`;
+    } else {
+      state = "ok";
+      stateLabel = "Ready";
+      detail = "No fetch has run yet.";
+    }
+    rows.push({
+      id: "jobright",
+      name: "jobright fetch",
+      state,
+      stateLabel,
+      detail,
+      next:
+        !jobright.hasSession || jobright.sessionState !== "connected"
+          ? "Paused"
+          : jobright.intervalHours > 0 && jobright.nextRunAt
+            ? relativeTime(jobright.nextRunAt, now)
+            : "Manual only",
+      to: dashboardLinks.automationSources,
     });
   }
 
-  const peak = Math.max(...days.map((day) => day.count), 0);
-  return days.map((day) => ({
-    ...day,
-    share: peak > 0 ? day.count / peak : 0,
-  }));
+  if (!automation && failed.pipelines) rows.push(unavailable("pipelines", "Pipeline updates", dashboardLinks.automationPipelines));
+  if (automation) {
+    const enabled = automation.pipelines.filter((item) => item.enabled);
+    const next = enabled
+      .map((item) => item.nextRunAt)
+      .filter((value): value is string => Boolean(value))
+      .sort()[0];
+    let state: ServiceState;
+    let stateLabel: string;
+    let detail: string;
+    if (automation.running) {
+      state = "running";
+      stateLabel = "Running";
+      const done = automation.running.items.filter((item) => item.state === "done" || item.state === "warning" || item.state === "failed").length;
+      detail = `${done} of ${automation.running.items.length} pipelines updated`;
+    } else if (enabled.length === 0) {
+      state = "off";
+      stateLabel = "Off";
+      detail = `${automation.pipelines.length} pipeline${automation.pipelines.length === 1 ? "" : "s"}, none scheduled`;
+    } else if (automation.lastRun) {
+      const run = automation.lastRun;
+      state = run.outcome === "failed" ? "error" : run.outcome === "warning" ? "warning" : "ok";
+      stateLabel = run.outcome === "failed" ? "Failed" : run.outcome === "warning" ? "Warnings" : "Healthy";
+      detail = `Last run ${relativeTime(run.finishedAt ?? run.queuedAt, now)}: ${formatCount(run.added)} added, ${formatCount(run.resumesQueued)} resumes queued`;
+    } else {
+      state = "ok";
+      stateLabel = "Scheduled";
+      detail = `${enabled.length} pipeline${enabled.length === 1 ? "" : "s"} scheduled`;
+    }
+    rows.push({
+      id: "pipelines",
+      name: "Pipeline updates",
+      state,
+      stateLabel,
+      detail,
+      next: next ? relativeTime(next, now) : enabled.length > 0 ? "—" : "Manual only",
+      to: dashboardLinks.automationPipelines,
+    });
+  }
+
+  if (!resumeRuns && failed.resume) rows.push(unavailable("resume", "Resume generation", dashboardLinks.resume));
+  if (resumeRuns) {
+    const running = resumeRuns.filter((run) => run.state === "running");
+    const latest = [...resumeRuns].sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+    let state: ServiceState;
+    let stateLabel: string;
+    let detail: string;
+    if (running.length > 0) {
+      const total = running.reduce((sum, run) => sum + run.total, 0);
+      const completed = running.reduce((sum, run) => sum + run.completed, 0);
+      state = "running";
+      stateLabel = "Generating";
+      detail = `${formatCount(completed)} of ${formatCount(total)} resumes done`;
+    } else if (latest) {
+      state = latest.failed > 0 ? "warning" : "ok";
+      stateLabel = latest.failed > 0 ? `${latest.failed} failed` : "Healthy";
+      detail = `Last run ${relativeTime(latest.finishedAt ?? latest.startedAt, now)}: ${formatCount(latest.succeeded)} of ${formatCount(latest.total)} succeeded`;
+    } else {
+      state = "off";
+      stateLabel = "Idle";
+      detail = "No resume run yet.";
+    }
+    rows.push({
+      id: "resume",
+      name: "Resume generation",
+      state,
+      stateLabel,
+      detail,
+      next: running.length > 0 ? "In progress" : "With pipeline runs",
+      to: dashboardLinks.resume,
+    });
+  }
+
+  if (!mail && failed.mail) rows.push(unavailable("mail", "Mail Check", dashboardLinks.automationMail));
+  if (mail) {
+    let state: ServiceState;
+    let stateLabel: string;
+    let detail: string;
+    if (mail.mailboxes.length === 0) {
+      state = "off";
+      stateLabel = "No mailbox";
+      detail = "Connect Gmail or Outlook on Mail Check.";
+    } else if (!mail.hasApiKey) {
+      state = "error";
+      stateLabel = "No API key";
+      detail = "Assign an AI key on Settings → API keys.";
+    } else if (mail.lastError) {
+      state = "error";
+      stateLabel = "Error";
+      detail = mail.lastError;
+    } else if (!mail.autoCheckEnabled) {
+      state = "off";
+      stateLabel = "Auto-check off";
+      detail = mail.lastRunAt ? `Last check ${relativeTime(mail.lastRunAt, now)}` : "Not checked yet.";
+    } else {
+      state = mail.lastErrors > 0 ? "warning" : "ok";
+      stateLabel = mail.lastErrors > 0 ? `${mail.lastErrors} errors` : "Healthy";
+      detail = mail.lastRunAt
+        ? `Last check ${relativeTime(mail.lastRunAt, now)} · ${mail.mailboxes.length} mailbox${mail.mailboxes.length === 1 ? "" : "es"}`
+        : "Waiting for the first check.";
+    }
+    rows.push({
+      id: "mail",
+      name: "Mail Check",
+      state,
+      stateLabel,
+      detail,
+      next: mail.autoCheckEnabled && mail.mailboxes.length > 0 ? `Every ${mail.autoCheckIntervalSeconds} s` : "Manual only",
+      to: dashboardLinks.automationMail,
+    });
+  }
+
+  return rows;
 }
 
-export function summarizeUsers(users: UserDto[] | undefined): UserSummary {
-  const list = users ?? [];
-  return {
-    total: list.length,
-    active: list.filter((user) => user.isActive).length,
-    inactive: list.filter((user) => !user.isActive).length,
-    admins: list.filter((user) => user.role === "Admin").length,
-  };
-}
+const severityRank: Record<Severity, number> = { critical: 0, warning: 1, info: 2 };
 
+/** Only things the user should act on. Healthy states are shown in the status panel, not here. */
 export function attentionItems(input: {
   health: HealthStatusDto | undefined;
   google: GoogleConnectionStatus | undefined;
   pipeline: JobPipelineBoard | undefined;
   financial: JobFinancialBoard | undefined;
+  jobright: JobrightStatus | undefined;
+  automation: AutomationPipelines | undefined;
+  mail: MailCheckSettings | undefined;
+  needAction: MailCheckInbox | undefined;
+  resumeRuns: JobResumeRun[] | undefined;
+  applications: ApplicationTotals | undefined;
   isAdmin: boolean;
+  now: number;
 }): AttentionItem[] {
   const items: AttentionItem[] = [];
-  const health = input.health;
-  const google = input.google;
-  const pipeline = input.pipeline;
-  const financial = input.financial;
+  const { health, google, pipeline, financial, jobright, automation, mail, needAction, resumeRuns, applications, now } = input;
 
   if (health && health.status !== "Healthy") {
+    const failing = health.checks.filter((check) => check.status !== "Healthy").map((check) => check.name);
     items.push({
       id: "health",
-      severity: "warning",
-      title: "Platform is not healthy",
-      detail: health.checks
-        .filter((check) => check.status !== "Healthy")
-        .map((check) => check.name)
-        .join(", ") || "A dependency check failed.",
-      to: appPaths.health,
-      action: "Open health",
+      severity: "critical",
+      title: "A platform check is failing",
+      detail: failing.length > 0 ? failing.join(", ") : "A dependency check failed.",
+      to: dashboardLinks.health,
+      action: "Open Health",
     });
   }
 
   if (google && !google.configured) {
     items.push({
       id: "google-client",
-      severity: "warning",
-      title: "Google Cloud client is not saved",
+      severity: "critical",
+      title: "Google client is not set up",
       detail: input.isAdmin
-        ? "Save Client ID and Client secret on Settings before anyone can connect Gmail."
-        : "An admin must save the Flexis Google Cloud web client on Settings.",
-      to: input.isAdmin ? appPaths.settings : appPaths.help,
-      action: input.isAdmin ? "Open Settings" : "Open Help",
+        ? "Save the Google Cloud client on Settings before anyone can connect."
+        : "An admin must save the Google Cloud client on Settings.",
+      to: dashboardLinks.settings,
+      action: "Open Settings",
     });
   } else if (google && !google.connected) {
     items.push({
-      id: "gmail",
+      id: "google",
+      severity: "critical",
+      title: "Google is not connected",
+      detail: "Sheets, Drive and counts on this page stay empty until you connect Google.",
+      to: dashboardLinks.operations,
+      action: "Connect",
+    });
+  } else if (google) {
+    const limited = google.fallbackClients.filter(
+      (client) => client.rateLimitedUntil && Date.parse(client.rateLimitedUntil) > now,
+    );
+    if (limited.length > 0) {
+      items.push({
+        id: "google-limit",
+        severity: "info",
+        title: "Google is rate limiting a client",
+        detail: `${limited.map((client) => client.label).join(", ")} paused until ${relativeTime(limited[0].rateLimitedUntil, now).replace("in ", "")} from now.`,
+        to: dashboardLinks.settings,
+        action: "Open Settings",
+      });
+    }
+  }
+
+  const needCount = needAction?.items.length ?? 0;
+  if (needCount > 0) {
+    items.push({
+      id: "need-action",
       severity: "warning",
-      title: "Gmail is not connected",
-      detail: "Catalog, Operations, and live sheet counts stay blocked until this account connects Gmail.",
-      to: appPaths.jobApplication,
-      action: "Open Job Application",
+      title: `${formatCount(needCount)} mail${needCount === 1 ? "" : "s"} need your action`,
+      detail: "Interviews, assessments or replies the classifier marked as needing you.",
+      to: dashboardLinks.mailCheck,
+      action: "Open Mail Check",
     });
   }
 
-  if (google?.connected && pipeline && pipeline.profiles.length === 0) {
+  if (jobright?.hasSession && jobright.sessionState === "expired") {
     items.push({
-      id: "profiles",
+      id: "jobright-session",
+      severity: "critical",
+      title: "jobright session expired",
+      detail: "Scheduled fetches stop until you paste a fresh session.",
+      to: dashboardLinks.automationSources,
+      action: "Fix session",
+    });
+  } else if (jobright?.lastRun && !jobright.running && (jobright.lastRun.status === "failed" || jobright.lastRun.status === "partial")) {
+    items.push({
+      id: "jobright-run",
+      severity: jobright.lastRun.status === "failed" ? "warning" : "info",
+      title: jobright.lastRun.status === "failed" ? "Last jobright fetch failed" : "Last jobright fetch stopped early",
+      detail: jobright.lastRun.message,
+      to: dashboardLinks.automationSources,
+      action: "View fetch",
+    });
+  }
+
+  if (automation?.lastRun && !automation.running && automation.lastRun.outcome === "failed") {
+    items.push({
+      id: "automation-run",
+      severity: "warning",
+      title: "Last pipeline run failed",
+      detail: automation.lastRun.message || "Open Automation to see which pipeline failed.",
+      to: dashboardLinks.automationPipelines,
+      action: "View run",
+    });
+  }
+
+  if (mail && mail.mailboxes.length > 0 && !mail.hasApiKey) {
+    items.push({
+      id: "mail-key",
+      severity: "warning",
+      title: "Mail Check has no AI key",
+      detail: "Mail cannot be classified until a key is assigned on Settings → API keys.",
+      to: dashboardLinks.settings,
+      action: "Assign key",
+    });
+  } else if (mail?.lastError) {
+    items.push({
+      id: "mail-error",
+      severity: "warning",
+      title: "Mail Check reported an error",
+      detail: mail.lastError,
+      to: dashboardLinks.mailCheck,
+      action: "Open Mail Check",
+    });
+  }
+
+  const recentFailed = (resumeRuns ?? []).filter(
+    (run) => run.state !== "running" && run.failed > 0 && now - Date.parse(run.finishedAt ?? run.startedAt) < 86_400_000,
+  );
+  if (recentFailed.length > 0) {
+    const failed = recentFailed.reduce((sum, run) => sum + run.failed, 0);
+    items.push({
+      id: "resume-failed",
       severity: "info",
-      title: "No profiles yet",
-      detail: "Create a profile on Settings (Job Application). Flexis makes a Google Sheet under Flexis / Job Application / Profiles.",
-      to: appPaths.jobApplication,
-      action: "Create profile",
+      title: `${formatCount(failed)} resume${failed === 1 ? "" : "s"} failed in the last 24 h`,
+      detail: "Retry them from Resume generation.",
+      to: dashboardLinks.resume,
+      action: "Open Resume",
     });
   }
 
-  if (google?.connected && pipeline && pipeline.sources.length === 0) {
+  if (applications && applications.notMarked > 0) {
     items.push({
-      id: "sources",
+      id: "not-marked",
       severity: "info",
-      title: "No sources yet",
-      detail: "Create a source on Settings (Job Application), then add location tabs such as US.",
-      to: appPaths.jobApplication,
-      action: "Create source",
+      title: `${formatCount(applications.notMarked)} confirmation mail${applications.notMarked === 1 ? "" : "s"} for rows not marked Applied`,
+      detail: "A company confirmed your application but the row's Status is still blank.",
+      to: dashboardLinks.applications,
+      action: "Review",
     });
   }
 
-  if (
-    google?.connected &&
-    pipeline &&
-    pipeline.profiles.length > 0 &&
-    pipeline.sources.length > 0 &&
-    pipeline.entries.length === 0
-  ) {
-    items.push({
-      id: "pipeline",
-      severity: "info",
-      title: "Pipeline has no rows",
-      detail: "On Operations, pair a profile with a source location, then Update to copy listings onto the profile sheet.",
-      to: appPaths.jobApplication,
-      action: "Open Operations",
-    });
+  if (google?.connected && pipeline) {
+    if (pipeline.profiles.length === 0) {
+      items.push({
+        id: "profiles",
+        severity: "info",
+        title: "No profiles yet",
+        detail: "Create a profile on Job Application → Profiles.",
+        to: appPaths.jobApplicationProfilesTab,
+        action: "Create profile",
+      });
+    } else if (pipeline.sources.length === 0) {
+      items.push({
+        id: "sources",
+        severity: "info",
+        title: "No sources yet",
+        detail: "Create a source with a location tab on Job Application → Sources.",
+        to: appPaths.jobApplicationSourcesTab,
+        action: "Create source",
+      });
+    } else if (pipeline.entries.length === 0) {
+      items.push({
+        id: "pipeline",
+        severity: "info",
+        title: "No pipeline yet",
+        detail: "Pair a profile with a source location on Operations.",
+        to: dashboardLinks.operations,
+        action: "Open Operations",
+      });
+    } else if (financial && financial.allTotal === 0) {
+      items.push({
+        id: "listings",
+        severity: "info",
+        title: "Profile sheets are empty",
+        detail: "Run Update on Operations to copy listings onto the profile sheet.",
+        to: dashboardLinks.operations,
+        action: "Open Operations",
+      });
+    }
   }
 
-  if (
-    google?.connected &&
-    pipeline &&
-    pipeline.entries.length > 0 &&
-    financial &&
-    financial.allTotal === 0
-  ) {
-    items.push({
-      id: "listings",
-      severity: "info",
-      title: "No listings on profile sheets",
-      detail: "Run Update on Operations to copy Company Name, Position, Link, and JD from each source location.",
-      to: appPaths.jobApplication,
-      action: "Open Operations",
-    });
-  }
-
-  if (financial && financial.allTotal > 0 && financial.allApplied === 0 && financial.allInterviews === 0) {
-    items.push({
-      id: "status",
-      severity: "info",
-      title: "No Applied or Interview rows",
-      detail: "On the named profile main tab, set Status to Applied or Interview. Today prices the last Update batch; Main prices the full sheet.",
-      to: appPaths.jobApplication,
-      action: "Open Financial",
-    });
-  }
-
-  if (items.length === 0 && google?.connected) {
-    items.push({
-      id: "ready",
-      severity: "success",
-      title: "Workspace is live",
-      detail: "Sheet counts and price refresh with header Google sync every 3 minutes while this tab is visible.",
-      to: appPaths.jobApplication,
-      action: "Open Job Application",
-    });
-  }
-
-  return items;
+  return items.sort((a, b) => severityRank[a.severity] - severityRank[b.severity]);
 }
 
-function toDayKeyInZone(value: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(value);
-}
+export const categoryLabels: Record<string, string> = {
+  pipeline: "Pipeline",
+  catalog: "Catalog",
+  financial: "Financial",
+  account: "Account",
+  automation: "Automation",
+  resume: "Resume",
+  sources: "Sources",
+};

@@ -21,6 +21,7 @@ import {
 } from "@/shared/api/google";
 import { useAuth } from "@/shared/auth/AuthProvider";
 import { appPaths } from "@/shared/config/paths";
+import { GoogleFallbackClientsPanel } from "@/features/jobApplication/GoogleFallbackClientsPanel";
 import { refreshJobApplicationWorkspace } from "@/features/jobApplication/refreshWorkspace";
 
 const Panel = styled(Box)(({ theme }) => ({
@@ -61,6 +62,15 @@ function googleNotice(result: string | null): { severity: "success" | "info" | "
   }
   if (result === "error") {
     return { severity: "error", text: "Google connect did not complete." };
+  }
+  if (result === "fallback-linked") {
+    return { severity: "success", text: "Fallback client linked." };
+  }
+  if (result === "fallback-mismatch") {
+    return {
+      severity: "error",
+      text: "That was a different Google account. Link the fallback client with the same account as your Gmail connection.",
+    };
   }
   return null;
 }
@@ -166,6 +176,12 @@ export function JobApplicationGmailCard() {
             ) : null}
             {status?.connected && status.googleEmail ? (
               <Typography variant="body2">{status.googleEmail}</Typography>
+            ) : null}
+            {status?.connected ? (
+              <GoogleFallbackClientsPanel
+                clients={status.fallbackClients}
+                googleEmail={status.googleEmail}
+              />
             ) : null}
             <List disablePadding>
               {(status?.capabilities ?? []).map((capability) => (

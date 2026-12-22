@@ -173,6 +173,8 @@ function SourceLocationCard({
                 <TableHead>
                   <TableRow>
                     <TableCell>Location</TableCell>
+                    <TableCell>Rows</TableCell>
+                    <TableCell>Last added</TableCell>
                     <TableCell>Actions</TableCell>
                   </TableRow>
                 </TableHead>
@@ -180,6 +182,12 @@ function SourceLocationCard({
                   {(locationsQuery.data ?? []).map((location) => (
                     <TableRow key={location.sheetId} hover>
                       <TableCell>{location.name}</TableCell>
+                      <TableCell>{location.rows ?? "—"}</TableCell>
+                      <TableCell>
+                        {location.addedColumn === false
+                          ? "Column E is in use; Added not tracked"
+                          : location.lastAdded ?? "—"}
+                      </TableCell>
                       <TableCell>
                         <Stack direction="row" spacing={0.5} sx={{ justifyContent: "center" }}>
                           <Button

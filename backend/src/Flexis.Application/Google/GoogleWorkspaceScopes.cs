@@ -16,6 +16,13 @@ public static class GoogleWorkspaceScopes
         Spreadsheets,
         DriveFile);
 
+    /// <summary>Fallback clients only serve Sheets API calls; Drive files stay tied to the main client.</summary>
+    public static readonly string SheetsFallbackRequest = string.Join(
+        ' ',
+        OpenId,
+        Email,
+        Spreadsheets);
+
     public static IReadOnlyList<string> Capabilities { get; } =
     [
         "Gmail: read, send, and organize job correspondence.",

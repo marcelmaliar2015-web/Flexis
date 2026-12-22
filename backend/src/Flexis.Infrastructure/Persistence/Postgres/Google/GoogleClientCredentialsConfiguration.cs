@@ -12,5 +12,7 @@ internal sealed class GoogleClientCredentialsConfiguration : IEntityTypeConfigur
         builder.HasKey(credentials => credentials.Id);
         builder.Property(credentials => credentials.ClientId).HasMaxLength(256).IsRequired();
         builder.Property(credentials => credentials.ClientSecretProtected).IsRequired();
+        builder.Property(credentials => credentials.Label).HasMaxLength(100).IsRequired();
+        builder.HasIndex(credentials => credentials.Priority);
     }
 }

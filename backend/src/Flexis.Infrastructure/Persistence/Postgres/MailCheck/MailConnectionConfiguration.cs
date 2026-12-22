@@ -1,3 +1,4 @@
+using Flexis.Domain.Google;
 using Flexis.Domain.MailCheck;
 using Flexis.Domain.Users;
 using Microsoft.EntityFrameworkCore;
@@ -12,6 +13,10 @@ internal sealed class MailConnectionConfiguration : IEntityTypeConfiguration<Mai
         builder.ToTable("mail_connections");
         builder.HasKey(connection => connection.Id);
         builder.Property(connection => connection.Provider).HasConversion<string>().HasMaxLength(16).IsRequired();
+        builder.HasOne<GoogleClientCredentials>()
+            .WithMany()
+            .HasForeignKey(connection => connection.GoogleClientCredentialId)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.Property(connection => connection.ExternalSubject).HasMaxLength(256).IsRequired();
         builder.Property(connection => connection.Email).HasMaxLength(256).IsRequired();
         builder.Property(connection => connection.RefreshTokenProtected).IsRequired();

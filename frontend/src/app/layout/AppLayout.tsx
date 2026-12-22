@@ -7,10 +7,9 @@ import Typography from "@mui/material/Typography";
 import { styled } from "@mui/material/styles";
 import { Link as RouterLink, Outlet } from "react-router-dom";
 import { MailCheckProvider } from "@/app/providers/MailCheckProvider";
-import { ClientIntegrationsStatus } from "@/app/layout/ClientIntegrationsStatus";
-import { GoogleConnectStatus } from "@/app/layout/GoogleConnectStatus";
 import { GoogleSyncStatus } from "@/app/layout/GoogleSyncStatus";
 import { MailCheckAutoStatus } from "@/app/layout/MailCheckAutoStatus";
+import { NotificationBell } from "@/app/layout/NotificationBell";
 import { NotificationCenter } from "@/app/layout/NotificationCenter";
 import { TimeZoneClock } from "@/app/layout/TimeZoneClock";
 import { UserMenu } from "@/app/layout/UserMenu";
@@ -70,8 +69,7 @@ export function AppLayout() {
                 display: "flex",
                 alignItems: "center",
                 gap: 1.25,
-                flexGrow: 1,
-                minWidth: 0,
+                flexShrink: 0,
                 textDecoration: "none",
                 color: "inherit",
               }}
@@ -82,19 +80,27 @@ export function AppLayout() {
               </Typography>
             </Box>
             {auth.user ? (
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", flexShrink: 0 }}>
-                <TimeZoneClock />
-                <HeaderRail />
-                <NotificationCenter />
-                <MailCheckAutoStatus />
-                <ClientIntegrationsStatus />
-                <GoogleSyncStatus />
-                <GoogleConnectStatus />
-                <HeaderRail />
-                <UserMenu />
-              </Stack>
+              <>
+                {/* Live work, left beside the logo. */}
+                <Stack
+                  direction="row"
+                  spacing={1.5}
+                  sx={{ alignItems: "center", ml: { xs: 2, md: 5 }, flexGrow: 1, minWidth: 0 }}
+                >
+                  <MailCheckAutoStatus />
+                  <GoogleSyncStatus />
+                </Stack>
+                {/* Your things, right. */}
+                <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", flexShrink: 0 }}>
+                  <NotificationBell />
+                  <NotificationCenter />
+                  <TimeZoneClock />
+                  <HeaderRail />
+                  <UserMenu />
+                </Stack>
+              </>
             ) : (
-              <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", flexShrink: 0 }}>
+              <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", flexShrink: 0, ml: "auto" }}>
                 <NotificationCenter />
                 <Button color="inherit" component={RouterLink} to={appPaths.signIn} variant="text">
                   Sign in

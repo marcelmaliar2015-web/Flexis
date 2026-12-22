@@ -13,9 +13,10 @@ import type { MailCheckInboxItem } from "@/shared/types/mailCheck";
 
 type MailCheckInboxTableProps = {
   items: MailCheckInboxItem[];
+  onRead?: (item: MailCheckInboxItem) => void;
 };
 
-export function MailCheckInboxTable({ items }: MailCheckInboxTableProps) {
+export function MailCheckInboxTable({ items, onRead }: MailCheckInboxTableProps) {
   return (
     <TableContainer>
       <Table size="small">
@@ -31,7 +32,12 @@ export function MailCheckInboxTable({ items }: MailCheckInboxTableProps) {
         </TableHead>
         <TableBody>
           {items.map((item) => (
-            <TableRow key={`${item.mailboxId}-${item.id}`}>
+            <TableRow
+              key={`${item.mailboxId}-${item.id}`}
+              hover={Boolean(onRead)}
+              onClick={onRead ? () => onRead(item) : undefined}
+              sx={{ cursor: onRead ? "pointer" : "default" }}
+            >
               <TableCell align="left">
                 <Stack spacing={0.25}>
                   <Typography variant="body2">{providerLabel(item.mailboxProvider)}</Typography>
@@ -58,9 +64,11 @@ export function MailCheckInboxTable({ items }: MailCheckInboxTableProps) {
               <TableCell align="left">{item.date}</TableCell>
               <TableCell align="left">
                 <Link
-                  href={mailboxMessageUrl(item.mailboxProvider, item.threadId, item.id)}
+                  href={mailboxMessageUrl(item.mailboxProvider, item.threadId, item.id, item.mailboxEmail)}
+                  title={`Open in ${item.mailboxProvider === "outlook" ? "Outlook" : "Gmail"} as ${item.mailboxEmail}`}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={(event) => event.stopPropagation()}
                 >
                   Open
                 </Link>

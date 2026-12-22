@@ -9,13 +9,17 @@ export function mailboxMessageUrl(
   provider: MailCheckMailboxProvider | string,
   threadId: string,
   id: string,
+  mailboxEmail?: string,
 ): string {
   if (provider === "outlook") {
-    return `https://outlook.office.com/mail/deeplink/read/${encodeURIComponent(id)}`;
+    const login = mailboxEmail ? `?login_hint=${encodeURIComponent(mailboxEmail)}` : "";
+    return `https://outlook.office.com/mail/deeplink/read/${encodeURIComponent(id)}${login}`;
   }
 
+  // authuser picks the connected account; /u/0/ would open whichever Google account is first in the browser.
   const target = threadId.length > 0 ? threadId : id;
-  return `https://mail.google.com/mail/u/0/#all/${target}`;
+  const account = mailboxEmail ? `?authuser=${encodeURIComponent(mailboxEmail)}` : "u/0/";
+  return `https://mail.google.com/mail/${account}#all/${target}`;
 }
 
 export function providerLabel(provider: MailCheckMailboxProvider | string): string {
@@ -30,7 +34,12 @@ export function providerLabel(provider: MailCheckMailboxProvider | string): stri
 
 export const mailCheckActionLabels: Record<string, string> = {
   pin: "Pinned",
+  unpin: "Unpinned",
   trash: "Trashed",
+  restore: "Restored",
+  relabel: "Label changed",
+  mark_read: "Marked read",
+  mark_unread: "Marked unread",
   keep: "Left in inbox",
   already_checked: "Already labeled",
   error: "Error",
@@ -121,7 +130,7 @@ export function mailCheckTimingRows(timing: MailCheckRunTiming): MailCheckTiming
     {
       label: "Classify",
       ms: timing.classifyMs,
-      hint: "OpenAI label request",
+      hint: "AI label request",
     },
     {
       label: "Apply",

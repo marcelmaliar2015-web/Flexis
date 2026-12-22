@@ -29,13 +29,29 @@ export type MailCheckMailboxItem = {
   scanCaughtUp: boolean;
 };
 
+export type MailCheckAiProvider = "openai" | "anthropic";
+
+export const mailCheckAiProviderNames: Record<MailCheckAiProvider, string> = {
+  openai: "OpenAI",
+  anthropic: "Claude",
+};
+
 export type MailCheckSettings = {
+  /** True when an API key is assigned (Settings → API keys). */
   hasApiKey: boolean;
+  /** OpenAI model. */
   model: string;
+  /** Provider of the assigned key. */
+  provider: MailCheckAiProvider;
+  apiKeyId: string | null;
+  apiKeyName: string | null;
+  anthropicModel: string;
   classifierPrompt: string;
   defaultClassifierPrompt: string;
   labelActions: Record<MailCheckLabelSlug, MailCheckMailboxAction>;
   defaultLabelActions: Record<MailCheckLabelSlug, MailCheckMailboxAction>;
+  /** Pin labels only: label → seconds before a pinned mail is deleted. Missing = never. */
+  pinDeleteAfterSeconds: Partial<Record<MailCheckLabelSlug, number>>;
   needActionLabels: MailCheckLabelSlug[];
   defaultNeedActionLabels: MailCheckLabelSlug[];
   autoCheckEnabled: boolean;
@@ -59,12 +75,13 @@ export type MailCheckMailboxStatus = {
   mailboxes: MailCheckMailboxItem[];
 };
 
+/** The API key is assigned on Settings → API keys, not here. */
 export type MailCheckSettingsWrite = {
-  apiKey: string | null;
-  clearApiKey: boolean;
-  model: string;
+  model?: string | null;
+  anthropicModel?: string | null;
   classifierPrompt?: string | null;
   labelActions?: Record<MailCheckLabelSlug, MailCheckMailboxAction> | null;
+  pinDeleteAfterSeconds?: Partial<Record<MailCheckLabelSlug, number>> | null;
   needActionLabels?: MailCheckLabelSlug[] | null;
   autoCheckEnabled?: boolean | null;
 };
@@ -152,7 +169,7 @@ export type MailCheckInbox = {
   items: MailCheckInboxItem[];
 };
 
-export type MailCheckLogSource = "auto" | "manual";
+export type MailCheckLogSource = "auto" | "manual" | "reader";
 
 export type MailCheckLogAction =
   | MailCheckAction
@@ -191,32 +208,6 @@ export type MailCheckActionLogQuery = {
   action?: string;
   mailboxId?: string | null;
   q?: string;
-};
-
-export type MailCheckUsageTotals = {
-  callCount: number;
-  promptTokens: number;
-  completionTokens: number;
-  totalTokens: number;
-  estimatedCostUsd: number;
-};
-
-export type MailCheckUsageHour = {
-  capturedOn: string;
-  capturedHour: string;
-  updatedAt: string;
-  callCount: number;
-  promptTokens: number;
-  completionTokens: number;
-  totalTokens: number;
-  estimatedCostUsd: number;
-  lastModel: string;
-};
-
-export type MailCheckUsage = {
-  lifetime: MailCheckUsageTotals;
-  today: MailCheckUsageTotals;
-  history: MailCheckUsageHour[];
 };
 
 export const mailCheckLabels: { slug: MailCheckLabelSlug; name: string }[] = [
@@ -259,3 +250,121 @@ export function mailCheckPinLabelFilters(
 
   return mailCheckLabels.filter((item) => labelActions[item.slug] === "pin");
 }
+
+export type MailInsightsBucketSize = "hour" | "day" | "month";
+
+export type MailInsightLabel = {
+  slug: MailCheckLabelSlug;
+  name: string;
+  count: number;
+  previousCount: number;
+};
+
+export type MailInsightBucket = {
+  start: string;
+  from: string;
+  to: string;
+  total: number;
+  counts: Partial<Record<MailCheckLabelSlug, number>>;
+};
+
+export type MailInsights = {
+  bucket: MailInsightsBucketSize;
+  from: string;
+  to: string;
+  timeZone: string;
+  total: number;
+  previousTotal: number;
+  labels: MailInsightLabel[];
+  series: MailInsightBucket[];
+  hourOfDay: number[];
+  weekday: number[];
+  firstRecordedAt: string | null;
+};
+
+export type MailInsightsQuery = {
+  from: string;
+  to: string;
+  bucket: MailInsightsBucketSize;
+  timeZone: string;
+  mailboxId?: string | null;
+};
+
+export type MailListItem = {
+  id: string;
+  threadId: string;
+  mailboxId: string;
+  mailboxEmail: string;
+  mailboxProvider: string;
+  subject: string;
+  from: string;
+  snippet: string;
+  labelSlug: MailCheckLabelSlug;
+  labelName: string;
+  at: string;
+  receivedTimeKnown: boolean;
+};
+
+export type MailList = {
+  items: MailListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+export type MailListQuery = {
+  from: string;
+  to: string;
+  mailboxId?: string | null;
+  label?: MailCheckLabelSlug | null;
+  search?: string | null;
+  page: number;
+  pageSize: number;
+};
+
+export type MailMessageView = {
+  id: string;
+  threadId: string;
+  mailboxId: string;
+  mailboxEmail: string;
+  mailboxProvider: string;
+  subject: string;
+  from: string;
+  to: string;
+  cc: string;
+  receivedAt: string | null;
+  html: string;
+  text: string;
+  attachments: string[];
+  labelSlug: MailCheckLabelSlug | null;
+  labelName: string | null;
+};
+
+/** A mail in the mailbox trash (Gmail Trash, Outlook Deleted Items). */
+export type MailCheckTrashItem = {
+  id: string;
+  threadId: string;
+  subject: string;
+  from: string;
+  receivedAt: string | null;
+  snippet: string;
+  /** Mail Check label name; empty when the mail has none. */
+  label: string;
+  labelSlug: MailCheckLabelSlug | string;
+  read: boolean;
+  /** Mail Check labeled this mail. */
+  checked: boolean;
+  mailboxId: string;
+  mailboxEmail: string;
+  mailboxProvider: MailCheckMailboxProvider | string;
+};
+
+export type MailCheckTrash = {
+  items: MailCheckTrashItem[];
+  /** Mailboxes that could not be read. */
+  failed: string[];
+  /** Pass back for the next page; null when everything is listed. */
+  cursor?: string | null;
+  /** Mails in the trash (first page, no search); null when unknown. */
+  total?: number | null;
+};

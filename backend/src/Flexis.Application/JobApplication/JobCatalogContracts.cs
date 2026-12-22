@@ -9,7 +9,16 @@ public sealed record JobCatalogItemDto(
 
 public sealed record JobCatalogWriteRequest(string Title);
 
-public sealed record SourceLocationDto(int SheetId, string Name);
+/// <summary>
+/// A source location tab. Rows, LastAdded and AddedColumn are filled only on the Source tab list,
+/// where Flexis also stamps blank Added cells; elsewhere they stay null.
+/// </summary>
+public sealed record SourceLocationDto(
+    int SheetId,
+    string Name,
+    int? Rows = null,
+    string? LastAdded = null,
+    bool? AddedColumn = null);
 
 public sealed record SourceLocationWriteRequest(string Name);
 

@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { JobApplicationSettingsTab } from "@/features/jobApplication/JobApplicationSettingsTab";
 import { MailCheckSettingsTab } from "@/features/mailCheck/MailCheckSettingsTab";
+import { ApiKeysSettingsTab } from "@/features/aiKeys/ApiKeysSettingsTab";
 import { AccountProfile } from "@/features/settings/AccountProfile";
 import { GoogleClientSettings } from "@/features/settings/GoogleClientSettings";
 import { MicrosoftClientSettings } from "@/features/settings/MicrosoftClientSettings";
@@ -23,9 +24,9 @@ const AccentRule = styled("span")(({ theme }) => ({
   backgroundColor: theme.palette.secondary.main,
 }));
 
-export type SettingsTabId = "account" | "job-application" | "mail-check" | "admin";
+export type SettingsTabId = "account" | "api-keys" | "job-application" | "mail-check" | "admin";
 
-const settingsTabIds: SettingsTabId[] = ["account", "job-application", "mail-check", "admin"];
+const settingsTabIds: SettingsTabId[] = ["account", "api-keys", "job-application", "mail-check", "admin"];
 
 function parseSettingsTab(raw: string | null, isAdmin: boolean): SettingsTabId {
   if (raw && settingsTabIds.includes(raw as SettingsTabId)) {
@@ -51,6 +52,7 @@ export function SettingsPage() {
   const [tab, setTab] = useState<SettingsTabId>(tabFromUrl);
   const [visited, setVisited] = useState<Record<SettingsTabId, boolean>>({
     account: true,
+    "api-keys": false,
     "job-application": false,
     "mail-check": false,
     admin: false,
@@ -99,7 +101,7 @@ export function SettingsPage() {
             </Typography>
             <AccentRule />
             <Typography variant="body2" color="text.secondary">
-              Account, Job Application, and Mail Check settings live here
+              Account, API keys, Job Application, and Mail Check settings live here
               {isAdmin ? ", with Admin for Google Cloud, Microsoft, and users" : ""}.
             </Typography>
           </Stack>
@@ -113,6 +115,7 @@ export function SettingsPage() {
             allowScrollButtonsMobile
           >
             <Tab label="Account" value="account" />
+            <Tab label="API keys" value="api-keys" />
             <Tab label="Job Application" value="job-application" />
             <Tab label="Mail Check" value="mail-check" />
             {isAdmin ? <Tab label="Admin" value="admin" /> : null}
@@ -121,6 +124,11 @@ export function SettingsPage() {
           <Box role="tabpanel" hidden={tab !== "account"}>
             <AccountProfile />
           </Box>
+          {tab === "api-keys" || visited["api-keys"] ? (
+            <Box role="tabpanel" hidden={tab !== "api-keys"}>
+              <ApiKeysSettingsTab />
+            </Box>
+          ) : null}
           {tab === "job-application" || visited["job-application"] ? (
             <Box role="tabpanel" hidden={tab !== "job-application"}>
               <JobApplicationSettingsTab />

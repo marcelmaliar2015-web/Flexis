@@ -4,18 +4,22 @@ public interface IGoogleOAuthGateway
 {
     Task<bool> IsConfiguredAsync(CancellationToken cancellationToken);
 
-    Task<string> CreateAuthorizationUrlAsync(
+    string CreateAuthorizationUrl(
         string state,
         string codeChallenge,
         string scopes,
-        CancellationToken cancellationToken);
+        GoogleClientPair client);
 
     Task<GoogleOAuthTokenSet> ExchangeCodeAsync(
         string code,
         string codeVerifier,
+        GoogleClientPair client,
         CancellationToken cancellationToken);
 
-    Task<GoogleOAuthTokenSet> RefreshAsync(string refreshToken, CancellationToken cancellationToken);
+    Task<GoogleOAuthTokenSet> RefreshAsync(
+        string refreshToken,
+        GoogleClientPair client,
+        CancellationToken cancellationToken);
 
     Task<GoogleUserInfo> GetUserInfoAsync(string accessToken, CancellationToken cancellationToken);
 

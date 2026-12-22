@@ -6,7 +6,7 @@ Settings were split across product Settings, Job Application Settings, and Mail 
 
 ## Decision
 
-`/settings` is the only settings surface. It uses MUI tabs: Account, Job Application, Mail Check, and Admin (Admin role only). Job Application and Mail Check reuse their existing settings tab components. Module pages no longer have a Settings tab. Optional `?tab=` deep-links the active Settings tab. Job Application Gmail and Mail Check mailbox OAuth `returnUrl` may be `/settings` (legacy `/job-application` and `/mail-check` still accepted); callbacks land on Settings with `?google=` or `?mailbox=` and open the matching tab.
+`/settings` is the only settings surface. It uses MUI tabs: Account, Job Application, Mail Check, and Admin (Admin role only). Job Application and Mail Check reuse their existing settings tab components. Job Application settings hold Gmail and default rates; profile and source management lives on Job Application → Profiles ([032](032-job-application-profiles-tab.md)). Module pages no longer have a Settings tab. Optional `?tab=` deep-links the active Settings tab. Job Application Gmail and Mail Check mailbox OAuth `returnUrl` may be `/settings` (legacy `/job-application` and `/mail-check` still accepted); callbacks land on Settings with `?google=` or `?mailbox=` and open the matching tab.
 
 ## Consequences
 

@@ -4,8 +4,15 @@ import ListItem from "@mui/material/ListItem";
 import ListItemButton from "@mui/material/ListItemButton";
 import ListItemText from "@mui/material/ListItemText";
 import { styled } from "@mui/material/styles";
+import { useIsMutating } from "@tanstack/react-query";
 import { Link as RouterLink, Outlet, useLocation } from "react-router-dom";
+import { MailCheckRunProvider, useMailCheckRunState } from "@/app/providers/MailCheckRunProvider";
+import { PipelineBulkRunProvider, usePipelineBulkRunState } from "@/app/providers/PipelineBulkRunProvider";
+import { useResumeRuns } from "@/features/jobApplication/useResumeRuns";
+import { jobPipelineRunMutationKey } from "@/shared/api/pipeline";
 import { appPaths } from "@/shared/config/paths";
+import { useAutomationRun } from "@/features/automation/useAutomationRun";
+import { BusyLabel } from "@/shared/ui/BusyLabel";
 
 const AuthenticatedRoot = styled(Box)({
   flex: 1,
@@ -34,7 +41,10 @@ const MainPane = styled("section")({
 const appNavItems = [
   { label: "Dashboard", path: appPaths.dashboard },
   { label: "Job Application", path: appPaths.jobApplication },
+  { label: "Statistics", path: appPaths.statistics },
   { label: "Mail Check", path: appPaths.mailCheck },
+  { label: "Automation", path: appPaths.automation },
+  { label: "Usage", path: appPaths.usage },
   { label: "Logs", path: appPaths.logs },
   { label: "Settings", path: appPaths.settings },
   { label: "Help", path: appPaths.help },
@@ -44,8 +54,51 @@ function isAppNavActive(pathname: string, path: string) {
   return pathname === path || pathname.startsWith(`${path}/`);
 }
 
+type AppNavPath = (typeof appNavItems)[number]["path"];
+
+type NavActivity = {
+  busy: boolean;
+  busyTitle: string;
+};
+
+function useNavActivity(): Partial<Record<AppNavPath, NavActivity>> {
+  const bulkRun = usePipelineBulkRunState();
+  const mailCheckRun = useMailCheckRunState();
+  const pipelineRowRuns = useIsMutating({ mutationKey: jobPipelineRunMutationKey });
+  const resumeRuns = useResumeRuns();
+  const automation = useAutomationRun();
+  const pipelineBusy = bulkRun.running || pipelineRowRuns > 0 || automation.running !== null;
+
+  return {
+    [appPaths.jobApplication]: {
+      busy: pipelineBusy || resumeRuns.running,
+      busyTitle: pipelineBusy ? "Pipeline run in progress" : "Resume generation in progress",
+    },
+    [appPaths.mailCheck]: {
+      busy: mailCheckRun.checking,
+      busyTitle: "Manual check in progress",
+    },
+    [appPaths.automation]: {
+      busy: automation.running !== null,
+      busyTitle:
+        automation.running?.trigger === "schedule" ? "Scheduled pipeline run in progress" : "Pipeline run in progress",
+    },
+  };
+}
+
 export function AuthenticatedLayout() {
+  return (
+    <PipelineBulkRunProvider>
+      <MailCheckRunProvider>
+        <AuthenticatedShell />
+      </MailCheckRunProvider>
+    </PipelineBulkRunProvider>
+  );
+}
+
+function AuthenticatedShell() {
   const location = useLocation();
+  const navActivity = useNavActivity();
 
   return (
     <AuthenticatedRoot>
@@ -58,7 +111,15 @@ export function AuthenticatedLayout() {
                 to={item.path}
                 selected={isAppNavActive(location.pathname, item.path)}
               >
-                <ListItemText primary={item.label} />
+                <ListItemText
+                  primary={
+                    <BusyLabel
+                      label={item.label}
+                      busy={navActivity[item.path]?.busy ?? false}
+                      busyTitle={navActivity[item.path]?.busyTitle ?? ""}
+                    />
+                  }
+                />
               </ListItemButton>
             </ListItem>
           ))}

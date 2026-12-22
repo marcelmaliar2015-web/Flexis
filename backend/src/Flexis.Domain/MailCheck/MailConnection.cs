@@ -31,6 +31,8 @@ public sealed class MailConnection
 
     public DateTimeOffset ConnectedAt { get; private set; }
 
+    public Guid? GoogleClientCredentialId { get; private set; }
+
     public static MailConnection CreateGmail(
         Guid userId,
         string externalSubject,
@@ -38,13 +40,15 @@ public sealed class MailConnection
         string refreshTokenProtected,
         string accessTokenProtected,
         DateTimeOffset accessTokenExpiresAt,
-        string grantedScopes)
+        string grantedScopes,
+        Guid? googleClientCredentialId)
     {
         return new MailConnection
         {
             Id = Guid.NewGuid(),
             UserId = userId,
             Provider = MailProvider.Gmail,
+            GoogleClientCredentialId = googleClientCredentialId,
             ExternalSubject = externalSubject,
             Email = email,
             RefreshTokenProtected = refreshTokenProtected,
@@ -61,9 +65,11 @@ public sealed class MailConnection
         string refreshTokenProtected,
         string accessTokenProtected,
         DateTimeOffset accessTokenExpiresAt,
-        string grantedScopes)
+        string grantedScopes,
+        Guid? googleClientCredentialId)
     {
         Provider = MailProvider.Gmail;
+        GoogleClientCredentialId = googleClientCredentialId;
         ExternalSubject = externalSubject;
         Email = email;
         RefreshTokenProtected = refreshTokenProtected;
@@ -106,6 +112,7 @@ public sealed class MailConnection
         string grantedScopes)
     {
         Provider = MailProvider.Outlook;
+        GoogleClientCredentialId = null;
         ExternalSubject = externalSubject;
         Email = email;
         RefreshTokenProtected = refreshTokenProtected;

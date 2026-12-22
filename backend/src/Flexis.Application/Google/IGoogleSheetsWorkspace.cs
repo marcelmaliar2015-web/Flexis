@@ -17,7 +17,9 @@ public sealed record JobListingRow(
     string Link,
     string Jd,
     string Download = "",
-    string Status = "")
+    string Status = "",
+    DateTimeOffset? AddedAt = null,
+    string SalaryRange = "")
 {
     public bool IsEmpty =>
         string.IsNullOrWhiteSpace(CompanyName)
@@ -47,6 +49,16 @@ public sealed record SearchBaseListingRow(
 public sealed record ProfileListingStatusUpdate(int RowNumber, string Status);
 
 public sealed record JobListingSheetRow(int RowNumber, JobListingRow Listing);
+
+/// <summary>
+/// One source location tab after Flexis checked its Added column: listing rows,
+/// how many blank Added cells were just filled, and the newest Added value shown in the sheet.
+/// AddedColumn is false when column E holds something else and was left alone.
+/// </summary>
+/// <summary>Company Name and Added time (UTC; null when the cell is blank or not a date) of one source row.</summary>
+public sealed record SourceCompanyRow(int RowNumber, string Company, DateTimeOffset? AddedAt);
+
+public sealed record SourceTabStamp(int SheetId, string Name, int Rows, int Stamped, string? LastAdded, bool AddedColumn);
 
 public interface IGoogleSheetsWorkspace
 {
@@ -115,12 +127,93 @@ public interface IGoogleSheetsWorkspace
         JobWorkbookKind kind,
         CancellationToken cancellationToken);
 
-    Task ProtectProfileMainAfterUpdateAsync(
+    /// <summary>
+    /// Brings a profile main tab up to the current layout: inserts the Salary range column after JD (filled from
+    /// each row's JD) and adds the Added column, on tabs made before they existed. No-op when both are present.
+    /// </summary>
+    Task EnsureProfileAddedColumnAsync(
         string accessToken,
         string spreadsheetId,
-        string ownerEmail,
         string mainSheetName,
-        IReadOnlyList<int> sourceMatchedRowNumbers,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Reads the Added column as UTC times, keyed by sheet row number (Source: column E, Profile: column H).
+    /// Rows without a readable time are left out.
+    /// </summary>
+    /// <summary>
+    /// Sets the "Applied after posting" column of a profile main tab: row number → text; rows not listed are
+    /// cleared. Only changed cells are written. Returns how many cells changed (0 when the tab lacks the column).
+    /// </summary>
+    Task<int> WriteProfileAppliedAfterAsync(
+        string accessToken,
+        string spreadsheetId,
+        string mainSheetName,
+        IReadOnlyDictionary<int, string> valuesByRow,
+        CancellationToken cancellationToken);
+
+    /// <summary>Sets the "ID" column of a profile main tab: row number → job ID; rows not listed are cleared.
+    /// Writes only cells that differ and returns how many. Returns 0 when the tab has no ID column yet.</summary>
+    Task<int> WriteProfileListingIdsAsync(
+        string accessToken,
+        string spreadsheetId,
+        string mainSheetName,
+        IReadOnlyDictionary<int, string> valuesByRow,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Added time per row for profile tabs, finding the "Added" column by header on each tab (archive tabs keep
+    /// older layouts). Tab name → (sheet row number → UTC time). Tabs without an Added column map to empty.
+    /// </summary>
+    Task<IReadOnlyDictionary<string, IReadOnlyDictionary<int, DateTimeOffset>>> ReadProfileAddedByTabAsync(
+        string accessToken,
+        string spreadsheetId,
+        IReadOnlyList<string> sheetNames,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyDictionary<int, DateTimeOffset>> ReadAddedTimesAsync(
+        string accessToken,
+        string spreadsheetId,
+        string sheetName,
+        JobWorkbookKind kind,
+        CancellationToken cancellationToken);
+
+    /// <summary>Writes Added times into column H of a profile tab.</summary>
+    Task WriteProfileAddedTimesAsync(
+        string accessToken,
+        string spreadsheetId,
+        string sheetName,
+        IReadOnlyDictionary<int, DateTimeOffset> addedByRow,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Adds the Added column (E) to source location tabs that lack it and writes the current
+    /// time into blank Added cells of rows that have data. sheetName null means every tab.
+    /// </summary>
+    Task<IReadOnlyList<SourceTabStamp>> StampSourceRowsAsync(
+        string accessToken,
+        string spreadsheetId,
+        string? sheetName,
+        DateTimeOffset now,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Appends rows to a source location tab after its last filled row, writing Company Name,
+    /// Position, Link, JD as plain text and Added (E) as the given time. Never replaces rows.
+    /// Returns the first sheet row written.
+    /// </summary>
+    Task<IReadOnlyList<SourceCompanyRow>> ReadSourceCompaniesAsync(
+        string accessToken,
+        string spreadsheetId,
+        string sheetName,
+        CancellationToken cancellationToken);
+
+    Task<int> AppendSourceRowsAsync(
+        string accessToken,
+        string spreadsheetId,
+        string sheetName,
+        IReadOnlyList<JobListingRow> rows,
+        DateTimeOffset now,
         CancellationToken cancellationToken);
 
     Task<IReadOnlyList<JobListingRow>> ReadListingsAsync(
@@ -133,6 +226,34 @@ public interface IGoogleSheetsWorkspace
         string accessToken,
         string spreadsheetId,
         string sheetName,
+        CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Row numbers on a profile main tab that Flexis has locked: after a pipeline update only rows still in the
+    /// source keep an editable Status cell, so a row whose Status cell is protected counts as locked.
+    /// Returns an empty set when the tab has no Flexis lock.
+    /// </summary>
+    Task<IReadOnlySet<int>> ReadLockedRowNumbersAsync(
+        string accessToken,
+        string spreadsheetId,
+        string sheetName,
+        IReadOnlyCollection<int> rowNumbers,
+        CancellationToken cancellationToken);
+
+    /// <summary>Profile main-tab listings with Link and Download resolved to URLs (hyperlink formulas unwrapped).</summary>
+    Task<IReadOnlyList<JobListingSheetRow>> ReadProfileListingRowsAsync(
+        string accessToken,
+        string spreadsheetId,
+        string sheetName,
+        CancellationToken cancellationToken);
+
+    /// <summary>Writes a clickable URL into the Download column of one profile main-tab row.</summary>
+    Task WriteListingDownloadAsync(
+        string accessToken,
+        string spreadsheetId,
+        int sheetId,
+        int rowNumber,
+        string url,
         CancellationToken cancellationToken);
 
     Task<IReadOnlyList<JobListingSheetRow>> CompactListingRowsAsync(

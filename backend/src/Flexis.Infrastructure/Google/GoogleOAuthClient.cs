@@ -36,24 +36,15 @@ internal sealed class GoogleOAuthClient : IGoogleOAuthGateway
             return false;
         }
 
-        return await _clients.GetAsync(cancellationToken) is not null;
+        return await _clients.GetPrimaryAsync(cancellationToken) is not null;
     }
 
-    public Task<string> CreateAuthorizationUrlAsync(
-        string state,
-        string codeChallenge,
-        CancellationToken cancellationToken)
-    {
-        return CreateAuthorizationUrlAsync(state, codeChallenge, GoogleWorkspaceScopes.Request, cancellationToken);
-    }
-
-    public async Task<string> CreateAuthorizationUrlAsync(
+    public string CreateAuthorizationUrl(
         string state,
         string codeChallenge,
         string scopes,
-        CancellationToken cancellationToken)
+        GoogleClientPair client)
     {
-        var client = await RequireClientAsync(cancellationToken);
         var query = new Dictionary<string, string>
         {
             ["client_id"] = client.ClientId,
@@ -76,9 +67,9 @@ internal sealed class GoogleOAuthClient : IGoogleOAuthGateway
     public async Task<GoogleOAuthTokenSet> ExchangeCodeAsync(
         string code,
         string codeVerifier,
+        GoogleClientPair client,
         CancellationToken cancellationToken)
     {
-        var client = await RequireClientAsync(cancellationToken);
         using var response = await _http.PostAsync(
             "https://oauth2.googleapis.com/token",
             new FormUrlEncodedContent(new Dictionary<string, string>
@@ -113,9 +104,11 @@ internal sealed class GoogleOAuthClient : IGoogleOAuthGateway
             token.Scope ?? GoogleWorkspaceScopes.Request);
     }
 
-    public async Task<GoogleOAuthTokenSet> RefreshAsync(string refreshToken, CancellationToken cancellationToken)
+    public async Task<GoogleOAuthTokenSet> RefreshAsync(
+        string refreshToken,
+        GoogleClientPair client,
+        CancellationToken cancellationToken)
     {
-        var client = await RequireClientAsync(cancellationToken);
         using var response = await _http.PostAsync(
             "https://oauth2.googleapis.com/token",
             new FormUrlEncodedContent(new Dictionary<string, string>
@@ -179,12 +172,6 @@ internal sealed class GoogleOAuthClient : IGoogleOAuthGateway
             }),
             cancellationToken);
         _ = response;
-    }
-
-    private async Task<GoogleClientPair> RequireClientAsync(CancellationToken cancellationToken)
-    {
-        return await _clients.GetAsync(cancellationToken)
-            ?? throw new ValidationFailedException("An admin must save the Google Cloud client in Settings.");
     }
 
     private static string ReadGoogleError(string payload, string fallback)

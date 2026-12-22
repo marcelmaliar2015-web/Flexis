@@ -27,6 +27,8 @@ public sealed class GoogleConnection
 
     public string GrantedScopes { get; private set; }
 
+    public Guid? GoogleClientCredentialId { get; private set; }
+
     public string? DriveRootFolderId { get; private set; }
 
     public string? DriveWorkspaceFolderId { get; private set; }
@@ -44,7 +46,8 @@ public sealed class GoogleConnection
         string refreshTokenProtected,
         string accessTokenProtected,
         DateTimeOffset accessTokenExpiresAt,
-        string grantedScopes)
+        string grantedScopes,
+        Guid? googleClientCredentialId)
     {
         return new GoogleConnection
         {
@@ -56,6 +59,7 @@ public sealed class GoogleConnection
             AccessTokenProtected = accessTokenProtected,
             AccessTokenExpiresAt = accessTokenExpiresAt,
             GrantedScopes = grantedScopes,
+            GoogleClientCredentialId = googleClientCredentialId,
             ConnectedAt = DateTimeOffset.UtcNow
         };
     }
@@ -66,7 +70,8 @@ public sealed class GoogleConnection
         string refreshTokenProtected,
         string accessTokenProtected,
         DateTimeOffset accessTokenExpiresAt,
-        string grantedScopes)
+        string grantedScopes,
+        Guid? googleClientCredentialId)
     {
         if (!string.Equals(GoogleSubject, googleSubject, StringComparison.Ordinal))
         {
@@ -79,6 +84,7 @@ public sealed class GoogleConnection
         AccessTokenProtected = accessTokenProtected;
         AccessTokenExpiresAt = accessTokenExpiresAt;
         GrantedScopes = grantedScopes;
+        GoogleClientCredentialId = googleClientCredentialId;
         ConnectedAt = DateTimeOffset.UtcNow;
     }
 

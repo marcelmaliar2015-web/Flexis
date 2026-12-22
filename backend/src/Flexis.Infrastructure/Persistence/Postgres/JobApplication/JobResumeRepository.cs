@@ -43,6 +43,59 @@ internal sealed class JobResumeRepository : IJobResumeRepository
         await _db.JobProfileResumeSettings.AddAsync(settings, cancellationToken);
     }
 
+    public async Task AddGenerationAsync(JobResumeGeneration generation, CancellationToken cancellationToken)
+    {
+        await _db.JobResumeGenerations.AddAsync(generation, cancellationToken);
+    }
+
+    public async Task AddGenerationPromptAsync(JobResumeGenerationPrompt prompt, CancellationToken cancellationToken)
+    {
+        await _db.JobResumeGenerationPrompts.AddAsync(prompt, cancellationToken);
+    }
+
+    public async Task<(JobResumeGeneration Generation, JobResumeGenerationPrompt Prompt)?> GetLatestPromptAsync(
+        Guid userId,
+        Guid profileId,
+        string listingKey,
+        CancellationToken cancellationToken)
+    {
+        var row = await (
+                from generation in _db.JobResumeGenerations.AsNoTracking()
+                join prompt in _db.JobResumeGenerationPrompts.AsNoTracking() on generation.Id equals prompt.GenerationId
+                where generation.UserId == userId && generation.ProfileId == profileId && generation.ListingKey == listingKey
+                orderby generation.CreatedAt descending
+                select new { generation, prompt })
+            .FirstOrDefaultAsync(cancellationToken);
+        return row is null ? null : (row.generation, row.prompt);
+    }
+
+    public async Task<string?> GetPromptDriveFileIdAsync(Guid generationId, CancellationToken cancellationToken)
+    {
+        var id = await _db.JobResumeGenerationPrompts
+            .AsNoTracking()
+            .Where(item => item.GenerationId == generationId)
+            .Select(item => item.DriveFileId)
+            .FirstOrDefaultAsync(cancellationToken);
+        return string.IsNullOrWhiteSpace(id) ? null : id;
+    }
+
+    public async Task<IReadOnlyList<JobResumeGeneration>> ListLatestGenerationsAsync(
+        Guid userId,
+        Guid profileId,
+        CancellationToken cancellationToken)
+    {
+        var rows = await _db.JobResumeGenerations
+            .AsNoTracking()
+            .Where(item => item.UserId == userId && item.ProfileId == profileId)
+            .OrderByDescending(item => item.CreatedAt)
+            .Take(5000)
+            .ToListAsync(cancellationToken);
+        return rows
+            .GroupBy(item => item.ListingKey, StringComparer.Ordinal)
+            .Select(group => group.First())
+            .ToList();
+    }
+
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         return _db.SaveChangesAsync(cancellationToken);

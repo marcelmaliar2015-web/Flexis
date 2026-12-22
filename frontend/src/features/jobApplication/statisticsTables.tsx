@@ -16,13 +16,13 @@ export function StatisticsTodayTable({ profiles }: { profiles: JobStatisticsProf
         <TableHead>
           <TableRow>
             <TableCell align="left">Profile</TableCell>
-            <TableCell align="left">Ready</TableCell>
-            <TableCell align="left">Not ready</TableCell>
-            <TableCell align="left">Applied</TableCell>
-            <TableCell align="left">Interviews</TableCell>
-            <TableCell align="left">Unapplied</TableCell>
-            <TableCell align="left">Listings</TableCell>
-            <TableCell align="left">Price</TableCell>
+            <TableCell align="right">Ready</TableCell>
+            <TableCell align="right">Not ready</TableCell>
+            <TableCell align="right">Applied</TableCell>
+            <TableCell align="right">Interviews</TableCell>
+            <TableCell align="right">Unapplied</TableCell>
+            <TableCell align="right">Listings</TableCell>
+            <TableCell align="right">Price</TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
@@ -36,15 +36,15 @@ export function StatisticsTodayTable({ profiles }: { profiles: JobStatisticsProf
             </TableRow>
           ) : (
             profiles.map((profile) => (
-              <TableRow key={profile.profileId} hover>
+              <TableRow key={profile.profileId} hover sx={{ "& td": { fontVariantNumeric: "tabular-nums" } }}>
                 <TableCell align="left">{profile.profileTitle}</TableCell>
-                <TableCell align="left">{formatCount(profile.todayReady)}</TableCell>
-                <TableCell align="left">{formatCount(profile.todayNotReady)}</TableCell>
-                <TableCell align="left">{formatCount(profile.todayApplied)}</TableCell>
-                <TableCell align="left">{formatCount(profile.todayInterviews)}</TableCell>
-                <TableCell align="left">{formatCount(profile.todayUnapplied)}</TableCell>
-                <TableCell align="left">{formatCount(profile.todayTotal)}</TableCell>
-                <TableCell align="left">{formatPrice(profile.todayPrice)}</TableCell>
+                <TableCell align="right">{formatCount(profile.todayReady)}</TableCell>
+                <TableCell align="right">{formatCount(profile.todayNotReady)}</TableCell>
+                <TableCell align="right">{formatCount(profile.todayApplied)}</TableCell>
+                <TableCell align="right">{formatCount(profile.todayInterviews)}</TableCell>
+                <TableCell align="right">{formatCount(profile.todayUnapplied)}</TableCell>
+                <TableCell align="right">{formatCount(profile.todayTotal)}</TableCell>
+                <TableCell align="right">{formatPrice(profile.todayPrice)}</TableCell>
               </TableRow>
             ))
           )}
@@ -61,11 +61,11 @@ export function StatisticsPeriodTable({ rows }: { rows: StatisticsPeriodRow[] })
         <TableHead>
           <TableRow>
             <TableCell align="left">Period</TableCell>
-            <TableCell align="left">Applied</TableCell>
-            <TableCell align="left">Interviews</TableCell>
-            <TableCell align="left">Unapplied</TableCell>
-            <TableCell align="left">Listings</TableCell>
-            <TableCell align="left">Price</TableCell>
+            <TableCell align="right">Applied</TableCell>
+            <TableCell align="right">Interviews</TableCell>
+            <TableCell align="right">Unapplied</TableCell>
+            <TableCell align="right">Listings</TableCell>
+            <TableCell align="right">Price</TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
@@ -79,13 +79,13 @@ export function StatisticsPeriodTable({ rows }: { rows: StatisticsPeriodRow[] })
             </TableRow>
           ) : (
             [...rows].reverse().map((row) => (
-              <TableRow key={row.key} hover>
+              <TableRow key={row.key} hover sx={{ "& td": { fontVariantNumeric: "tabular-nums" } }}>
                 <TableCell align="left">{row.label}</TableCell>
-                <TableCell align="left">{formatCount(row.applied)}</TableCell>
-                <TableCell align="left">{formatCount(row.interviews)}</TableCell>
-                <TableCell align="left">{formatCount(row.unapplied)}</TableCell>
-                <TableCell align="left">{formatCount(row.total)}</TableCell>
-                <TableCell align="left">{formatPrice(row.price)}</TableCell>
+                <TableCell align="right">{formatCount(row.applied)}</TableCell>
+                <TableCell align="right">{formatCount(row.interviews)}</TableCell>
+                <TableCell align="right">{formatCount(row.unapplied)}</TableCell>
+                <TableCell align="right">{formatCount(row.total)}</TableCell>
+                <TableCell align="right">{formatPrice(row.price)}</TableCell>
               </TableRow>
             ))
           )}

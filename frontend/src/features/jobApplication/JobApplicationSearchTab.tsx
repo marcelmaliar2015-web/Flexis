@@ -66,6 +66,9 @@ function sourceLabel(source: string): string {
   if (source === "profile") {
     return "Profile main";
   }
+  if (source === "id-record") {
+    return "No longer on a sheet";
+  }
   if (source === "profile-archive") {
     return "Archive";
   }
@@ -126,6 +129,7 @@ export function JobApplicationSearchTab() {
     queryFn: getJobSearchMeta,
     enabled: connected,
   });
+  const [listingId, setListingId] = useState("");
   const [profile, setProfile] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [position, setPosition] = useState("");
@@ -175,12 +179,18 @@ export function JobApplicationSearchTab() {
 
   const hasQuery = useMemo(
     () =>
-      [profile, companyName, position, link, jd, status].some((value) => value.trim().length > 0),
-    [companyName, jd, link, position, profile, status],
+      [listingId, profile, companyName, position, link, jd, status].some((value) => value.trim().length > 0),
+    [companyName, jd, link, listingId, position, profile, status],
   );
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const idText = listingId.trim();
+    if (idText && !/^(fx)?[-\s#_]*\d{1,9}$/i.test(idText)) {
+      setResultError(`"${idText}" isn't a job ID. Enter it like FX-00123 (or just 123).`);
+      setHits(null);
+      return;
+    }
     searchMutation.mutate({
       profile: blankToNull(profile),
       companyName: blankToNull(companyName),
@@ -188,10 +198,12 @@ export function JobApplicationSearchTab() {
       link: blankToNull(link),
       jd: blankToNull(jd),
       status: blankToNull(status),
+      id: blankToNull(listingId),
     });
   }
 
   function handleClear() {
+    setListingId("");
     setProfile("");
     setCompanyName("");
     setPosition("");
@@ -217,9 +229,10 @@ export function JobApplicationSearchTab() {
             </Typography>
             <Typography variant="body2" color="text.secondary">
               Searches the Postgres listing projection built from every profile main and archive
-              sheet plus the shared search-base workbook. Profile and Status are exact filters.
-              Company, Position, Link, and JD use weighted fuzzy ranking. Use Reindex after editing
-              sheets outside Flexis.
+              sheet plus the shared search-base workbook. ID, Profile and Status are exact filters.
+              Company, Position, Link, and JD use weighted fuzzy ranking. Every job with a resume and
+              a link has a permanent ID (for example FX-00123), also shown in the profile sheet's ID
+              column. Use Reindex after editing sheets outside Flexis.
             </Typography>
             {meta?.searchBaseUrl ? (
               <Typography variant="body2" color="text.secondary">
@@ -237,6 +250,15 @@ export function JobApplicationSearchTab() {
             spacing={2}
             sx={{ flexWrap: "wrap", alignItems: "stretch" }}
           >
+            <TextField
+              label="ID"
+              placeholder="FX-00123"
+              value={listingId}
+              onChange={(event) => setListingId(event.target.value)}
+              size="small"
+              sx={{ minWidth: 160, flex: 1 }}
+              slotProps={{ htmlInput: { "aria-label": "Job ID", spellCheck: false } }}
+            />
             <FormControl sx={{ minWidth: 200, flex: 1 }} size="small">
               <InputLabel id="job-search-profile-label">Profile</InputLabel>
               <Select
@@ -355,6 +377,7 @@ export function JobApplicationSearchTab() {
                   <TableHead>
                     <TableRow>
                       <TableCell align="left">Rank</TableCell>
+                      <TableCell align="left">ID</TableCell>
                       <TableCell align="left">Similarity</TableCell>
                       <TableCell align="left">Profile</TableCell>
                       <TableCell align="left">Company</TableCell>
@@ -362,6 +385,7 @@ export function JobApplicationSearchTab() {
                       <TableCell align="left">Status</TableCell>
                       <TableCell align="left">Source</TableCell>
                       <TableCell align="left">Link</TableCell>
+                      <TableCell align="left">Resume</TableCell>
                       <TableCell align="left">JD</TableCell>
                     </TableRow>
                   </TableHead>
@@ -369,6 +393,9 @@ export function JobApplicationSearchTab() {
                     {hits.map((hit) => (
                       <TableRow key={`${hit.source}:${hit.rank}:${hit.profile}:${hit.link}:${hit.companyName}`}>
                         <RankCell align="left">#{hit.rank}</RankCell>
+                        <TableCell align="left" sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>
+                          {hit.listingId || "—"}
+                        </TableCell>
                         <TableCell align="left" sx={{ minWidth: 140 }}>
                           <Stack spacing={0.75}>
                             <Typography
@@ -398,6 +425,15 @@ export function JobApplicationSearchTab() {
                           {hit.link ? (
                             <Link href={hit.link} target="_blank" rel="noopener noreferrer">
                               Open
+                            </Link>
+                          ) : (
+                            "—"
+                          )}
+                        </TableCell>
+                        <TableCell align="left">
+                          {hit.resumeUrl ? (
+                            <Link href={hit.resumeUrl} target="_blank" rel="noopener noreferrer">
+                              Resume
                             </Link>
                           ) : (
                             "—"

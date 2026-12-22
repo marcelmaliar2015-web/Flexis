@@ -12,6 +12,7 @@ Opening Job Application ensures the folder tree exists in that user's Drive. Cre
 - `Job Application` — Job Application files; also holds the `search-base` spreadsheet for listing search (see [035-job-application-listing-search.md](035-job-application-listing-search.md))
 - `Profiles` — one Sheet per profile
 - `Sources` — one Sheet per source; location tabs stay in the workbook
+- `Resumes` (under the Flexis root) — generated resume PDFs, one subfolder per profile ([040](040-resume-generation-generic.md))
 
 New workbooks are created inside `Profiles` or `Sources`. Folder names and descriptions live in `Flexis.Application.Google.FlexisDriveLayout`. Folder IDs are stored on `google_connections`. If the Google account subject changes, stored IDs are cleared and the tree is resolved again. When IDs are missing, Flexis looks up app-created folders by name under the parent before creating a new folder. Existing catalog spreadsheets Flexis created are moved into the matching folder and removed from My Drive root. Disconnect does not delete the Drive tree or the sheets.
 

@@ -155,19 +155,19 @@ export function HelpProblemsTab() {
             <ListItem disableGutters>
               <ListItemText
                 primary="Check all stays disabled"
-                secondary="Connect a mailbox on Settings (Mail Check), then save an OpenAI API key there."
+                secondary="Connect a mailbox on Settings (Mail Check). Add an OpenAI or Claude key on Settings → API keys and assign it to Mail Check."
               />
             </ListItem>
             <ListItem disableGutters>
               <ListItemText
-                primary="OpenAI request failed"
-                secondary="Confirm the key is valid and the model id exists on that OpenAI account. Flexis retries token and format differences across chat and reasoning models."
+                primary="OpenAI or Claude request failed"
+                secondary="Press Test next to the key on Settings → API keys, and confirm the model id exists on that account. Claude keys start with sk-ant-. Flexis retries token and format differences across chat and reasoning models."
               />
             </ListItem>
             <ListItem disableGutters>
               <ListItemText
                 primary="Labels are missing in Gmail"
-                secondary="Save the OpenAI key while a mailbox is connected, or run Check all. Flexis creates Interview Schedule, Availability Request, Assessment Request, HR Team Message, and Reply required."
+                secondary="Assign an API key to Mail Check while a mailbox is connected, or run Check all. Flexis creates Interview Schedule, Availability Request, Assessment Request, HR Team Message, and Reply required."
               />
             </ListItem>
             <ListItem disableGutters>

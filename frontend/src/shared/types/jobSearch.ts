@@ -17,6 +17,7 @@ export type JobSearchRequest = {
   link: string | null;
   jd: string | null;
   status: string | null;
+  id?: string | null;
 };
 
 export type JobSearchHit = {
@@ -33,6 +34,10 @@ export type JobSearchHit = {
   source: "profile" | "search-base" | "profile-archive" | string;
   spreadsheetUrl: string;
   profileId: string | null;
+  /** Permanent job ID (FX-00123); empty when the job has no resume or link yet. */
+  listingId: string;
+  /** Resume (Download) link; empty when there is none. */
+  resumeUrl: string;
 };
 
 export type JobSearchResult = {

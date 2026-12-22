@@ -1,4 +1,5 @@
 import Alert from "@mui/material/Alert";
+import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -10,7 +11,8 @@ import Typography from "@mui/material/Typography";
 import { styled } from "@mui/material/styles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
-import { ProfileResumeFields } from "@/features/jobApplication/ProfileResumeFields";
+import { TwoStepPromptFields } from "@/features/jobApplication/TwoStepPromptFields";
+import { GenericResumeFields } from "@/features/jobApplication/GenericResumeFields";
 import { userFacingError } from "@/shared/api/errors";
 import { getGoogleConnection, googleConnectionQueryKey } from "@/shared/api/google";
 import {
@@ -46,7 +48,11 @@ export function JobApplicationResumeTab({ actionsEnabled }: JobApplicationResume
   });
   const profiles = boardQuery.data?.profiles ?? [];
   const [profileId, setProfileId] = useState("");
+  const [method, setMethod] = useState("generic");
+  const [model, setModel] = useState("");
   const [prompt, setPrompt] = useState("");
+  const [careerPrompt, setCareerPrompt] = useState("");
+  const [twoStepResumePrompt, setTwoStepResumePrompt] = useState("");
   const [resumeStyle, setResumeStyle] = useState<number | "">("");
   const [owner, setOwner] = useState("");
   const [ownerOptions, setOwnerOptions] = useState<string[]>([]);
@@ -76,23 +82,34 @@ export function JobApplicationResumeTab({ actionsEnabled }: JobApplicationResume
   useEffect(() => {
     const selected = profiles.find((item) => item.profileId === profileId);
     if (!selected) {
+      setMethod("generic");
+      setModel("");
       setPrompt("");
+      setCareerPrompt("");
+      setTwoStepResumePrompt("");
       setResumeStyle("");
       setOwner("");
       return;
     }
 
+    setMethod(selected.method || "generic");
+    setModel(selected.modelIsDefault ? "" : selected.model);
     setPrompt(selected.prompt);
+    setCareerPrompt(selected.careerPrompt);
+    setTwoStepResumePrompt(selected.twoStepResumePrompt);
     setResumeStyle(selected.resumeStyle ?? "");
     setOwner(selected.owner);
-    setSaved(false);
-    setFormError(null);
+    // The success message is cleared on edits and on profile switch, not here: saving refetches the profiles.
   }, [profileId, profiles]);
 
   const profileMutation = useMutation({
     mutationFn: () =>
       updateJobResumeProfile(profileId, {
+        method,
+        model: model.trim(),
         prompt,
+        careerPrompt,
+        twoStepResumePrompt,
         resumeStyle: resumeStyle === "" ? null : resumeStyle,
         owner: owner.trim().length > 0 ? owner.trim() : null,
       }),
@@ -124,6 +141,21 @@ export function JobApplicationResumeTab({ actionsEnabled }: JobApplicationResume
 
   const loading = isQueryLoading(boardQuery.data, boardQuery.isPending);
   const selected = profiles.find((item) => item.profileId === profileId) ?? null;
+  const methods = boardQuery.data?.methods ?? [];
+  const styles = boardQuery.data?.styles ?? [];
+  const modelDefaults = boardQuery.data?.modelDefaults;
+  const selectedMethod = methods.find((item) => item.id === method) ?? null;
+  const formDisabled = !connected || !profileId || loading || profileMutation.isPending;
+  const hasChanges =
+    selected !== null &&
+    (method !== (selected.method || "generic") ||
+      model.trim() !== (selected.modelIsDefault ? "" : selected.model) ||
+      prompt.trim() !== selected.prompt ||
+      careerPrompt.trim() !== selected.careerPrompt ||
+      twoStepResumePrompt.trim() !== selected.twoStepResumePrompt ||
+      resumeStyle !== (selected.resumeStyle ?? "") ||
+      owner.trim() !== selected.owner);
+  const markDirty = () => setSaved(false);
 
   function handleProfileSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -271,8 +303,8 @@ export function JobApplicationResumeTab({ actionsEnabled }: JobApplicationResume
               Profile resume settings
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Configure prompt, resume style, and owner for each profile. Profiles with any of these
-              set appear as rows on the job-master Profile Management tab.
+              Pick a profile, then a generation method and its settings. Generate resumes from the
+              Operations tab: expand a pipeline row, tick listings, and press Generate.
             </Typography>
           </Stack>
           {formError ? <Alert severity="error">{formError}</Alert> : null}
@@ -280,7 +312,7 @@ export function JobApplicationResumeTab({ actionsEnabled }: JobApplicationResume
             <Alert severity="success">Profile resume settings saved and job-master updated.</Alert>
           ) : null}
           {profiles.length === 0 && connected ? (
-            <Alert severity="info">Create a profile on Settings first.</Alert>
+            <Alert severity="info">Create a profile on the Profiles tab first.</Alert>
           ) : null}
           <Box component="form" onSubmit={handleProfileSubmit}>
             <Stack spacing={2}>
@@ -302,33 +334,100 @@ export function JobApplicationResumeTab({ actionsEnabled }: JobApplicationResume
                   </MenuItem>
                 ))}
               </TextField>
-              <ProfileResumeFields
-                prompt={prompt}
-                resumeStyle={resumeStyle}
-                owner={owner}
-                ownerOptions={ownerOptions}
-                onPromptChange={(value) => {
-                  setSaved(false);
-                  setPrompt(value);
+              <TextField
+                select
+                label="Generation method"
+                value={methods.some((item) => item.id === method) ? method : ""}
+                onChange={(event) => {
+                  markDirty();
+                  setMethod(event.target.value);
                 }}
-                onResumeStyleChange={(value) => {
-                  setSaved(false);
-                  setResumeStyle(value);
+                disabled={formDisabled}
+                helperText={selectedMethod?.description}
+                fullWidth
+              >
+                {methods.map((item) => (
+                  <MenuItem key={item.id} value={item.id}>
+                    {item.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+              {method === "generic" || method === "two-step" ? (
+                <GenericResumeFields
+                  apiKeyId={selected?.apiKeyId ?? null}
+                  apiKeyName={selected?.apiKeyName ?? null}
+                  provider={selected?.provider ?? null}
+                  model={model}
+                  prompt={prompt}
+                  resumeStyle={resumeStyle}
+                  styles={styles}
+                  modelDefaults={modelDefaults}
+                  onModelChange={(value) => {
+                    markDirty();
+                    setModel(value);
+                  }}
+                  onPromptChange={(value) => {
+                    markDirty();
+                    setPrompt(value);
+                  }}
+                  onResumeStyleChange={(value) => {
+                    markDirty();
+                    setResumeStyle(value);
+                  }}
+                  disabled={formDisabled}
+                  promptFields={
+                    method === "two-step" ? (
+                      <TwoStepPromptFields
+                        careerPrompt={careerPrompt}
+                        resumePrompt={twoStepResumePrompt}
+                        onCareerPromptChange={(value) => {
+                          markDirty();
+                          setCareerPrompt(value);
+                        }}
+                        onResumePromptChange={(value) => {
+                          markDirty();
+                          setTwoStepResumePrompt(value);
+                        }}
+                        disabled={formDisabled}
+                      />
+                    ) : undefined
+                  }
+                />
+              ) : null}
+              <Autocomplete
+                options={ownerOptions}
+                value={owner.length > 0 ? owner : null}
+                onChange={(_event, value) => {
+                  markDirty();
+                  setOwner(value ?? "");
                 }}
-                onOwnerChange={(value) => {
-                  setSaved(false);
-                  setOwner(value);
-                }}
-                disabled={!connected || !profileId || loading || profileMutation.isPending}
+                disabled={formDisabled}
+                fullWidth
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    label="Owner"
+                    helperText={
+                      ownerOptions.length === 0
+                        ? "Add owner options above before selecting an owner."
+                        : "Choose from your saved owner options."
+                    }
+                  />
+                )}
               />
               <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
                 <Button
                   type="submit"
-                  disabled={!connected || !profileId || loading || profileMutation.isPending}
+                  disabled={formDisabled || !hasChanges}
                   loading={profileMutation.isPending}
                 >
                   Save profile resume settings
                 </Button>
+                {!hasChanges && selected && !profileMutation.isPending ? (
+                  <Typography variant="body2" color="text.secondary">
+                    No unsaved changes.
+                  </Typography>
+                ) : null}
                 {selected?.url ? (
                   <Typography variant="body2" color="text.secondary">
                     Profile sheet: {selected.title}

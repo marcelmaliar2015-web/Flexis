@@ -23,8 +23,15 @@ function monthKey(isoDay: string): string {
   return isoDay.slice(0, 7);
 }
 
-function dayKey(point: JobStatisticsPoint): string {
-  return (point.capturedOn || point.capturedHour).slice(0, 10);
+/** The point's day in the user's time zone (capturedOn is the UTC date, which splits days at UTC midnight). */
+function dayKey(point: JobStatisticsPoint, timeZone: string): string {
+  if (point.capturedHour) {
+    const parsed = new Date(point.capturedHour);
+    if (!Number.isNaN(parsed.getTime())) {
+      return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(parsed);
+    }
+  }
+  return point.capturedOn.slice(0, 10);
 }
 
 function formatHourLabel(value: string, timeZone: string): string {
@@ -91,7 +98,7 @@ export function rollupStatisticsPoints(
   const latestUnappliedByPeriodProfile = new Map<string, { hour: string; unapplied: number }>();
 
   for (const point of points) {
-    const day = dayKey(point);
+    const day = dayKey(point, timeZone);
     let period = day;
     if (mode === "hourly") {
       period = point.capturedHour;

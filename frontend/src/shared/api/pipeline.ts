@@ -9,6 +9,15 @@ import type {
 } from "@/shared/types/pipeline";
 
 export const jobPipelineQueryKey = ["job-pipeline"] as const;
+export const jobPipelineRunMutationKey = ["job-pipeline", "run"] as const;
+
+export function jobPipelineApplyMutationKey(entryId: string) {
+  return [...jobPipelineRunMutationKey, "apply", entryId] as const;
+}
+
+export function jobPipelineForwardMutationKey(entryId: string) {
+  return [...jobPipelineRunMutationKey, "forward", entryId] as const;
+}
 
 export function getJobPipelineBoard(): Promise<JobPipelineBoard> {
   return getJson<JobPipelineBoard>("/api/job-application/pipeline");

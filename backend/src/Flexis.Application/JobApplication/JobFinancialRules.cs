@@ -129,13 +129,10 @@ internal static class JobFinancialRules
                     continue;
                 }
 
-                if (string.Equals(status, "Interview", StringComparison.OrdinalIgnoreCase))
-                {
-                    interviews++;
-                    continue;
-                }
-
-                if (string.Equals(status, "Applied", StringComparison.OrdinalIgnoreCase))
+                // Interviews are counted from Job Application → Interviews (finished ones only), not from the
+                // sheet Status, so a row marked Interview was applied to and counts as Applied.
+                if (string.Equals(status, "Applied", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(status, "Interview", StringComparison.OrdinalIgnoreCase))
                 {
                     applied++;
                 }

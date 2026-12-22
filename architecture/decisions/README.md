@@ -56,3 +56,14 @@ One file per significant architecture choice. Record a decision when you introdu
 | [034](034-workspace-time-zone.md) | Workspace time zone |
 | [035](035-job-application-listing-search.md) | Job Application listing search |
 | [036](036-job-listing-projection.md) | Job listing projection |
+| [037](037-background-runs-survive-navigation.md) | Background runs survive navigation |
+| [038](038-google-client-quota-fallback.md) | Google client quota fallback |
+| [039](039-mail-check-claude-provider.md) | Mail Check Claude provider |
+| [040](040-resume-generation-generic.md) | Resume generation: Generic method |
+| [041](041-named-ai-api-keys.md) | Named AI API keys and assignments |
+| [042](042-resume-generation-two-step.md) | Two step resume generation |
+| [043](043-sources-tab-and-added-column.md) | Sources tab and source Added column |
+| [044](044-jobright-fetch-engine.md) | jobright.ai fetch engine |
+| [045](045-locked-rows-in-resume-generation.md) | Locked rows in resume generation |
+| [046](046-automation-page.md) | Automation page and pipeline update + generate |
+| [047](047-usage-page.md) | Usage page and per-request AI usage log |

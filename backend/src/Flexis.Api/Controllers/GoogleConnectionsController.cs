@@ -40,6 +40,26 @@ public sealed class GoogleConnectionsController : ControllerBase
         return Redirect(location);
     }
 
+    [HttpPost("fallback-clients/{clientId:guid}/start")]
+    public Task<GoogleConnectStartDto> StartFallbackLink(
+        Guid clientId,
+        [FromBody] GoogleConnectStartRequest request,
+        [FromServices] GoogleConnectionService connections,
+        CancellationToken cancellationToken)
+    {
+        return connections.StartFallbackLinkAsync(CurrentUserId(), clientId, request, cancellationToken);
+    }
+
+    [HttpDelete("fallback-clients/{clientId:guid}")]
+    public async Task<IActionResult> UnlinkFallback(
+        Guid clientId,
+        [FromServices] GoogleConnectionService connections,
+        CancellationToken cancellationToken)
+    {
+        await connections.UnlinkFallbackAsync(CurrentUserId(), clientId, cancellationToken);
+        return NoContent();
+    }
+
     [HttpDelete]
     public async Task<IActionResult> Disconnect(
         [FromServices] GoogleConnectionService connections,

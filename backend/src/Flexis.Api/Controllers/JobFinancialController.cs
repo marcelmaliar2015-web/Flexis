@@ -36,6 +36,40 @@ public sealed class JobFinancialController : ControllerBase
         return financial.UpdateRatesAsync(CurrentUserId(), entryId, request, cancellationToken);
     }
 
+    [HttpGet("invoice")]
+    public Task<JobInvoiceDraftDto> GetInvoice(
+        [FromServices] JobFinancialInvoiceService invoices,
+        CancellationToken cancellationToken)
+    {
+        return invoices.GetDraftAsync(CurrentUserId(), cancellationToken);
+    }
+
+    [HttpPost("invoice/pay")]
+    public Task<JobInvoiceDto> PayInvoice(
+        [FromBody] JobInvoicePayRequest request,
+        [FromServices] JobFinancialInvoiceService invoices,
+        CancellationToken cancellationToken)
+    {
+        return invoices.PayAsync(CurrentUserId(), request, cancellationToken);
+    }
+
+    [HttpGet("invoices")]
+    public Task<IReadOnlyList<JobInvoiceDto>> ListInvoices(
+        [FromServices] JobFinancialInvoiceService invoices,
+        CancellationToken cancellationToken)
+    {
+        return invoices.ListAsync(CurrentUserId(), cancellationToken);
+    }
+
+    [HttpPost("invoices/{id:guid}/undo")]
+    public Task<JobInvoiceDto> UndoInvoice(
+        Guid id,
+        [FromServices] JobFinancialInvoiceService invoices,
+        CancellationToken cancellationToken)
+    {
+        return invoices.UndoAsync(CurrentUserId(), id, cancellationToken);
+    }
+
     [HttpGet("history")]
     public Task<IReadOnlyList<JobFinancialSnapshotDto>> GetHistory(
         [FromServices] JobFinancialService financial,

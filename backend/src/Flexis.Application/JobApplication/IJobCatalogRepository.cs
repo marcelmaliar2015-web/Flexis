@@ -9,6 +9,9 @@ public interface IJobCatalogRepository
         JobCatalogKind kind,
         CancellationToken cancellationToken);
 
+    /// <summary>Every item of a kind across all users (background jobs only).</summary>
+    Task<IReadOnlyList<JobCatalogItem>> ListAllAsync(JobCatalogKind kind, CancellationToken cancellationToken);
+
     Task<JobCatalogItem?> GetByIdAsync(
         Guid userId,
         Guid id,

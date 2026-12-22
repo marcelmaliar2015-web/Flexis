@@ -25,6 +25,16 @@ internal sealed class JobCatalogRepository : IJobCatalogRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<JobCatalogItem>> ListAllAsync(
+        JobCatalogKind kind,
+        CancellationToken cancellationToken)
+    {
+        return await _db.JobCatalogItems
+            .AsNoTracking()
+            .Where(item => item.Kind == kind && item.SpreadsheetId != "")
+            .ToListAsync(cancellationToken);
+    }
+
     public Task<JobCatalogItem?> GetByIdAsync(
         Guid userId,
         Guid id,

@@ -178,3 +178,47 @@ export type JobApplicationLogPage = {
   totalCount: number;
   totalPages: number;
 };
+
+/** One profile on an invoice: new Applied / Interview rows since the last paid invoice. */
+export interface JobInvoiceLine {
+  profileId: string;
+  profileTitle: string;
+  applied: number;
+  applyRate: number;
+  appliedAmount: number;
+  interviews: number;
+  bonusRate: number;
+  interviewAmount: number;
+  amount: number;
+  lifetimeApplied: number;
+  lifetimeInterviews: number;
+}
+
+/** The open invoice: what is owed now. */
+export interface JobInvoiceDraft {
+  number: number;
+  periodStart: string | null;
+  asOf: string;
+  lines: JobInvoiceLine[];
+  applied: number;
+  interviews: number;
+  total: number;
+  lastPaidAt: string | null;
+  lastPaidAmount: number;
+  paidTotal: number;
+  paidCount: number;
+}
+
+export interface JobInvoice {
+  id: string;
+  number: number;
+  periodStart: string | null;
+  paidAt: string;
+  amount: number;
+  applied: number;
+  interviews: number;
+  lines: JobInvoiceLine[];
+  note: string;
+  voidedAt: string | null;
+  canUndo: boolean;
+}
