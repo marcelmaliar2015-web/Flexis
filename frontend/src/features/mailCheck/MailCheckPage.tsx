@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { MailCheckCheckTab } from "@/features/mailCheck/MailCheckCheckTab";
 import { MailCheckTrashTab } from "@/features/mailCheck/MailCheckTrashTab";
+import { MailReaderDrawer, type MailReaderTarget } from "@/features/mailCheck/insights/MailReaderDrawer";
 import { MailCheckInboxTab } from "@/features/mailCheck/MailCheckInboxTab";
 import { MailCheckNeedActionTab } from "@/features/mailCheck/MailCheckNeedActionTab";
 import { useMailCheckRunState } from "@/app/providers/MailCheckRunProvider";
@@ -107,6 +108,21 @@ export function MailCheckPage() {
       }, { replace: true });
     }
   }, [tabFromUrl, setSearchParams]);
+  // Flexis Desktop notifications link to /mail-check?mailbox=…&message=…: open that mail in the reader.
+  const [linkedMail, setLinkedMail] = useState<MailReaderTarget | null>(null);
+  const linkedMailbox = searchParams.get("mailbox");
+  const linkedMessage = searchParams.get("message");
+  useEffect(() => {
+    if (linkedMailbox && linkedMessage) {
+      setLinkedMail({ mailboxId: linkedMailbox, id: linkedMessage });
+      setSearchParams((current) => {
+        const next = new URLSearchParams(current);
+        next.delete("mailbox");
+        next.delete("message");
+        return next;
+      }, { replace: true });
+    }
+  }, [linkedMailbox, linkedMessage, setSearchParams]);
   const settingsQuery = useQuery({
     queryKey: mailCheckSettingsQueryKey,
     queryFn: getMailCheckSettings,
@@ -210,6 +226,7 @@ export function MailCheckPage() {
           ) : null}
         </Stack>
       </Container>
+      <MailReaderDrawer target={linkedMail} onClose={() => setLinkedMail(null)} />
     </Box>
   );
 }

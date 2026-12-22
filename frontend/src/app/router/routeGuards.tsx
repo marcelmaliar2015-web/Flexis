@@ -61,5 +61,7 @@ function signedInLandingPath(state: unknown): string {
     return appPaths.dashboard;
   }
 
-  return pathname;
+  // Keep the query (e.g. the pairing code on /devices/pair?code=…).
+  const search = "search" in from ? from.search : "";
+  return typeof search === "string" && search.startsWith("?") ? pathname + search : pathname;
 }

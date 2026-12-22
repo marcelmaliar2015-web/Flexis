@@ -11,6 +11,7 @@ import { JobApplicationSettingsTab } from "@/features/jobApplication/JobApplicat
 import { MailCheckSettingsTab } from "@/features/mailCheck/MailCheckSettingsTab";
 import { ApiKeysSettingsTab } from "@/features/aiKeys/ApiKeysSettingsTab";
 import { AccountProfile } from "@/features/settings/AccountProfile";
+import { DesktopDevicesSettings } from "@/features/desktop/DesktopDevicesSettings";
 import { GoogleClientSettings } from "@/features/settings/GoogleClientSettings";
 import { MicrosoftClientSettings } from "@/features/settings/MicrosoftClientSettings";
 import { UsersManagement } from "@/features/settings/UsersManagement";
@@ -24,9 +25,9 @@ const AccentRule = styled("span")(({ theme }) => ({
   backgroundColor: theme.palette.secondary.main,
 }));
 
-export type SettingsTabId = "account" | "api-keys" | "job-application" | "mail-check" | "admin";
+export type SettingsTabId = "account" | "api-keys" | "job-application" | "mail-check" | "devices" | "admin";
 
-const settingsTabIds: SettingsTabId[] = ["account", "api-keys", "job-application", "mail-check", "admin"];
+const settingsTabIds: SettingsTabId[] = ["account", "api-keys", "job-application", "mail-check", "devices", "admin"];
 
 function parseSettingsTab(raw: string | null, isAdmin: boolean): SettingsTabId {
   if (raw && settingsTabIds.includes(raw as SettingsTabId)) {
@@ -55,6 +56,7 @@ export function SettingsPage() {
     "api-keys": false,
     "job-application": false,
     "mail-check": false,
+    devices: false,
     admin: false,
   });
 
@@ -101,7 +103,7 @@ export function SettingsPage() {
             </Typography>
             <AccentRule />
             <Typography variant="body2" color="text.secondary">
-              Account, API keys, Job Application, and Mail Check settings live here
+              Account, API keys, Job Application, Mail Check, and Devices (Flexis Desktop) settings live here
               {isAdmin ? ", with Admin for Google Cloud, Microsoft, and users" : ""}.
             </Typography>
           </Stack>
@@ -118,6 +120,7 @@ export function SettingsPage() {
             <Tab label="API keys" value="api-keys" />
             <Tab label="Job Application" value="job-application" />
             <Tab label="Mail Check" value="mail-check" />
+            <Tab label="Devices" value="devices" />
             {isAdmin ? <Tab label="Admin" value="admin" /> : null}
           </Tabs>
 
@@ -137,6 +140,11 @@ export function SettingsPage() {
           {tab === "mail-check" || visited["mail-check"] ? (
             <Box role="tabpanel" hidden={tab !== "mail-check"}>
               <MailCheckSettingsTab />
+            </Box>
+          ) : null}
+          {tab === "devices" || visited.devices ? (
+            <Box role="tabpanel" hidden={tab !== "devices"}>
+              <DesktopDevicesSettings />
             </Box>
           ) : null}
           {isAdmin && (tab === "admin" || visited.admin) ? (

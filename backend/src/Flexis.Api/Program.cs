@@ -45,6 +45,10 @@ var jwt = builder.Configuration.GetSection(JwtSettings.SectionName).Get<JwtSetti
     ?? throw new InvalidOperationException("Jwt is not configured.");
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    // Flexis Desktop devices (ADR 060); only endpoints that name this scheme accept it.
+    .AddScheme<Microsoft.AspNetCore.Authentication.AuthenticationSchemeOptions, DeviceAuthenticationHandler>(
+        DeviceAuthenticationHandler.SchemeName,
+        _ => { })
     .AddJwtBearer(options =>
     {
         options.TokenValidationParameters = new TokenValidationParameters

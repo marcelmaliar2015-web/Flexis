@@ -41,6 +41,7 @@ public sealed class MailCheckService
     private readonly MailCheckRunProgressStore _runProgress;
     private readonly MailCheckRunCoordinator _runCoordinator;
     private readonly ILogger<MailCheckService> _logger;
+    private readonly Flexis.Application.Desktop.DesktopService _desktop;
 
     public MailCheckService(
         IMailCheckSettingsRepository settings,
@@ -58,7 +59,8 @@ public sealed class MailCheckService
         Flexis.Application.Ai.AiDailyLimitService limits,
         MailCheckRunProgressStore runProgress,
         MailCheckRunCoordinator runCoordinator,
-        ILogger<MailCheckService> logger)
+        ILogger<MailCheckService> logger,
+        Flexis.Application.Desktop.DesktopService desktop)
     {
         _settings = settings;
         _processed = processed;
@@ -76,6 +78,7 @@ public sealed class MailCheckService
         _runProgress = runProgress;
         _runCoordinator = runCoordinator;
         _logger = logger;
+        _desktop = desktop;
     }
 
     public MailCheckRunProgressDto GetRunProgress(Guid userId)
@@ -1027,6 +1030,17 @@ public sealed class MailCheckService
 
         await _processed.UpsertAsync(
             ProcessedRecord(userId, connection.Id, message, classification.Label),
+            cancellationToken);
+        // Newly labelled mail feeds Flexis Desktop's notifications (saved with this run's records).
+        await _desktop.RecordMailEventAsync(
+            userId,
+            connection.Id,
+            connection.Email,
+            message.Id,
+            classification.Label,
+            message.Subject,
+            message.From,
+            message.ReceivedAt ?? MailDates.Parse(message.Date),
             cancellationToken);
         var action = MailCheckLabelActionRules.ActionSlug(mailboxAction);
         var labelName = MailCheckLabelCatalog.NameFor(classification.Label);

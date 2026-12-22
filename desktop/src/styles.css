@@ -1,0 +1,14 @@
+html, body, #root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  /* Desktop app: no text selection or rubber-banding except where it makes sense. */
+  user-select: none;
+  cursor: default;
+}
+input, textarea, [data-selectable] {
+  user-select: text;
+}

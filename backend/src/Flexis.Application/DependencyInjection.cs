@@ -42,6 +42,7 @@ public static class DependencyInjection
         services.AddScoped<Flexis.Application.MailCheck.InterviewMailService>();
         services.AddScoped<JobInterviewService>();
         services.AddScoped<Flexis.Application.Notifications.NotificationService>();
+        services.AddScoped<Flexis.Application.Desktop.DesktopService>();
         services.AddSingleton<Flexis.Application.Automation.AutomationRunRegistry>();
         services.AddScoped<Flexis.Application.Automation.PipelineAutomationService>();
         services.AddSingleton<Flexis.Application.JobApplication.Jobright.JobrightRunRegistry>();

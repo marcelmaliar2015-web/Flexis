@@ -211,6 +211,13 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
                 secondary="Right side of the header, first of the bell, Issues and the clock. The badge counts unread items and turns red when something stops Flexis from working. It lists: interviews suggested from Scheduled mail, interviews whose time passed without an outcome, interviews starting within 24 hours, mail on Mail Check → Need action (same live list as the tab: once you relabel or delete what you handled, it drops out), Mail Check problems or a missing Mail Check AI key, AI keys at 80% or 100% of their daily limit, an expired jobright session or failed fetch, a failed pipeline run, resume runs finished in the last 24 hours, Google not set up / not connected / rate limited, and Status columns that are unlocked. Each item opens the page that fixes it. Mark read or dismiss (x); an item comes back as unread only when it changes, for example a new day at the AI limit. Settings mutes whole kinds (red problems still show) and can turn on desktop alerts in this browser. Checked every minute."
               />
             </ListItem>
+
+            <ListItem disableGutters>
+              <ListItemText
+                primary="Flexis Desktop (Windows app)"
+                secondary="Download it from Settings → Devices. It shows a Windows notification when Mail Check labels a new mail Schedule or Availability (pick other labels in the app's Settings), keeps a list of them, and opens a mail in Flexis with one click. To sign in, enter this server's https address in the app; it shows a code, and you approve that code on the device sign-in page here (it never asks for your password). A device can only receive notifications; sign it out in Settings → Devices at any time. The app updates itself from this server when a new version is published."
+              />
+            </ListItem>
             <ListItem disableGutters>
               <ListItemText
                 primary="Issues"

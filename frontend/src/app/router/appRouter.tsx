@@ -8,6 +8,7 @@ import { SignInPage } from "@/features/auth/SignInPage";
 import { DashboardPage } from "@/features/dashboard/DashboardPage";
 import { HealthPage } from "@/features/health/HealthPage";
 import { HelpPage } from "@/features/help/HelpPage";
+import { DesktopPairPage } from "@/features/desktop/DesktopPairPage";
 import { HomePage } from "@/features/home/HomePage";
 import { JobApplicationPage } from "@/features/jobApplication/JobApplicationPage";
 import { JobApplicationPipelineEntryPage } from "@/features/jobApplication/JobApplicationPipelineEntryPage";
@@ -81,6 +82,10 @@ export const appRouter = createBrowserRouter([
               {
                 path: "settings",
                 element: <SettingsPage />,
+              },
+              {
+                path: "devices/pair",
+                element: <DesktopPairPage />,
               },
               {
                 path: "help",

@@ -41,6 +41,12 @@ public sealed class FlexisDbContext : DbContext
     public DbSet<Flexis.Domain.Notifications.UserNotificationState> UserNotificationStates => Set<Flexis.Domain.Notifications.UserNotificationState>();
 
     public DbSet<Flexis.Domain.Notifications.UserNotificationPreferences> UserNotificationPreferences => Set<Flexis.Domain.Notifications.UserNotificationPreferences>();
+
+    public DbSet<Flexis.Domain.Desktop.DesktopDevice> DesktopDevices => Set<Flexis.Domain.Desktop.DesktopDevice>();
+
+    public DbSet<Flexis.Domain.Desktop.DesktopPairing> DesktopPairings => Set<Flexis.Domain.Desktop.DesktopPairing>();
+
+    public DbSet<Flexis.Domain.Desktop.DesktopMailEvent> DesktopMailEvents => Set<Flexis.Domain.Desktop.DesktopMailEvent>();
     public DbSet<Flexis.Domain.Automation.PipelineAutomation> PipelineAutomations => Set<Flexis.Domain.Automation.PipelineAutomation>();
 
     public DbSet<JobPipelineEntry> JobPipelineEntries => Set<JobPipelineEntry>();

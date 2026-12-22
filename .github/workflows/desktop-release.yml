@@ -1,0 +1,160 @@
+# Builds the Flexis Desktop Windows installer, signs the update package and publishes it to the
+# Flexis server (ADR 060). Triggered by a tag `desktop-vX.Y.Z` or manually.
+#
+# Required repository secrets:
+#   TAURI_SIGNING_PRIVATE_KEY           minisign private key (contents of flexis-updater.key)
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  its password
+#   FLEXIS_SERVER_URL                   e.g. https://flexis.example.com (https only)
+#   FLEXIS_PUBLISH_TOKEN                publish token; the server stores its SHA-256 (Desktop:PublishTokenSha256)
+name: Desktop release
+
+on:
+  push:
+    tags: ["desktop-v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build (X.Y.Z)"
+        required: true
+      notes:
+        description: "Release notes shown in the app"
+        required: false
+        default: ""
+      publish:
+        description: "Publish to the Flexis server"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version and notes
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_NOTES: ${{ inputs.notes }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#desktop-v}"
+            # Annotated tag message (if any) becomes the release notes.
+            git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+            NOTES="$(git tag -l --format='%(contents)' "${GITHUB_REF_NAME}")"
+          else
+            VERSION="${INPUT_VERSION}"
+            NOTES="${INPUT_NOTES}"
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid version '$VERSION' (expected X.Y.Z)"; exit 1
+          fi
+          [ -n "$NOTES" ] || NOTES="Flexis Desktop $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          {
+            echo "notes<<FLEXIS_NOTES_EOF"
+            echo "$NOTES"
+            echo "FLEXIS_NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+
+      - name: Set app version
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const v = process.env.VERSION;
+            for (const f of ["src-tauri/tauri.conf.json"]) {
+              const j = JSON.parse(fs.readFileSync(f, "utf8"));
+              j.version = v;
+              fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n");
+            }
+            const cargo = "src-tauri/Cargo.toml";
+            const toml = fs.readFileSync(cargo, "utf8");
+            // Only the [package] version (the first `version =` line in the file).
+            fs.writeFileSync(cargo, toml.replace(/^version = ".*"$/m, `version = "${v}"`));
+          '
+          grep -m1 '^version' src-tauri/Cargo.toml
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build installer
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build --bundles nsis
+
+      - name: Locate artifacts
+        id: files
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          DIR="src-tauri/target/release/bundle/nsis"
+          EXE="$(ls "$DIR"/*"_${VERSION}_"*-setup.exe | head -n1)"
+          SIG="${EXE}.sig"
+          [ -f "$EXE" ] && [ -f "$SIG" ] || { echo "::error::Installer or signature missing in $DIR"; ls -la "$DIR"; exit 1; }
+          echo "exe=desktop/$EXE" >> "$GITHUB_OUTPUT"
+          echo "sig=desktop/$SIG" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flexis-desktop-${{ steps.meta.outputs.version }}-windows
+          path: |
+            ${{ steps.files.outputs.exe }}
+            ${{ steps.files.outputs.sig }}
+          if-no-files-found: error
+
+      - name: Publish to Flexis server
+        if: github.event_name == 'push' || inputs.publish
+        working-directory: .
+        env:
+          FLEXIS_SERVER_URL: ${{ secrets.FLEXIS_SERVER_URL }}
+          FLEXIS_PUBLISH_TOKEN: ${{ secrets.FLEXIS_PUBLISH_TOKEN }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          NOTES: ${{ steps.meta.outputs.notes }}
+          EXE: ${{ steps.files.outputs.exe }}
+          SIG: ${{ steps.files.outputs.sig }}
+        run: |
+          if [ -z "$FLEXIS_SERVER_URL" ] || [ -z "$FLEXIS_PUBLISH_TOKEN" ]; then
+            echo "::error::FLEXIS_SERVER_URL and FLEXIS_PUBLISH_TOKEN secrets are required to publish"; exit 1
+          fi
+          case "$FLEXIS_SERVER_URL" in
+            https://*) ;;
+            *) echo "::error::FLEXIS_SERVER_URL must start with https://"; exit 1 ;;
+          esac
+          # --form-string sends values literally (no @file / <file interpretation).
+          curl --fail-with-body --silent --show-error --retry 2 \
+            -X POST "${FLEXIS_SERVER_URL%/}/api/desktop/releases" \
+            -H "Authorization: Publish ${FLEXIS_PUBLISH_TOKEN}" \
+            --form-string "version=${VERSION}" \
+            --form-string "notes=${NOTES}" \
+            -F "installer=@${EXE};type=application/octet-stream" \
+            --form-string "signature=$(cat "${SIG}")"
+          echo "Published Flexis Desktop ${VERSION} to ${FLEXIS_SERVER_URL%/}"

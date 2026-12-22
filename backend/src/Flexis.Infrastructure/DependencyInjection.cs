@@ -114,6 +114,8 @@ public static class DependencyInjection
         services.AddScoped<Flexis.Application.JobApplication.IJobListingIdentityRepository, Flexis.Infrastructure.Persistence.Postgres.JobApplication.JobListingIdentityRepository>();
         services.AddScoped<Flexis.Application.JobApplication.IJobInterviewRepository, Flexis.Infrastructure.Persistence.Postgres.JobApplication.JobInterviewRepository>();
         services.AddScoped<Flexis.Application.Notifications.IUserNotificationRepository, Flexis.Infrastructure.Persistence.Postgres.UserNotificationRepository>();
+        services.AddScoped<Flexis.Application.Desktop.IDesktopRepository, Flexis.Infrastructure.Persistence.Postgres.DesktopRepository>();
+        services.AddSingleton<Flexis.Application.Desktop.IDesktopReleaseStore, Flexis.Infrastructure.Desktop.FileDesktopReleaseStore>();
         services.AddScoped<Flexis.Application.Ai.IAiApiKeyRepository, Flexis.Infrastructure.Persistence.Postgres.Ai.AiApiKeyRepository>();
         services.AddScoped<Flexis.Application.Ai.IAiUsageRepository, Flexis.Infrastructure.Persistence.Postgres.Ai.AiUsageRepository>();
         services.AddScoped<IJobPipelineRepository, JobPipelineRepository>();
