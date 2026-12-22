@@ -14,6 +14,12 @@ new version's notes (shown in the app's "What's new").
 
 ## [Unreleased]
 
+### Added
+- "Open logs" on the first screen and in About › Troubleshooting. Flexis.log records start-up, connections and errors; crash.log records any crash with its exact location.
+
+### Fixed
+- An internal error no longer closes the app; it is logged and shown as an error instead.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

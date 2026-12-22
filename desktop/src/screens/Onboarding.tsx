@@ -148,7 +148,12 @@ export function Onboarding() {
         )}
       </div>
       <div className={s.spacer} />
-      <Caption1 className={s.footer}>Flexis Desktop {state.appVersion}</Caption1>
+      <Caption1 className={s.footer}>
+        Flexis Desktop {state.appVersion} ·{" "}
+        <Link as="button" type="button" onClick={() => void api.openLogsFolder()}>
+          Open logs
+        </Link>
+      </Caption1>
     </div>
   );
 }

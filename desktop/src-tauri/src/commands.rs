@@ -55,7 +55,13 @@ fn default_device_name() -> String {
 #[tauri::command]
 pub async fn check_server(state: State<'_, AppState>, url: String) -> AppResult<ServerInfo> {
     let origin = normalize_origin(&url)?;
-    state.api.info(&origin).await
+    log::info!("checking server {origin}");
+    let result = state.api.info(&origin).await;
+    match &result {
+        Ok(info) => log::info!("server ok: {} (api {:?})", info.server_name, info.api_version),
+        Err(e) => log::warn!("server check failed for {origin}: {e:?}"),
+    }
+    result
 }
 
 /// Step 2: start pairing. The server is checked again here so the UI cannot skip step 1.
@@ -201,6 +207,22 @@ pub async fn refresh_account(app: AppHandle, state: State<'_, AppState>) -> AppR
 #[tauri::command]
 pub fn send_test_notification(app: AppHandle) {
     crate::notify::test_toast(&app);
+}
+
+/// Opens the folder with Flexis.log and crash.log (for troubleshooting).
+#[tauri::command]
+pub fn open_logs_folder(app: AppHandle) -> AppResult<()> {
+    use tauri::Manager;
+    let dir = app
+        .path()
+        .app_log_dir()
+        .ok()
+        .or_else(crate::crash::log_dir)
+        .ok_or(AppError::Other("The logs folder could not be found.".into()))?;
+    let _ = std::fs::create_dir_all(&dir);
+    app.opener()
+        .open_path(dir.to_string_lossy(), None::<&str>)
+        .map_err(|e| AppError::Other(e.to_string()))
 }
 
 #[tauri::command]

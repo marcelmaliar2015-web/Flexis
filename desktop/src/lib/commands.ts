@@ -13,6 +13,7 @@ export const api = {
   setPause: (until: number | null, indefinite = false) => invoke<UiSettings>("set_pause", { until, indefinite }),
   refreshAccount: () => invoke<Account | null>("refresh_account"),
   sendTestNotification: () => invoke<void>("send_test_notification"),
+  openLogsFolder: () => invoke<void>("open_logs_folder"),
   reconnectNow: () => invoke<void>("reconnect_now"),
   signOut: () => invoke<{ serverConfirmed: boolean }>("sign_out"),
   checkForUpdates: () => invoke<UpdateUi>("check_for_updates"),

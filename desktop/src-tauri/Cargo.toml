@@ -52,5 +52,6 @@ keyring = { version = "3", features = ["apple-native"] }
 codegen-units = 1
 lto = true
 opt-level = "s"
-panic = "abort"
+# Unwind (not abort): a bug in one command is logged and reported to the UI instead of closing the app.
+panic = "unwind"
 strip = true

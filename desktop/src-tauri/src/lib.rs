@@ -17,6 +17,7 @@
 
 mod api;
 mod commands;
+mod crash;
 mod credentials;
 mod error;
 mod models;
@@ -45,6 +46,7 @@ pub fn show_main_window(app: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    crash::install_hook();
     let mut builder = tauri::Builder::default();
 
     #[cfg(desktop)]
@@ -62,6 +64,7 @@ pub fn run() {
         .plugin(
             tauri_plugin_log::Builder::new()
                 .level(log::LevelFilter::Info)
+                .level_for("flexis_desktop_lib", log::LevelFilter::Debug)
                 .max_file_size(2_000_000)
                 .build(),
         )
@@ -69,6 +72,12 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
+            log::info!(
+                "Flexis Desktop {} starting ({} {})",
+                env!("CARGO_PKG_VERSION"),
+                std::env::consts::OS,
+                std::env::consts::ARCH
+            );
             let handle = app.handle().clone();
             app.manage(AppState::new(&handle));
             let state = app.state::<AppState>();
@@ -94,6 +103,7 @@ pub fn run() {
             if !minimized || state.settings().origin.is_none() {
                 show_main_window(&handle);
             }
+            log::info!("startup complete (signed in: {})", state.settings().origin.is_some());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -125,6 +135,7 @@ pub fn run() {
             commands::set_pause,
             commands::refresh_account,
             commands::send_test_notification,
+            commands::open_logs_folder,
             commands::reconnect_now,
             commands::sign_out,
             commands::check_for_updates,

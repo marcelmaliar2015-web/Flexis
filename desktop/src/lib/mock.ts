@@ -168,6 +168,7 @@ export function createMockBridge() {
     },
     refresh_account: () => account,
     send_test_notification: () => console.info("[mock] toast"),
+    open_logs_folder: () => console.info("[mock] open logs"),
     reconnect_now: () => {
       connection = { state: "connecting" };
       emit("connection-status", connection);

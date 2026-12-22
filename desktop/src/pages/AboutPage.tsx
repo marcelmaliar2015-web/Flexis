@@ -14,6 +14,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import {
+  DocumentText20Regular,
   ArrowDownload20Regular,
   ArrowSync20Regular,
   CheckmarkCircle20Filled,
@@ -193,6 +194,14 @@ export function AboutPage() {
           />
         </Section>
       )}
+      <Section title="Troubleshooting">
+        <SettingRow
+          icon={<DocumentText20Regular />}
+          title="Logs"
+          description="Flexis.log records connections and errors; crash.log records any crash. Attach them when reporting a problem."
+          control={<Button onClick={() => void api.openLogsFolder()}>Open logs folder</Button>}
+        />
+      </Section>
       <Caption1 className={s.footer}>© {new Date().getFullYear()} Flexis. Updates are signed and verified before they are installed.</Caption1>
     </Page>
   );
