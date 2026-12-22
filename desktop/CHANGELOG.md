@@ -14,6 +14,8 @@ new version's notes (shown in the app's "What's new").
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-22
+
 ### Added
 - "Open logs" on the first screen and in About › Troubleshooting. Flexis.log records start-up, connections and errors; crash.log records any crash with its exact location.
 
