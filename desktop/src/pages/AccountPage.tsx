@@ -12,7 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
   Spinner,
-  Subtitle1,
+  Badge,
   makeStyles,
   tokens,
 } from "@fluentui/react-components";
@@ -23,8 +23,12 @@ import {
   Open20Regular,
   SignOut20Regular,
   Tag20Regular,
+  PeopleTeam20Regular,
+  PeopleTeam16Regular,
 } from "@fluentui/react-icons";
 import { Page, Section, SettingRow } from "../components/Section";
+import { StatusPill } from "../components/StatusPill";
+import { useIsDark } from "../theme/mode";
 import { useNotify } from "../components/toast";
 import { errorMessage } from "../lib/bridge";
 import { api } from "../lib/commands";
@@ -32,8 +36,10 @@ import { initials } from "../lib/format";
 import { useApp } from "../lib/store";
 
 const useStyles = makeStyles({
-  profile: { display: "flex", alignItems: "center", gap: "16px", padding: "20px" },
-  profileText: { display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 },
+  profile: { display: "flex", alignItems: "center", gap: "18px", padding: "22px 22px" },
+  profileText: { display: "flex", flexDirection: "column", gap: "3px", minWidth: 0, flex: 1 },
+  name: { fontSize: "18px", lineHeight: "24px", fontWeight: 700, letterSpacing: "-0.1px" },
+  chips: { display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "4px" },
   muted: { color: tokens.colorNeutralForeground3 },
   value: { color: tokens.colorNeutralForeground2, textAlign: "right", userSelect: "text" },
   mono: { fontFamily: "'Cascadia Mono', Consolas, monospace", color: tokens.colorNeutralForeground2, userSelect: "text" },
@@ -44,6 +50,7 @@ const useStyles = makeStyles({
 export function AccountPage() {
   const s = useStyles();
   const { state } = useApp();
+  const dark = useIsDark();
   const notify = useNotify();
   const [busy, setBusy] = useState(false);
   const account = state.account;
@@ -63,13 +70,21 @@ export function AccountPage() {
   };
 
   return (
-    <Page title="Account">
+    <Page title="Account" subtitle="Who this computer is signed in as, and its connection to Flexis.">
       <Section>
         <div className={s.profile}>
-          <Avatar size={56} name={account.userName} initials={initials(account.userName || account.host)} color="colorful" />
+          <Avatar size={64} name={account.userName} initials={initials(account.userName || account.host)} color="colorful" />
           <div className={s.profileText}>
-            <Subtitle1>{account.userName || "Signed in"}</Subtitle1>
+            <span className={s.name}>{account.userName || "Signed in"}</span>
             <Body1 className={s.muted}>Signed in to {account.serverName}</Body1>
+            <div className={s.chips}>
+              <StatusPill status={state.connection} host={account.host} dark={dark} />
+              {account.groupName && (
+                <Badge appearance="tint" color="brand" shape="circular" size="large" icon={<PeopleTeam16Regular />}>
+                  {account.groupName}
+                </Badge>
+              )}
+            </div>
           </div>
         </div>
       </Section>
@@ -86,6 +101,14 @@ export function AccountPage() {
           }
           control={<Body1 className={s.value}>{account.host}</Body1>}
         />
+        {account.groupName && (
+          <SettingRow
+            icon={<PeopleTeam20Regular />}
+            title="Group"
+            description="Your current group in Flexis. Switch groups in the web app."
+            control={<Body1 className={s.value}>{account.groupName}</Body1>}
+          />
+        )}
         <SettingRow icon={<Desktop20Regular />} title="Device name" description="How this computer appears in Flexis." control={<Body1 className={s.value}>{account.deviceName}</Body1>} />
         <SettingRow icon={<Tag20Regular />} title="Device ID" control={<Caption1 className={s.mono}>{account.deviceId || "—"}</Caption1>} />
         <SettingRow

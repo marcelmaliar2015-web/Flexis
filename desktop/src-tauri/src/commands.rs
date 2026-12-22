@@ -126,16 +126,14 @@ pub fn update_settings(app: AppHandle, state: State<'_, AppState>, patch: Settin
             labels.dedup();
             s.labels = Some(labels);
         }
-        if let Some(v) = patch.sound {
-            s.sound = v;
-        }
-        if let Some(v) = patch.close_to_tray {
-            s.close_to_tray = v;
-        }
-        if let Some(v) = patch.auto_install_updates {
-            s.auto_install_updates = v;
-        }
+        patch.apply_preferences(s);
     });
+    if patch.theme.is_some() {
+        crate::apply_theme(&app);
+    }
+    if patch.notification_style.is_some() && !state.settings().uses_popups() {
+        crate::popup::clear(&app);
+    }
     state.emit_settings(&app);
     Ok(state.ui_settings(&app))
 }
@@ -190,6 +188,7 @@ pub async fn refresh_account(app: AppHandle, state: State<'_, AppState>) -> AppR
         if me.user_name.is_some() {
             s.user_name = me.user_name.clone();
         }
+        s.group_name = me.group_name.clone();
         if me.device_name.is_some() {
             s.device_name = me.device_name.clone();
         }
@@ -223,6 +222,12 @@ pub fn open_logs_folder(app: AppHandle) -> AppResult<()> {
     app.opener()
         .open_path(dir.to_string_lossy(), None::<&str>)
         .map_err(|e| AppError::Other(e.to_string()))
+}
+
+/// Marks feed items as read (`ids`), or all of them when `ids` is omitted.
+#[tauri::command]
+pub fn mark_read(app: AppHandle, ids: Option<Vec<String>>) {
+    session::mark_read(&app, ids.as_deref());
 }
 
 #[tauri::command]

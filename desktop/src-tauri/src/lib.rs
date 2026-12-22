@@ -13,7 +13,10 @@
 //! | `account-changed`   | `Account \| null`                          |
 //! | `settings-changed`  | `UiSettings`                              |
 //! | `update-state`      | `UpdateUi`                                |
-//! | `navigate`          | page name (from the tray menu)            |
+//! | `navigate`          | page name (from the tray menu or a popup) |
+//! | `focus-mail`        | feed item id to select (popup clicked)    |
+//! | `popup-toast`       | `PopupToast` (popup window only)          |
+//! | `popup-clear`       | — (popup window only)                     |
 
 mod api;
 mod commands;
@@ -22,6 +25,7 @@ mod credentials;
 mod error;
 mod models;
 mod notify;
+mod popup;
 mod session;
 mod settings;
 mod sse;
@@ -41,6 +45,18 @@ pub fn show_main_window(app: &AppHandle) {
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
+    }
+}
+
+/// Applies the theme setting to the native parts of the main window (title bar).
+pub fn apply_theme(app: &AppHandle) {
+    let theme = match app.state::<AppState>().settings().theme.as_str() {
+        "light" => Some(tauri::Theme::Light),
+        "dark" => Some(tauri::Theme::Dark),
+        _ => None,
+    };
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.set_theme(theme);
     }
 }
 
@@ -95,6 +111,7 @@ pub fn run() {
                 updates::spawn_background_checks(&handle);
             }
 
+            apply_theme(&handle);
             session::resume(&handle);
             spawn_pause_watcher(&handle);
 
@@ -109,8 +126,17 @@ pub fn run() {
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
+                if window.label() != "main" {
+                    // The popup is never closed, only hidden.
+                    api.prevent_close();
+                    return;
+                }
                 let state = app.state::<AppState>();
-                if state.settings().close_to_tray {
+                if !state.settings().close_to_tray {
+                    // The hidden popup window would otherwise keep the app running.
+                    api.prevent_close();
+                    app.exit(0);
+                } else {
                     api.prevent_close();
                     let _ = window.hide();
                     if !state.settings().tray_hint_shown {
@@ -137,6 +163,10 @@ pub fn run() {
             commands::send_test_notification,
             commands::open_logs_folder,
             commands::reconnect_now,
+            commands::mark_read,
+            popup::popup_ready,
+            popup::popup_layout,
+            popup::popup_open,
             commands::sign_out,
             commands::check_for_updates,
             commands::install_update,

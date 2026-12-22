@@ -11,6 +11,60 @@ use crate::models::{Label, MailEvent};
 pub const FALLBACK_DEFAULT_LABELS: [&str; 2] = ["schedule", "availability"];
 pub const FEED_LIMIT: usize = 100;
 
+/// `notification_style`: the app's own branded popups (default) or plain Windows notifications.
+pub const STYLE_FLEXIS: &str = "flexis";
+pub const STYLE_WINDOWS: &str = "windows";
+/// `theme`: follow Windows, or force light / dark.
+pub const THEMES: [&str; 3] = ["system", "light", "dark"];
+/// How long a Flexis popup stays (seconds); 0 = until dismissed.
+pub const POPUP_SECONDS: [u32; 5] = [5, 8, 15, 30, 0];
+pub const DEFAULT_POPUP_SECONDS: u32 = 8;
+
+/// A daily time range (minutes after local midnight) without notifications; may wrap past midnight.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct QuietHours {
+    pub enabled: bool,
+    pub start: u16,
+    pub end: u16,
+}
+
+impl Default for QuietHours {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            start: 22 * 60,
+            end: 7 * 60,
+        }
+    }
+}
+
+impl QuietHours {
+    /// Whether `minute` (0..1440, local time) falls inside the quiet range.
+    pub fn contains(&self, minute: u16) -> bool {
+        if !self.enabled || self.start == self.end {
+            return false;
+        }
+        if self.start < self.end {
+            minute >= self.start && minute < self.end
+        } else {
+            minute >= self.start || minute < self.end
+        }
+    }
+
+    fn sanitized(mut self) -> Self {
+        self.start = self.start.min(1439);
+        self.end = self.end.min(1439);
+        self
+    }
+}
+
+/// Minutes after local midnight (Windows local time; UTC if the offset is unknown).
+pub fn local_minute_of_day() -> u16 {
+    let now = time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc());
+    now.hour() as u16 * 60 + now.minute() as u16
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum Pause {
@@ -30,6 +84,8 @@ pub struct Settings {
     pub device_id: Option<String>,
     pub device_name: Option<String>,
     pub user_name: Option<String>,
+    /// The user's current Flexis group, when the server reports one.
+    pub group_name: Option<String>,
     /// The last server used, to pre-fill the Connect screen after signing out.
     pub last_origin: Option<String>,
 
@@ -43,6 +99,13 @@ pub struct Settings {
     pub close_to_tray: bool,
     pub auto_install_updates: bool,
     pub paused: Option<Pause>,
+    /// `flexis` (branded popups) or `windows` (system notifications).
+    pub notification_style: String,
+    /// Seconds a popup stays on screen; 0 = until dismissed.
+    pub popup_seconds: u32,
+    /// `system`, `light` or `dark`.
+    pub theme: String,
+    pub quiet_hours: QuietHours,
 
     /// Cursor of the last mail event processed; used as `since` on reconnect.
     pub last_cursor: Option<String>,
@@ -59,6 +122,7 @@ impl Default for Settings {
             device_id: None,
             device_name: None,
             user_name: None,
+            group_name: None,
             last_origin: None,
             labels: None,
             known_labels: Vec::new(),
@@ -67,6 +131,10 @@ impl Default for Settings {
             close_to_tray: true,
             auto_install_updates: false,
             paused: None,
+            notification_style: STYLE_FLEXIS.to_string(),
+            popup_seconds: DEFAULT_POPUP_SECONDS,
+            theme: "system".to_string(),
+            quiet_hours: QuietHours::default(),
             last_cursor: None,
             autostart_initialized: false,
             tray_hint_shown: false,
@@ -97,6 +165,16 @@ impl Settings {
         }
     }
 
+    /// Whether notifications are muted right now by the daily quiet hours.
+    pub fn in_quiet_hours(&self) -> bool {
+        self.quiet_hours.contains(local_minute_of_day())
+    }
+
+    /// Branded popups unless the user chose Windows notifications.
+    pub fn uses_popups(&self) -> bool {
+        self.notification_style != STYLE_WINDOWS
+    }
+
     /// Forget the account but keep app preferences.
     pub fn clear_account(&mut self) {
         if self.origin.is_some() {
@@ -106,6 +184,7 @@ impl Settings {
         self.device_id = None;
         self.device_name = None;
         self.user_name = None;
+        self.group_name = None;
         self.last_cursor = None;
     }
 }
@@ -124,6 +203,12 @@ pub struct UiSettings {
     pub paused: bool,
     /// Unix ms; `None` with `paused` = until resumed.
     pub paused_until: Option<i64>,
+    pub notification_style: String,
+    pub popup_seconds: u32,
+    pub theme: String,
+    pub quiet_hours: QuietHours,
+    /// Quiet hours are in effect at the moment the settings were sent.
+    pub quiet_now: bool,
 }
 
 /// Partial update from the UI; omitted fields are unchanged.
@@ -136,6 +221,43 @@ pub struct SettingsPatch {
     pub close_to_tray: Option<bool>,
     pub auto_install_updates: Option<bool>,
     pub start_with_windows: Option<bool>,
+    pub notification_style: Option<String>,
+    pub popup_seconds: Option<u32>,
+    pub theme: Option<String>,
+    pub quiet_hours: Option<QuietHours>,
+}
+
+impl SettingsPatch {
+    /// Applies the app-preference fields (not labels / autostart) after validating them.
+    pub fn apply_preferences(&self, s: &mut Settings) {
+        if let Some(v) = self.sound {
+            s.sound = v;
+        }
+        if let Some(v) = self.close_to_tray {
+            s.close_to_tray = v;
+        }
+        if let Some(v) = self.auto_install_updates {
+            s.auto_install_updates = v;
+        }
+        if let Some(v) = self.notification_style.as_deref() {
+            if v == STYLE_FLEXIS || v == STYLE_WINDOWS {
+                s.notification_style = v.to_string();
+            }
+        }
+        if let Some(v) = self.popup_seconds {
+            if POPUP_SECONDS.contains(&v) {
+                s.popup_seconds = v;
+            }
+        }
+        if let Some(v) = self.theme.as_deref() {
+            if THEMES.contains(&v) {
+                s.theme = v.to_string();
+            }
+        }
+        if let Some(q) = self.quiet_hours.clone() {
+            s.quiet_hours = q.sanitized();
+        }
+    }
 }
 
 pub fn settings_path(config_dir: &Path) -> PathBuf {
@@ -173,4 +295,59 @@ pub fn save_json<T: Serialize>(path: &Path, value: &T) {
 
 pub fn trim_feed(feed: &mut Vec<MailEvent>) {
     feed.truncate(FEED_LIMIT);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quiet_hours_ranges() {
+        let night = QuietHours { enabled: true, start: 22 * 60, end: 7 * 60 };
+        assert!(night.contains(23 * 60));
+        assert!(night.contains(0));
+        assert!(night.contains(6 * 60 + 59));
+        assert!(!night.contains(7 * 60));
+        assert!(!night.contains(12 * 60));
+        let day = QuietHours { enabled: true, start: 12 * 60, end: 13 * 60 };
+        assert!(day.contains(12 * 60 + 30));
+        assert!(!day.contains(13 * 60));
+        assert!(!QuietHours { enabled: false, ..night.clone() }.contains(23 * 60));
+        assert!(!QuietHours { enabled: true, start: 60, end: 60 }.contains(60));
+    }
+
+    #[test]
+    fn patch_validates_preferences() {
+        let mut s = Settings::default();
+        assert!(s.uses_popups());
+        SettingsPatch {
+            notification_style: Some("windows".into()),
+            popup_seconds: Some(15),
+            theme: Some("dark".into()),
+            ..Default::default()
+        }
+        .apply_preferences(&mut s);
+        assert!(!s.uses_popups());
+        assert_eq!(s.popup_seconds, 15);
+        assert_eq!(s.theme, "dark");
+        SettingsPatch {
+            notification_style: Some("fancy".into()),
+            popup_seconds: Some(9999),
+            theme: Some("blue".into()),
+            ..Default::default()
+        }
+        .apply_preferences(&mut s);
+        assert_eq!(s.notification_style, "windows");
+        assert_eq!(s.popup_seconds, 15);
+        assert_eq!(s.theme, "dark");
+    }
+
+    #[test]
+    fn old_settings_files_still_load() {
+        let s: Settings = serde_json::from_str(r#"{"origin":"https://a.b","sound":false}"#).unwrap();
+        assert!(!s.sound);
+        assert!(s.uses_popups());
+        assert_eq!(s.popup_seconds, DEFAULT_POPUP_SECONDS);
+        assert_eq!(s.theme, "system");
+    }
 }

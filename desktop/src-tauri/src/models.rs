@@ -133,6 +133,23 @@ pub struct Label {
     pub name: String,
 }
 
+/// The user's group: a name string or an object with a `name`; anything else is ignored.
+fn lenient_group<'de, D: Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    let v = Value::deserialize(d)?;
+    let name = match &v {
+        Value::String(s) => s.trim().to_string(),
+        Value::Object(map) => map
+            .get("name")
+            .or_else(|| map.get("displayName"))
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim()
+            .to_string(),
+        _ => String::new(),
+    };
+    Ok(Some(name).filter(|n| !n.is_empty()))
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MeResponse {
@@ -146,6 +163,9 @@ pub struct MeResponse {
     pub labels: Vec<Label>,
     #[serde(default)]
     pub default_labels: Vec<String>,
+    /// Optional (newer servers): the user's current group.
+    #[serde(default, alias = "group", deserialize_with = "lenient_group")]
+    pub group_name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -175,6 +195,9 @@ pub struct MailEvent {
     pub labeled_at: Option<String>,
     #[serde(default)]
     pub open_url: Option<String>,
+    /// Local only: the user has seen this item (opened it or marked it read).
+    #[serde(default)]
+    pub read: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -216,6 +239,7 @@ pub struct Account {
     pub user_name: String,
     pub device_name: String,
     pub device_id: String,
+    pub group_name: Option<String>,
 }
 
 /// Sent with the `session` event when the app signs out on its own (revoked / 401).
@@ -241,5 +265,18 @@ mod tests {
         assert_eq!(e.id, "5");
         assert_eq!(e.cursor, "123");
         assert_eq!(e.from, "Ann Lee <ann@x.com>");
+        assert!(!e.read);
+    }
+
+    #[test]
+    fn me_group_is_optional_and_lenient() {
+        let me: MeResponse = serde_json::from_str(r#"{"deviceName":"PC"}"#).unwrap();
+        assert_eq!(me.group_name, None);
+        let me: MeResponse = serde_json::from_str(r#"{"groupName":"Recruiting"}"#).unwrap();
+        assert_eq!(me.group_name.as_deref(), Some("Recruiting"));
+        let me: MeResponse = serde_json::from_str(r#"{"group":{"id":3,"name":"Sales"}}"#).unwrap();
+        assert_eq!(me.group_name.as_deref(), Some("Sales"));
+        let me: MeResponse = serde_json::from_str(r#"{"group":42}"#).unwrap();
+        assert_eq!(me.group_name, None);
     }
 }

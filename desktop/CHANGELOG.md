@@ -14,8 +14,18 @@ new version's notes (shown in the app's "What's new").
 
 ## [Unreleased]
 
+### Added
+- Flexis notification popups: new mail now appears as a branded card in the bottom-right corner, with the label's icon, sender, subject and buttons to open the mail or dismiss it. Click a card to jump to that mail in Activity. Up to three cards show at once ("+N more" for the rest); they hide on their own after a few seconds, wait while the pointer is over them, and never take focus from what you're typing.
+- Settings › Notification style: keep the new Flexis popups (default) or use standard Windows notifications. Also choose how long popups stay, or keep them until you dismiss them.
+- Quiet hours: mute notifications every day at set times (e.g. overnight); mail still appears in Activity.
+- Theme: follow Windows, or always use light or dark.
+- Activity shows which mail you haven't seen yet: unread count in the menu, an Unread filter, "Mark all as read" and search.
+- A guided first-run setup: welcome, connect to your server (with clearer messages when an address doesn't work), approve this computer, then pick your notification style and labels.
+- About › Troubleshooting: reconnect now and send a test notification, next to Open logs.
+
 ### Changed
 - New Flexis logo and app icon.
+- A fresh design in the Flexis brand colors with the Inter font: a new menu with your connection, name and group at a glance, a timeline view of Activity grouped by day, and clearer Settings and About pages, with gentle animations (reduced when Windows asks for less motion).
 
 ## [0.1.1] - 2026-12-22
 

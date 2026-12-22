@@ -1,6 +1,6 @@
 // Typed wrappers for the Rust commands (src-tauri/src/commands.rs).
 import { invoke } from "./bridge";
-import type { Account, Bootstrap, PairingTicket, ServerInfo, SettingsPatch, UiSettings, UpdateUi } from "./types";
+import type { Account, Bootstrap, PairingTicket, PopupInit, ServerInfo, SettingsPatch, UiSettings, UpdateUi } from "./types";
 
 export const api = {
   bootstrap: () => invoke<Bootstrap>("get_bootstrap"),
@@ -18,4 +18,9 @@ export const api = {
   signOut: () => invoke<{ serverConfirmed: boolean }>("sign_out"),
   checkForUpdates: () => invoke<UpdateUi>("check_for_updates"),
   installUpdate: () => invoke<void>("install_update"),
+  markRead: (ids?: string[]) => invoke<void>("mark_read", { ids: ids ?? null }),
+  // Popup window
+  popupReady: () => invoke<PopupInit>("popup_ready"),
+  popupLayout: (height: number) => invoke<void>("popup_layout", { height }),
+  popupOpen: (mailId?: string | null) => invoke<void>("popup_open", { mailId: mailId ?? null }),
 };

@@ -49,6 +49,9 @@ pub struct AppState {
     pub toast_times: Mutex<VecDeque<Instant>>,
     pub suppressed_toasts: Mutex<u32>,
     pub tray: Mutex<Option<TrayHandles>>,
+    /// The Flexis popup window: toasts waiting for its page to load, and whether it has.
+    pub popup: Mutex<crate::popup::PopupState>,
+    pub last_popup_sound: Mutex<Option<Instant>>,
 }
 
 /// Poison-tolerant lock: a panic in one task must not take the whole app down.
@@ -91,6 +94,8 @@ impl AppState {
             toast_times: Mutex::new(VecDeque::new()),
             suppressed_toasts: Mutex::new(0),
             tray: Mutex::new(None),
+            popup: Mutex::new(Default::default()),
+            last_popup_sound: Mutex::new(None),
         }
     }
 
@@ -131,6 +136,11 @@ impl AppState {
             start_with_windows: autostart_enabled(app),
             paused: pause.is_some(),
             paused_until: pause.flatten(),
+            quiet_now: s.in_quiet_hours(),
+            notification_style: s.notification_style.clone(),
+            popup_seconds: s.popup_seconds,
+            theme: s.theme.clone(),
+            quiet_hours: s.quiet_hours.clone(),
         }
     }
 

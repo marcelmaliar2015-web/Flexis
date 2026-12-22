@@ -18,6 +18,12 @@ export interface AppModel {
   /** Why the app signed out on its own (shown on the Connect screen). */
   signedOutReason: string | null;
   page: Page;
+  /** Pairing finished but the first-run setup (notification preferences) is still showing. */
+  setupPending: boolean;
+  /** Feed item to scroll to and highlight (a popup was clicked). */
+  focusMailId: string | null;
+  /** The feed has been loaded from the server at least once this session (or came from disk). */
+  feedLoaded: boolean;
 }
 
 type Action =
@@ -27,7 +33,9 @@ type Action =
   | { type: "mail"; event: MailEvent }
   | { type: "feed"; feed: MailEvent[] }
   | { type: "account"; account: Account | null }
-  | { type: "signedIn"; account: Account }
+  | { type: "signedIn"; account: Account; setup?: boolean }
+  | { type: "setupDone" }
+  | { type: "focusMail"; id: string | null }
   | { type: "sessionEnded"; reason: string; origin?: string | null }
   | { type: "settings"; settings: UiSettings }
   | { type: "update"; update: UpdateUi }
@@ -48,13 +56,22 @@ const initial: AppModel = {
     autoInstallUpdates: false,
     startWithWindows: false,
     paused: false,
+    notificationStyle: "flexis",
+    popupSeconds: 8,
+    theme: "system",
+    quietHours: { enabled: false, start: 22 * 60, end: 7 * 60 },
+    quietNow: false,
   },
   connection: { state: "signedOut" },
   update: { status: "idle", downloaded: 0 },
   feed: [],
   lastOrigin: null,
   signedOutReason: null,
-  page: "activity",
+  page: (import.meta.env.DEV && (new URLSearchParams(location.search).get("page") as Page)) || "activity",
+  // Dev mock only: `?step=setup|done` opens the first-run setup for review.
+  setupPending: import.meta.env.DEV && /[?&]step=(setup|done)/.test(location.search),
+  focusMailId: null,
+  feedLoaded: false,
 };
 
 function reducer(s: AppModel, a: Action): AppModel {
@@ -70,6 +87,7 @@ function reducer(s: AppModel, a: Action): AppModel {
         connection: a.data.connection,
         update: a.data.update,
         feed: a.data.feed,
+        feedLoaded: a.data.feed.length > 0,
         lastOrigin: a.data.lastOrigin,
       };
     case "loadError":
@@ -78,18 +96,24 @@ function reducer(s: AppModel, a: Action): AppModel {
       return { ...s, connection: a.status };
     case "mail":
       if (s.feed.some((f) => f.id === a.event.id)) return s;
-      return { ...s, feed: [a.event, ...s.feed].slice(0, 100) };
+      return { ...s, feed: [{ ...a.event, read: false }, ...s.feed].slice(0, 100) };
     case "feed":
-      return { ...s, feed: a.feed };
+      return { ...s, feed: a.feed, feedLoaded: true };
     case "account":
       return { ...s, account: a.account ?? s.account };
     case "signedIn":
-      return { ...s, account: a.account, lastOrigin: a.account.origin, signedOutReason: null, page: "activity" };
+      return { ...s, account: a.account, lastOrigin: a.account.origin, signedOutReason: null, page: "activity", setupPending: !!a.setup };
+    case "setupDone":
+      return { ...s, setupPending: false, page: "activity" };
+    case "focusMail":
+      return { ...s, focusMailId: a.id, page: a.id ? "activity" : s.page };
     case "sessionEnded":
       return {
         ...s,
         account: null,
+        setupPending: false,
         feed: [],
+        feedLoaded: false,
         connection: { state: "signedOut" },
         signedOutReason: a.reason || null,
         lastOrigin: a.origin ?? s.lastOrigin,
@@ -128,6 +152,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       on(listen("settings-changed", (settings) => dispatch({ type: "settings", settings }))),
       on(listen("update-state", (update) => dispatch({ type: "update", update }))),
       on(listen("navigate", (page) => dispatch({ type: "page", page }))),
+      on(listen("focus-mail", (id) => dispatch({ type: "focusMail", id }))),
     ])
       .then(() => api.bootstrap())
       .then((data) => !disposed && dispatch({ type: "bootstrap", data }))

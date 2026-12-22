@@ -1,8 +1,10 @@
 // Development-only mock of the Rust core, used when the UI runs in a normal browser
 // (`npm run dev`). It is loaded via a dynamic import guarded by `import.meta.env.DEV`, so it
 // never ships. Query parameters pick a scenario for UI review / screenshots:
-//   ?scenario=connect|connect-reason|pair|main   &page=activity|settings|account|about
-//   &conn=connected|connecting|offline   &update=available|downloading   &empty=1   &paused=1
+//   ?scenario=connect|connect-reason|main   &step=welcome|server|verified|pair|setup|done (onboarding)
+//   &page=activity|settings|account|about   &conn=connected|connecting|offline   &update=available|downloading
+//   &empty=1   &loading=1   &paused=1   &quiet=1   &theme=light|dark   &style=windows
+// The popup page (popup.html) also uses it: &toasts=0..6 shows that many sample toasts.
 
 import type {
   Account,
@@ -11,6 +13,8 @@ import type {
   EventMap,
   MailEvent,
   PairingTicket,
+  PopupInit,
+  PopupToast,
   ServerInfo,
   UiSettings,
   UpdateUi,
@@ -31,11 +35,13 @@ const account: Account = {
   userName: "Mina Park",
   deviceName: "MINA-LAPTOP",
   deviceId: "dev_7Hq2c9",
+  groupName: "Talent Acquisition",
 };
 
 const knownLabels = [
   { slug: "schedule", name: "Schedule" },
   { slug: "availability", name: "Availability" },
+  { slug: "interview", name: "Interview" },
   { slug: "need-action", name: "Need action" },
   { slug: "fyi", name: "FYI" },
   { slug: "newsletter", name: "Newsletter" },
@@ -58,13 +64,15 @@ const mail = (label: string, subject: string, from: string, mailbox: string, ago
     receivedAt: minutesAgo(ago + 1),
     labeledAt: minutesAgo(ago),
     openUrl: `${ORIGIN}/mail/${n}`,
+    read: ago > 90,
   };
 };
 
-const feed: MailEvent[] = q.get("empty")
+let feed: MailEvent[] = q.get("empty") || q.get("loading")
   ? []
   : [
       mail("schedule", "Interview loop for Senior Data Engineer — can we do Thursday 2 pm?", "Daniel Ortiz <daniel.ortiz@fabrikam.com>", "mina.park@contoso.com", 3),
+      mail("interview", "Final round with the hiring panel confirmed for Wednesday", "Sofia Alvarez <sofia.alvarez@fabrikam.com>", "mina.park@contoso.com", 14),
       mail("availability", "Are you free next week for the Q1 planning workshop?", "\"Chen, Wei\" <wei.chen@contoso.com>", "mina.park@contoso.com", 26),
       mail("schedule", "Rescheduled: Vendor onboarding call moved to Monday 10:30", "Priya Raman <priya@northwind.io>", "projects@contoso.com", 95),
       mail("availability", "Quick check — availability for a 30 min sync on Friday?", "Lucas Meyer <lucas.meyer@adatum.com>", "mina.park@contoso.com", 180),
@@ -84,6 +92,11 @@ let settings: UiSettings = {
   startWithWindows: true,
   paused: !!q.get("paused"),
   pausedUntil: q.get("paused") ? Date.now() + 47 * 60000 : null,
+  notificationStyle: q.get("style") === "windows" ? "windows" : "flexis",
+  popupSeconds: 8,
+  theme: (q.get("theme") as UiSettings["theme"]) ?? "system",
+  quietHours: { enabled: !!q.get("quiet"), start: 22 * 60, end: 7 * 60 },
+  quietNow: !!q.get("quiet"),
 };
 
 const conn = q.get("conn");
@@ -101,6 +114,7 @@ let update: UpdateUi =
         version: "0.2.0",
         notes: "• Click a notification to open the mail in Flexis\n• Quiet hours\n• Faster reconnects after sleep",
         downloaded: 0,
+        kind: "minor",
         lastChecked: Date.now() - 5 * 60000,
       }
     : q.get("update") === "downloading"
@@ -108,6 +122,33 @@ let update: UpdateUi =
       : { status: "upToDate", downloaded: 0, lastChecked: Date.now() - 2 * 3600000 };
 
 const signedIn = scenario === "main";
+
+/** Sample popup toasts (newest last), from the feed. */
+export function sampleToasts(count: number): PopupToast[] {
+  const sources = [
+    mail("availability", "Quick check — availability for a 30 min sync on Friday?", "Lucas Meyer <lucas.meyer@adatum.com>", "mina.park@contoso.com", 9),
+    mail("need-action", "Please sign the updated offer letter by Thursday", "People Ops <people@contoso.com>", "mina.park@contoso.com", 7),
+    mail("availability", "Are you free next week for the Q1 planning workshop?", "\"Chen, Wei\" <wei.chen@contoso.com>", "projects@contoso.com", 5),
+    mail("interview", "Final round with the hiring panel confirmed for Wednesday at 3 pm", "Sofia Alvarez <sofia.alvarez@fabrikam.com>", "mina.park@contoso.com", 2),
+    mail("schedule", "Interview loop for Senior Data Engineer — can we do Thursday 2 pm? We'd like to include the platform team as well.", "Daniel Ortiz <daniel.ortiz@fabrikam.com>", "mina.park@contoso.com", 0),
+  ];
+  const out: PopupToast[] = sources.slice(Math.max(0, sources.length - count)).map((m, i) => ({
+    id: `t${i}`,
+    kind: "mail",
+    label: m.label,
+    labelName: m.labelName,
+    title: m.from.replace(/\s*<.*$/, "").replace(/"/g, ""),
+    body: m.subject,
+    detail: m.mailboxEmail,
+    mailId: m.id,
+    openUrl: m.openUrl,
+    at: Date.now() - (count - i) * 25_000,
+  }));
+  if (count > sources.length) {
+    out.unshift({ id: "info", kind: "info", title: "Flexis is still running", body: "You'll keep getting notifications. Open Flexis from the notification area.", at: Date.now() - 200_000 });
+  }
+  return out;
+}
 
 export function createMockBridge() {
   const handlers = new Map<string, Set<Handler>>();
@@ -117,11 +158,11 @@ export function createMockBridge() {
 
   const commands: Record<string, (args: Record<string, unknown>) => unknown> = {
     get_bootstrap: (): Bootstrap => ({
-      appVersion: "0.1.0",
+      appVersion: "0.1.1",
       platform: "windows",
       account: signedIn ? account : null,
       settings,
-      connection: signedIn ? connection : { state: "signedOut" },
+      connection: signedIn ? (q.get("loading") ? { state: "connecting" } : connection) : { state: "signedOut" },
       update,
       feed: signedIn ? feed : [],
       lastOrigin: scenario === "connect-reason" ? ORIGIN : null,
@@ -167,6 +208,16 @@ export function createMockBridge() {
       return settings;
     },
     refresh_account: () => account,
+    mark_read: ({ ids }) => {
+      const list = ids as string[] | null;
+      feed = feed.map((f) => (!list || list.includes(f.id) ? { ...f, read: true } : f));
+      emit("feed-reset", feed);
+    },
+    popup_ready: (): PopupInit => ({ toasts: sampleToasts(Number(q.get("toasts") ?? 3)), settings }),
+    popup_layout: ({ height }) => {
+      (window as unknown as { __popupHeight: number }).__popupHeight = Number(height);
+    },
+    popup_open: ({ mailId }) => console.info("[mock] popup open", mailId),
     send_test_notification: () => console.info("[mock] toast"),
     open_logs_folder: () => console.info("[mock] open logs"),
     reconnect_now: () => {

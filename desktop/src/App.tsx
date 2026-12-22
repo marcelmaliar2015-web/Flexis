@@ -1,22 +1,11 @@
-import { useEffect, useState } from "react";
-import { FluentProvider, Spinner, Toaster, makeStyles, tokens, webDarkTheme, webLightTheme } from "@fluentui/react-components";
+import { FluentProvider, Toaster, makeStyles, tokens } from "@fluentui/react-components";
 import { AppProvider, useApp } from "./lib/store";
 import { Onboarding } from "./screens/Onboarding";
 import { MainShell } from "./screens/MainShell";
 import { TOASTER_ID } from "./components/toast";
-
-/** Follows the Windows light/dark setting live. */
-function useOsDarkMode() {
-  const query = "(prefers-color-scheme: dark)";
-  const [dark, setDark] = useState(() => window.matchMedia(query).matches);
-  useEffect(() => {
-    const mq = window.matchMedia(query);
-    const on = () => setDark(mq.matches);
-    mq.addEventListener("change", on);
-    return () => mq.removeEventListener("change", on);
-  }, []);
-  return dark;
-}
+import { BrandMark } from "./components/BrandMark";
+import { flexisDark, flexisLight } from "./theme/theme";
+import { DarkContext, useDarkMode } from "./theme/mode";
 
 const useStyles = makeStyles({
   provider: {
@@ -27,9 +16,16 @@ const useStyles = makeStyles({
   center: {
     height: "100%",
     display: "flex",
+    flexDirection: "column",
+    gap: "16px",
     alignItems: "center",
     justifyContent: "center",
+    color: tokens.colorNeutralForeground2,
+    textAlign: "center",
+    padding: "24px",
+    boxSizing: "border-box",
   },
+  splashMark: { animationName: "fx-pop", animationDuration: "420ms", animationTimingFunction: "cubic-bezier(.16,1,.3,1)" },
 });
 
 function Root() {
@@ -37,30 +33,46 @@ function Root() {
   const s = useStyles();
   if (!state.loaded) {
     return (
-      <div className={s.center}>
-        <Spinner size="small" />
+      <div className={s.center} aria-busy="true" aria-label="Starting Flexis">
+        <span className={s.splashMark}>
+          <BrandMark size={56} />
+        </span>
       </div>
     );
   }
   if (state.loadError) {
-    return <div className={s.center}>Flexis could not start: {state.loadError}</div>;
+    return (
+      <div className={s.center}>
+        <BrandMark size={44} />
+        <div>Flexis could not start: {state.loadError}</div>
+      </div>
+    );
   }
-  return state.account ? <MainShell /> : <Onboarding />;
+  return state.account && !state.setupPending ? <MainShell /> : <Onboarding />;
 }
 
-export function App() {
-  const dark = useOsDarkMode();
+function Themed() {
+  const { state } = useApp();
+  const dark = useDarkMode(state.settings.theme);
   const s = useStyles();
   return (
     // Styling goes on an inner element: FluentProvider copies its classes onto portal nodes
     // (menus, dialogs, toasts), which must not get the full-window layout.
-    <FluentProvider theme={dark ? webDarkTheme : webLightTheme} style={{ height: "100%" }}>
-      <div className={s.provider}>
-        <AppProvider>
+    <DarkContext.Provider value={dark}>
+      <FluentProvider theme={dark ? flexisDark : flexisLight} style={{ height: "100%" }}>
+        <div className={s.provider}>
           <Root />
           <Toaster toasterId={TOASTER_ID} position="bottom-end" pauseOnHover />
-        </AppProvider>
-      </div>
-    </FluentProvider>
+        </div>
+      </FluentProvider>
+    </DarkContext.Provider>
+  );
+}
+
+export function App() {
+  return (
+    <AppProvider>
+      <Themed />
+    </AppProvider>
   );
 }

@@ -32,6 +32,8 @@ tokio = { version = "1", features = ["time", "sync", "macros"] }
 url = "2"
 thiserror = "2"
 log = "0.4"
+# Local time for quiet hours.
+time = { version = "0.3", features = ["local-offset"] }
 tauri-plugin-log = "2"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]

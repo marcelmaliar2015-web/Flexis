@@ -71,6 +71,7 @@ pub fn account(state: &AppState) -> Option<Account> {
         user_name: s.user_name.clone().unwrap_or_default(),
         device_name: s.device_name.clone().unwrap_or_default(),
         device_id: s.device_id.clone().unwrap_or_default(),
+        group_name: s.group_name.clone(),
     })
 }
 
@@ -387,6 +388,7 @@ async fn bootstrap(app: &AppHandle, origin: &str, token: &str) -> AppResult<()> 
         if me.user_name.is_some() {
             s.user_name = me.user_name.clone();
         }
+        s.group_name = me.group_name.clone();
         if !me.labels.is_empty() {
             s.known_labels = me.labels.clone();
         }
@@ -401,9 +403,13 @@ async fn bootstrap(app: &AppHandle, origin: &str, token: &str) -> AppResult<()> 
     let wanted = state.settings().effective_labels();
     {
         let mut feed = lock(&state.feed);
+        // Right after pairing the history is old news: show it as read. Later, items missed while
+        // offline stay unread.
+        let first_fill = feed.is_empty();
         // Merge: keep what we had (it may include older items), add the server's, newest first.
-        for item in recent.items.into_iter().filter(|e| wanted.contains(&e.label)) {
+        for mut item in recent.items.into_iter().filter(|e| wanted.contains(&e.label)) {
             if !feed.iter().any(|f| f.id == item.id) {
+                item.read = first_fill;
                 feed.push(item);
             }
         }
@@ -476,8 +482,33 @@ async fn run_stream(app: &AppHandle, origin: &str, token: &str, attempt: &mut u3
     }
 }
 
+/// Marks feed items read (`ids`), or all when `None`, and sends the new feed to the UI.
+pub fn mark_read(app: &AppHandle, ids: Option<&[String]>) {
+    let state = app.state::<AppState>();
+    let changed = {
+        let mut feed = lock(&state.feed);
+        let mut changed = false;
+        for f in feed.iter_mut().filter(|f| !f.read) {
+            let wanted = match ids {
+                None => true,
+                Some(ids) => ids.contains(&f.id),
+            };
+            if wanted {
+                f.read = true;
+                changed = true;
+            }
+        }
+        changed
+    };
+    if changed {
+        state.save_feed();
+        let _ = app.emit("feed-reset", lock(&state.feed).clone());
+    }
+}
+
 /// Adds a mail event to the feed and shows a toast, if its label is one the user chose.
-pub fn handle_mail(app: &AppHandle, mail: MailEvent, toast: bool) {
+pub fn handle_mail(app: &AppHandle, mut mail: MailEvent, toast: bool) {
+    mail.read = false;
     let state = app.state::<AppState>();
     let settings = state.settings();
     if !settings.effective_labels().contains(&mail.label) {
@@ -493,7 +524,7 @@ pub fn handle_mail(app: &AppHandle, mail: MailEvent, toast: bool) {
     }
     state.save_feed();
     let _ = app.emit("mail", &mail);
-    if toast && settings.active_pause(now_ms()).is_none() {
+    if toast && settings.active_pause(now_ms()).is_none() && !settings.in_quiet_hours() {
         notify::mail_toast(app, &mail);
     }
 }

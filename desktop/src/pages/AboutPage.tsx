@@ -1,15 +1,11 @@
 import { useState } from "react";
 import {
   Badge,
-  Body1,
   Button,
-  Caption1,
   Link,
   ProgressBar,
   Spinner,
-  Subtitle2,
   Switch,
-  Text,
   makeStyles,
   tokens,
 } from "@fluentui/react-components";
@@ -21,8 +17,13 @@ import {
   ErrorCircle20Filled,
   Globe20Regular,
   ArrowCircleUp20Filled,
+  PlugConnected20Regular,
+  Send20Regular,
+  ShieldCheckmark16Regular,
+  Sparkle16Regular,
 } from "@fluentui/react-icons";
 import { BrandMark } from "../components/BrandMark";
+import { brandSurface } from "../theme/theme";
 import { Page, Section, SettingRow } from "../components/Section";
 import { useNotify } from "../components/toast";
 import { errorMessage } from "../lib/bridge";
@@ -31,9 +32,41 @@ import { formatBytes, relativeTime } from "../lib/format";
 import { useApp } from "../lib/store";
 
 const useStyles = makeStyles({
-  hero: { display: "flex", alignItems: "center", gap: "18px", padding: "22px 20px" },
-  heroText: { display: "flex", flexDirection: "column", gap: "2px" },
-  appName: { fontSize: tokens.fontSizeBase500, lineHeight: tokens.lineHeightBase500, fontWeight: tokens.fontWeightSemibold },
+  hero: {
+    position: "relative",
+    display: "flex",
+    alignItems: "center",
+    gap: "20px",
+    padding: "26px 28px",
+    borderRadius: tokens.borderRadiusXLarge,
+    backgroundImage: brandSurface,
+    color: "#fff",
+    overflow: "hidden",
+    boxShadow: "0 24px 48px -24px rgba(49, 46, 129, 0.7)",
+  },
+  heroMark: {
+    padding: "4px",
+    borderRadius: "22px",
+    backgroundColor: "rgba(255,255,255,.12)",
+    animationName: "fx-float",
+    animationDuration: "5s",
+    animationIterationCount: "infinite",
+    animationTimingFunction: "ease-in-out",
+  },
+  heroText: { display: "flex", flexDirection: "column", gap: "4px", flex: 1, minWidth: 0 },
+  appName: { fontSize: "22px", lineHeight: "28px", fontWeight: 700, letterSpacing: "-0.2px" },
+  heroSub: { fontSize: "13px", opacity: 0.8 },
+  heroChips: { display: "flex", gap: "8px", flexWrap: "wrap", marginTop: "6px" },
+  heroChip: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    padding: "3px 10px",
+    borderRadius: "999px",
+    backgroundColor: "rgba(255,255,255,.14)",
+    fontSize: "12px",
+    fontWeight: 600,
+  },
   muted: { color: tokens.colorNeutralForeground3 },
   ok: { color: tokens.colorPaletteGreenForeground1 },
   err: { color: tokens.colorPaletteRedForeground1 },
@@ -42,8 +75,8 @@ const useStyles = makeStyles({
     margin: 0,
     whiteSpace: "pre-wrap",
     fontFamily: "inherit",
-    fontSize: tokens.fontSizeBase300,
-    lineHeight: tokens.lineHeightBase300,
+    fontSize: "13px",
+    lineHeight: "20px",
     color: tokens.colorNeutralForeground2,
     padding: "12px 14px",
     borderRadius: tokens.borderRadiusMedium,
@@ -52,9 +85,10 @@ const useStyles = makeStyles({
     overflowY: "auto",
     userSelect: "text",
   },
-  progress: { display: "flex", flexDirection: "column", gap: "6px" },
+  progress: { display: "flex", flexDirection: "column", gap: "8px" },
+  notesHead: { display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", fontWeight: 600 },
   details: { display: "flex", flexDirection: "column", gap: "16px" },
-  footer: { color: tokens.colorNeutralForeground3, textAlign: "center" },
+  footer: { color: tokens.colorNeutralForeground3, textAlign: "center", fontSize: "12px" },
 });
 
 export function AboutPage() {
@@ -127,20 +161,27 @@ export function AboutPage() {
   }
 
   return (
-    <Page title="About">
-      <Section>
-        <div className={s.hero}>
-          <BrandMark size={56} />
-          <div className={s.heroText}>
-            <Text className={s.appName}>Flexis Desktop</Text>
-            <Body1 className={s.muted}>
-              Version {state.appVersion}
-              {state.appVersion.includes("-") ? " (beta channel)" : ""}
-            </Body1>
-            <Caption1 className={s.muted}>Notifications for Flexis Mail Check</Caption1>
+    <Page title="About" subtitle="Version, updates and help when something isn't working.">
+      <div className={s.hero}>
+        <span className={s.heroMark} data-fx-loop>
+          <BrandMark size={64} />
+        </span>
+        <div className={s.heroText}>
+          <span className={s.appName}>Flexis Desktop</span>
+          <span className={s.heroSub}>Live notifications for Flexis Mail Check</span>
+          <div className={s.heroChips}>
+            <span className={s.heroChip}>Version {state.appVersion}</span>
+            <span className={s.heroChip}>
+              <Sparkle16Regular />
+              {state.appVersion.includes("-") ? "Beta channel" : "Stable channel"}
+            </span>
+            <span className={s.heroChip}>
+              <ShieldCheckmark16Regular />
+              Signed updates
+            </span>
           </div>
         </div>
-      </Section>
+      </div>
 
       <Section title="Updates">
         <SettingRow icon={icon} title={title} description={description} control={control}>
@@ -157,7 +198,7 @@ export function AboutPage() {
           )}
           {(update.status === "available" || working) && update.notes && (
             <div className={s.progress}>
-              <Subtitle2>What's new {badge}</Subtitle2>
+              <span className={s.notesHead}>What's new {badge}</span>
               <pre className={s.notes}>{update.notes}</pre>
             </div>
           )}
@@ -194,7 +235,30 @@ export function AboutPage() {
           />
         </Section>
       )}
-      <Section title="Troubleshooting">
+      <Section title="Troubleshooting" description="If notifications don't arrive, try these in order.">
+        {account && (
+          <SettingRow
+            icon={<PlugConnected20Regular />}
+            title="Reconnect now"
+            description={`Opens a fresh live connection to ${account.host}.`}
+            control={
+              <Button
+                onClick={() => {
+                  api.reconnectNow();
+                  notify("Reconnecting…", "info");
+                }}
+              >
+                Reconnect
+              </Button>
+            }
+          />
+        )}
+        <SettingRow
+          icon={<Send20Regular />}
+          title="Send a test notification"
+          description="Shows a sample notification in your current style."
+          control={<Button onClick={() => api.sendTestNotification().then(() => notify("Test notification sent"))}>Send test</Button>}
+        />
         <SettingRow
           icon={<DocumentText20Regular />}
           title="Logs"
@@ -202,7 +266,7 @@ export function AboutPage() {
           control={<Button onClick={() => void api.openLogsFolder()}>Open logs folder</Button>}
         />
       </Section>
-      <Caption1 className={s.footer}>© {new Date().getFullYear()} Flexis. Updates are signed and verified before they are installed.</Caption1>
+      <span className={s.footer}>© {new Date().getFullYear()} Flexis. Updates are signed and verified before they are installed.</span>
     </Page>
   );
 }

@@ -15,7 +15,9 @@ desktop/
   src/                  React UI (no network access, no secrets)
     lib/bridge.ts       Tauri invoke/listen, or the dev mock in a plain browser
     lib/mock.ts         dev-only mock core (never in production builds)
-    screens/, pages/    Connect / Pair, Activity, Settings, Account, About
+    screens/, pages/    First-run setup, Activity, Settings, Account, About
+    popup/              the notification popup window (popup.html)
+    theme/              Flexis brand theme for Fluent UI (ADR 062 tokens, Inter)
   src-tauri/            Rust core
     src/api.rs          HTTP client for /api/desktop (URL rules, no redirects)
     src/session.rs      pairing, live SSE connection, feed, sign-out
@@ -23,6 +25,8 @@ desktop/
     src/credentials.rs  device token in Windows Credential Manager
     src/updates.rs      self-update from the Flexis server
     src/tray.rs         tray icon and menu
+    src/popup.rs        Flexis notification popup window (placement, no-focus show/hide)
+    src/notify.rs       routes notifications to the popup or Windows toasts
     src/commands.rs     the commands the UI may call
     tauri.conf.json     app, bundle, CSP, updater public key
     capabilities/       webview permissions (events only)
@@ -71,7 +75,8 @@ npm run build            # production UI build
 
 The browser mock takes query parameters to show each state, for example
 `?scenario=connect`, `?scenario=connect-reason`, `?scenario=main&conn=offline&paused=1`,
-`?scenario=main&update=available`, `?scenario=main&empty=1`.
+`?scenario=main&update=available`, `?scenario=main&empty=1`, `?scenario=main&page=settings&theme=dark`,
+`?scenario=connect&step=server`, `?scenario=main&step=setup`. The popup page is at `/popup.html?toasts=3` (0–6 sample toasts).
 
 For a local Flexis API, enter `http://localhost:<port>` on the Connect screen.
 

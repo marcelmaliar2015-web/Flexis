@@ -18,6 +18,8 @@ export interface MailEvent {
   receivedAt?: string | null;
   labeledAt?: string | null;
   openUrl?: string | null;
+  /** Seen by the user (opened or marked read). */
+  read?: boolean;
 }
 
 export type ConnectionStatus =
@@ -33,6 +35,8 @@ export interface Account {
   userName: string;
   deviceName: string;
   deviceId: string;
+  /** The user's Flexis group, when the server reports one. */
+  groupName?: string | null;
 }
 
 export interface UiSettings {
@@ -45,6 +49,23 @@ export interface UiSettings {
   startWithWindows: boolean;
   paused: boolean;
   pausedUntil?: number | null;
+  notificationStyle: NotificationStyle;
+  /** Seconds a popup stays; 0 = until dismissed. */
+  popupSeconds: number;
+  theme: ThemePref;
+  quietHours: QuietHours;
+  /** Quiet hours are in effect right now. */
+  quietNow: boolean;
+}
+
+export type NotificationStyle = "flexis" | "windows";
+export type ThemePref = "system" | "light" | "dark";
+
+export interface QuietHours {
+  enabled: boolean;
+  /** Minutes after local midnight. */
+  start: number;
+  end: number;
 }
 
 export type SettingsPatch = Partial<{
@@ -54,7 +75,30 @@ export type SettingsPatch = Partial<{
   closeToTray: boolean;
   autoInstallUpdates: boolean;
   startWithWindows: boolean;
+  notificationStyle: NotificationStyle;
+  popupSeconds: number;
+  theme: ThemePref;
+  quietHours: QuietHours;
 }>;
+
+/** One card in the Flexis notification popup (src-tauri/src/popup.rs). */
+export interface PopupToast {
+  id: string;
+  kind: "mail" | "test" | "info";
+  label?: string | null;
+  labelName?: string | null;
+  title: string;
+  body: string;
+  detail?: string | null;
+  mailId?: string | null;
+  openUrl?: string | null;
+  at: number;
+}
+
+export interface PopupInit {
+  toasts: PopupToast[];
+  settings: UiSettings;
+}
 
 export type UpdateStatus = "idle" | "checking" | "upToDate" | "available" | "downloading" | "installing" | "error";
 
@@ -132,4 +176,7 @@ export interface EventMap {
   "settings-changed": UiSettings;
   "update-state": UpdateUi;
   navigate: Page;
+  "focus-mail": string;
+  "popup-toast": PopupToast;
+  "popup-clear": null;
 }
