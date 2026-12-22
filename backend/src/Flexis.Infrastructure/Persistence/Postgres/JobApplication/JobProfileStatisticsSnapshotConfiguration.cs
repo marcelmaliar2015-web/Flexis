@@ -1,5 +1,5 @@
 using Flexis.Domain.JobApplication;
-using Flexis.Domain.Users;
+using Flexis.Domain.Groups;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -16,7 +16,7 @@ internal sealed class JobProfileStatisticsSnapshotConfiguration
         builder.Property(item => item.Price).HasPrecision(12, 2);
         builder.HasIndex(item => new { item.UserId, item.ProfileId, item.CapturedHour }).IsUnique();
         builder.HasIndex(item => new { item.UserId, item.CapturedHour });
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);

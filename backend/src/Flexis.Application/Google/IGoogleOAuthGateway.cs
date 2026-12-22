@@ -2,7 +2,8 @@ namespace Flexis.Application.Google;
 
 public interface IGoogleOAuthGateway
 {
-    Task<bool> IsConfiguredAsync(CancellationToken cancellationToken);
+    /// <summary>Whether the group (or Flexis, its fallback) has a Google Cloud client.</summary>
+    Task<bool> IsConfiguredAsync(Guid groupId, CancellationToken cancellationToken);
 
     string CreateAuthorizationUrl(
         string state,

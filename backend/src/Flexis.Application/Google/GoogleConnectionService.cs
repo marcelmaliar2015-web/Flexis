@@ -56,7 +56,7 @@ public sealed class GoogleConnectionService
     {
         var connection = await _connections.GetByUserIdAsync(userId, cancellationToken);
         return new GoogleConnectionStatusDto(
-            await _oauth.IsConfiguredAsync(cancellationToken),
+            await _oauth.IsConfiguredAsync(userId, cancellationToken),
             connection is not null,
             connection?.GoogleEmail,
             connection?.ConnectedAt,
@@ -69,7 +69,7 @@ public sealed class GoogleConnectionService
         GoogleConnectStartRequest request,
         CancellationToken cancellationToken)
     {
-        var client = await _clients.GetPrimaryAsync(cancellationToken)
+        var client = await _clients.GetPrimaryAsync(userId, cancellationToken)
             ?? throw new ValidationFailedException("An admin must save the Google Cloud client in Settings.");
         return StartAuthorization(
             userId,
@@ -92,7 +92,7 @@ public sealed class GoogleConnectionService
             throw new ValidationFailedException("This is already the main client for your Gmail connection.");
         }
 
-        var client = await _clients.GetForConnectionAsync(clientCredentialId, cancellationToken)
+        var client = await _clients.GetForConnectionAsync(userId, clientCredentialId, cancellationToken)
             ?? throw new NotFoundException("Google Cloud client was not found.");
         return StartAuthorization(
             userId,
@@ -148,7 +148,7 @@ public sealed class GoogleConnectionService
             return RedirectResult(pending, "error");
         }
 
-        var client = await _clients.GetForConnectionAsync(pending.ClientCredentialId, cancellationToken);
+        var client = await _clients.GetForConnectionAsync(pending.UserId, pending.ClientCredentialId, cancellationToken);
         if (client is null)
         {
             return RedirectResult(pending, "error");
@@ -349,7 +349,7 @@ public sealed class GoogleConnectionService
         GoogleConnection connection,
         CancellationToken cancellationToken)
     {
-        var clients = await _clients.ListAsync(cancellationToken);
+        var clients = await _clients.ListAsync(connection.UserId, cancellationToken);
         if (clients.Count <= 1 && connection.GoogleClientCredentialId is not null)
         {
             return [];

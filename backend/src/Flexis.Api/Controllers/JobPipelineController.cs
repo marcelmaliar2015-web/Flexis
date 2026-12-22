@@ -1,3 +1,5 @@
+using Flexis.Domain.Groups;
+using Flexis.Api.Access;
 using System.Security.Claims;
 using Flexis.Application.Common;
 using Flexis.Application.JobApplication;
@@ -6,15 +8,16 @@ using Microsoft.AspNetCore.Mvc;
 namespace Flexis.Api.Controllers;
 
 [ApiController]
+[PermissionArea(PermissionArea.JobApplication, ReadFrom = [PermissionArea.Automation])]
 [Route("api/job-application/pipeline")]
-public sealed class JobPipelineController : ControllerBase
+public sealed class JobPipelineController : FlexisControllerBase
 {
     [HttpGet]
     public Task<JobPipelineBoardDto> Get(
         [FromServices] JobPipelineService pipeline,
         CancellationToken cancellationToken)
     {
-        return pipeline.GetBoardAsync(CurrentUserId(), cancellationToken);
+        return pipeline.GetBoardAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpPost]
@@ -23,7 +26,7 @@ public sealed class JobPipelineController : ControllerBase
         [FromServices] JobPipelineService pipeline,
         CancellationToken cancellationToken)
     {
-        var created = await pipeline.CreateAsync(CurrentUserId(), request, cancellationToken);
+        var created = await pipeline.CreateAsync(CurrentGroupId(), request, cancellationToken);
         return Created($"/api/job-application/pipeline/{created.Id}", created);
     }
 
@@ -34,7 +37,7 @@ public sealed class JobPipelineController : ControllerBase
         [FromServices] JobPipelineService pipeline,
         CancellationToken cancellationToken)
     {
-        return pipeline.UpdateAsync(CurrentUserId(), id, request, cancellationToken);
+        return pipeline.UpdateAsync(CurrentGroupId(), id, request, cancellationToken);
     }
 
     [HttpDelete("{id:guid}")]
@@ -43,7 +46,7 @@ public sealed class JobPipelineController : ControllerBase
         [FromServices] JobPipelineService pipeline,
         CancellationToken cancellationToken)
     {
-        await pipeline.DeleteAsync(CurrentUserId(), id, cancellationToken);
+        await pipeline.DeleteAsync(CurrentGroupId(), id, cancellationToken);
         return NoContent();
     }
 
@@ -52,7 +55,7 @@ public sealed class JobPipelineController : ControllerBase
         [FromServices] JobPipelineService pipeline,
         CancellationToken cancellationToken)
     {
-        await pipeline.DeleteAllAsync(CurrentUserId(), cancellationToken);
+        await pipeline.DeleteAllAsync(CurrentGroupId(), cancellationToken);
         return NoContent();
     }
 
@@ -61,7 +64,7 @@ public sealed class JobPipelineController : ControllerBase
         [FromServices] JobPipelineService pipeline,
         CancellationToken cancellationToken)
     {
-        return pipeline.ApplyAllAsync(CurrentUserId(), cancellationToken);
+        return pipeline.ApplyAllAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpPost("forward-all")]
@@ -69,7 +72,7 @@ public sealed class JobPipelineController : ControllerBase
         [FromServices] JobPipelineService pipeline,
         CancellationToken cancellationToken)
     {
-        return pipeline.ForwardAllAsync(CurrentUserId(), cancellationToken);
+        return pipeline.ForwardAllAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpPost("{id:guid}/update")]
@@ -78,7 +81,7 @@ public sealed class JobPipelineController : ControllerBase
         [FromServices] JobPipelineService pipeline,
         CancellationToken cancellationToken)
     {
-        return pipeline.ApplyAsync(CurrentUserId(), id, cancellationToken);
+        return pipeline.ApplyAsync(CurrentGroupId(), id, cancellationToken);
     }
 
     [HttpPost("{id:guid}/forward")]
@@ -87,13 +90,6 @@ public sealed class JobPipelineController : ControllerBase
         [FromServices] JobPipelineService pipeline,
         CancellationToken cancellationToken)
     {
-        return pipeline.ForwardAsync(CurrentUserId(), id, cancellationToken);
-    }
-
-    private Guid CurrentUserId()
-    {
-        var subject = User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? throw new AuthenticationFailedException("Session is no longer valid.");
-        return Guid.Parse(subject);
+        return pipeline.ForwardAsync(CurrentGroupId(), id, cancellationToken);
     }
 }

@@ -3,7 +3,7 @@ using Flexis.Application.Common;
 
 namespace Flexis.Application.Users;
 
-internal static class UserRules
+public static class UserRules
 {
     public static string NormalizeEmail(string? email)
     {

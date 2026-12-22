@@ -1,3 +1,5 @@
+using Flexis.Domain.Groups;
+using Flexis.Api.Access;
 using System.Security.Claims;
 using Flexis.Application.Common;
 using Flexis.Application.Google;
@@ -7,15 +9,16 @@ using Microsoft.AspNetCore.Mvc;
 namespace Flexis.Api.Controllers;
 
 [ApiController]
+[PermissionArea(PermissionArea.Integrations, ReadFrom = [PermissionArea.JobApplication, PermissionArea.MailCheck, PermissionArea.Automation])]
 [Route("api/google/connections")]
-public sealed class GoogleConnectionsController : ControllerBase
+public sealed class GoogleConnectionsController : FlexisControllerBase
 {
     [HttpGet]
     public Task<GoogleConnectionStatusDto> Get(
         [FromServices] GoogleConnectionService connections,
         CancellationToken cancellationToken)
     {
-        return connections.GetStatusAsync(CurrentUserId(), cancellationToken);
+        return connections.GetStatusAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpPost("start")]
@@ -24,7 +27,7 @@ public sealed class GoogleConnectionsController : ControllerBase
         [FromServices] GoogleConnectionService connections,
         CancellationToken cancellationToken)
     {
-        return await connections.StartConnectAsync(CurrentUserId(), request, cancellationToken);
+        return await connections.StartConnectAsync(CurrentGroupId(), request, cancellationToken);
     }
 
     [AllowAnonymous]
@@ -47,7 +50,7 @@ public sealed class GoogleConnectionsController : ControllerBase
         [FromServices] GoogleConnectionService connections,
         CancellationToken cancellationToken)
     {
-        return connections.StartFallbackLinkAsync(CurrentUserId(), clientId, request, cancellationToken);
+        return connections.StartFallbackLinkAsync(CurrentGroupId(), clientId, request, cancellationToken);
     }
 
     [HttpDelete("fallback-clients/{clientId:guid}")]
@@ -56,7 +59,7 @@ public sealed class GoogleConnectionsController : ControllerBase
         [FromServices] GoogleConnectionService connections,
         CancellationToken cancellationToken)
     {
-        await connections.UnlinkFallbackAsync(CurrentUserId(), clientId, cancellationToken);
+        await connections.UnlinkFallbackAsync(CurrentGroupId(), clientId, cancellationToken);
         return NoContent();
     }
 
@@ -65,14 +68,7 @@ public sealed class GoogleConnectionsController : ControllerBase
         [FromServices] GoogleConnectionService connections,
         CancellationToken cancellationToken)
     {
-        await connections.DisconnectAsync(CurrentUserId(), cancellationToken);
+        await connections.DisconnectAsync(CurrentGroupId(), cancellationToken);
         return NoContent();
-    }
-
-    private Guid CurrentUserId()
-    {
-        var subject = User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? throw new AuthenticationFailedException("Session is no longer valid.");
-        return Guid.Parse(subject);
     }
 }

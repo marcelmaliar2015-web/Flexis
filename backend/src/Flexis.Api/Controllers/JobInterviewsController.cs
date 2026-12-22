@@ -1,3 +1,5 @@
+using Flexis.Domain.Groups;
+using Flexis.Api.Access;
 using System.Security.Claims;
 using Flexis.Application.Common;
 using Flexis.Application.JobApplication;
@@ -6,13 +8,14 @@ using Microsoft.AspNetCore.Mvc;
 namespace Flexis.Api.Controllers;
 
 [ApiController]
+[PermissionArea(PermissionArea.JobApplication)]
 [Route("api/job-application/interviews")]
-public sealed class JobInterviewsController : ControllerBase
+public sealed class JobInterviewsController : FlexisControllerBase
 {
     [HttpGet]
     public Task<InterviewBoardDto> GetBoard([FromServices] JobInterviewService interviews, CancellationToken cancellationToken)
     {
-        return interviews.GetBoardAsync(CurrentUserId(), cancellationToken);
+        return interviews.GetBoardAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpGet("rows")]
@@ -22,7 +25,7 @@ public sealed class JobInterviewsController : ControllerBase
         [FromServices] JobInterviewService interviews,
         CancellationToken cancellationToken)
     {
-        return interviews.SearchRowsAsync(CurrentUserId(), q, profileId, cancellationToken);
+        return interviews.SearchRowsAsync(CurrentGroupId(), q, profileId, cancellationToken);
     }
 
     [HttpPost]
@@ -31,7 +34,7 @@ public sealed class JobInterviewsController : ControllerBase
         [FromServices] JobInterviewService interviews,
         CancellationToken cancellationToken)
     {
-        return interviews.CreateAsync(CurrentUserId(), request, cancellationToken);
+        return interviews.CreateAsync(CurrentGroupId(), request, cancellationToken);
     }
 
     [HttpPut("{id:guid}")]
@@ -41,7 +44,7 @@ public sealed class JobInterviewsController : ControllerBase
         [FromServices] JobInterviewService interviews,
         CancellationToken cancellationToken)
     {
-        return interviews.UpdateAsync(CurrentUserId(), id, request, cancellationToken);
+        return interviews.UpdateAsync(CurrentGroupId(), id, request, cancellationToken);
     }
 
     [HttpPut("{id:guid}/status")]
@@ -51,7 +54,7 @@ public sealed class JobInterviewsController : ControllerBase
         [FromServices] JobInterviewService interviews,
         CancellationToken cancellationToken)
     {
-        return interviews.SetStatusAsync(CurrentUserId(), id, request.Status, cancellationToken);
+        return interviews.SetStatusAsync(CurrentGroupId(), id, request.Status, cancellationToken);
     }
 
     [HttpDelete("{id:guid}")]
@@ -60,7 +63,7 @@ public sealed class JobInterviewsController : ControllerBase
         [FromServices] JobInterviewService interviews,
         CancellationToken cancellationToken)
     {
-        await interviews.DeleteAsync(CurrentUserId(), id, cancellationToken);
+        await interviews.DeleteAsync(CurrentGroupId(), id, cancellationToken);
         return NoContent();
     }
 
@@ -70,7 +73,7 @@ public sealed class JobInterviewsController : ControllerBase
         [FromServices] JobInterviewService interviews,
         CancellationToken cancellationToken)
     {
-        await interviews.DismissSuggestionAsync(CurrentUserId(), id, cancellationToken);
+        await interviews.DismissSuggestionAsync(CurrentGroupId(), id, cancellationToken);
         return NoContent();
     }
 
@@ -81,7 +84,7 @@ public sealed class JobInterviewsController : ControllerBase
         [FromServices] JobInterviewService interviews,
         CancellationToken cancellationToken)
     {
-        return interviews.KeepDespiteRejectionAsync(CurrentUserId(), id, request, cancellationToken);
+        return interviews.KeepDespiteRejectionAsync(CurrentGroupId(), id, request, cancellationToken);
     }
 
     [HttpPost("suggestions/{id:guid}/merge")]
@@ -91,13 +94,6 @@ public sealed class JobInterviewsController : ControllerBase
         [FromServices] JobInterviewService interviews,
         CancellationToken cancellationToken)
     {
-        return interviews.MergeSuggestionAsync(CurrentUserId(), id, request, cancellationToken);
-    }
-
-    private Guid CurrentUserId()
-    {
-        var subject = User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? throw new AuthenticationFailedException("Session is no longer valid.");
-        return Guid.Parse(subject);
+        return interviews.MergeSuggestionAsync(CurrentGroupId(), id, request, cancellationToken);
     }
 }

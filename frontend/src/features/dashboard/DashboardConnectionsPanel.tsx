@@ -7,7 +7,7 @@ import { relativeTime, type ServiceState } from "@/features/dashboard/dashboardS
 import { LinesSkeleton, Panel, PanelHeader, StatusBadge } from "@/features/dashboard/dashboardUi";
 import { getGoogleConnection, googleConnectionQueryKey } from "@/shared/api/google";
 import { getMailCheckMailbox, mailCheckMailboxQueryKey } from "@/shared/api/mailCheck";
-import { useAuth } from "@/shared/auth/AuthProvider";
+import { usePermissions } from "@/shared/auth/AuthProvider";
 import { appPaths } from "@/shared/config/paths";
 
 type ConnectionCell = {
@@ -25,14 +25,26 @@ type ConnectionCell = {
  * clients for Google and Microsoft, and each mailbox Mail Check reads.
  */
 export function ConnectionsPanel({ now }: { now: number }) {
-  const auth = useAuth();
-  const isAdmin = auth.user?.role === "Admin";
-  const google = useQuery({ queryKey: googleConnectionQueryKey, queryFn: getGoogleConnection });
-  const mailbox = useQuery({ queryKey: mailCheckMailboxQueryKey, queryFn: getMailCheckMailbox });
+  const permissions = usePermissions();
+  const isAdmin = permissions.canEdit("Integrations");
+  const google = useQuery({
+    queryKey: googleConnectionQueryKey,
+    queryFn: getGoogleConnection,
+    enabled:
+      permissions.canView("Integrations") ||
+      permissions.canView("JobApplication") ||
+      permissions.canView("MailCheck") ||
+      permissions.canView("Automation"),
+  });
+  const mailbox = useQuery({
+    queryKey: mailCheckMailboxQueryKey,
+    queryFn: getMailCheckMailbox,
+    enabled: permissions.canView("MailCheck") || permissions.canView("Integrations") || permissions.canView("Automation"),
+  });
 
   const cells: ConnectionCell[] = [];
   const g = google.data;
-  const clientPath = isAdmin ? appPaths.settings : appPaths.help;
+  const clientPath = isAdmin ? appPaths.settingsGroupTab : appPaths.help;
   if (google.isError) {
     cells.push({ id: "google", name: "Google account", state: "warning", stateLabel: "Unknown", detail: "Status could not be loaded.", to: appPaths.jobApplication, action: "Job Application" });
   } else if (g) {

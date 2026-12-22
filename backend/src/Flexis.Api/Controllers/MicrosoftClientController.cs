@@ -1,20 +1,22 @@
+using Flexis.Api.Access;
 using Flexis.Application.Microsoft;
-using Microsoft.AspNetCore.Authorization;
+using Flexis.Domain.Groups;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Flexis.Api.Controllers;
 
+/// <summary>The active group's Microsoft client (ADR 061); none means it uses Flexis's.</summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[PermissionArea(PermissionArea.Integrations)]
 [Route("api/microsoft/client")]
-public sealed class MicrosoftClientController : ControllerBase
+public sealed class MicrosoftClientController : FlexisControllerBase
 {
     [HttpGet]
     public Task<MicrosoftClientSettingsDto> Get(
         [FromServices] IMicrosoftClientCredentialStore clients,
         CancellationToken cancellationToken)
     {
-        return clients.GetPublicAsync(cancellationToken);
+        return clients.GetPublicAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpPut]
@@ -23,7 +25,7 @@ public sealed class MicrosoftClientController : ControllerBase
         [FromServices] IMicrosoftClientCredentialStore clients,
         CancellationToken cancellationToken)
     {
-        await clients.SaveAsync(request, cancellationToken);
-        return await clients.GetPublicAsync(cancellationToken);
+        await clients.SaveAsync(CurrentGroupId(), request, cancellationToken);
+        return await clients.GetPublicAsync(CurrentGroupId(), cancellationToken);
     }
 }

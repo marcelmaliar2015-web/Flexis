@@ -1,3 +1,5 @@
+using Flexis.Domain.Groups;
+using Flexis.Api.Access;
 using System.Security.Claims;
 using Flexis.Application.Common;
 using Flexis.Application.JobApplication;
@@ -7,15 +9,16 @@ using Microsoft.AspNetCore.Mvc;
 namespace Flexis.Api.Controllers;
 
 [ApiController]
+[PermissionArea(PermissionArea.JobApplication, ReadFrom = [PermissionArea.Automation, PermissionArea.Statistics])]
 [Route("api/job-application")]
-public sealed class JobCatalogController : ControllerBase
+public sealed class JobCatalogController : FlexisControllerBase
 {
     [HttpGet("profiles")]
     public Task<IReadOnlyList<JobCatalogItemDto>> ListProfiles(
         [FromServices] JobCatalogService catalog,
         CancellationToken cancellationToken)
     {
-        return catalog.ListAsync(CurrentUserId(), JobCatalogKind.Profile, cancellationToken);
+        return catalog.ListAsync(CurrentGroupId(), JobCatalogKind.Profile, cancellationToken);
     }
 
     [HttpPost("profiles")]
@@ -25,7 +28,7 @@ public sealed class JobCatalogController : ControllerBase
         CancellationToken cancellationToken)
     {
         var created = await catalog.CreateAsync(
-            CurrentUserId(),
+            CurrentGroupId(),
             JobCatalogKind.Profile,
             request,
             cancellationToken);
@@ -39,7 +42,7 @@ public sealed class JobCatalogController : ControllerBase
         [FromServices] JobCatalogService catalog,
         CancellationToken cancellationToken)
     {
-        return catalog.UpdateAsync(CurrentUserId(), id, request, cancellationToken);
+        return catalog.UpdateAsync(CurrentGroupId(), id, request, cancellationToken);
     }
 
     [HttpDelete("profiles/{id:guid}")]
@@ -48,7 +51,7 @@ public sealed class JobCatalogController : ControllerBase
         [FromServices] JobCatalogService catalog,
         CancellationToken cancellationToken)
     {
-        await catalog.DeleteAsync(CurrentUserId(), id, cancellationToken);
+        await catalog.DeleteAsync(CurrentGroupId(), id, cancellationToken);
         return NoContent();
     }
 
@@ -58,7 +61,7 @@ public sealed class JobCatalogController : ControllerBase
         [FromServices] JobCatalogService catalog,
         CancellationToken cancellationToken)
     {
-        return catalog.GetProfileInfoAsync(CurrentUserId(), id, cancellationToken);
+        return catalog.GetProfileInfoAsync(CurrentGroupId(), id, cancellationToken);
     }
 
     [HttpPut("profiles/{id:guid}/info")]
@@ -68,7 +71,7 @@ public sealed class JobCatalogController : ControllerBase
         [FromServices] JobCatalogService catalog,
         CancellationToken cancellationToken)
     {
-        return catalog.UpdateProfileInfoAsync(CurrentUserId(), id, request, cancellationToken);
+        return catalog.UpdateProfileInfoAsync(CurrentGroupId(), id, request, cancellationToken);
     }
 
     [HttpGet("profiles/{id:guid}/banned-companies")]
@@ -77,7 +80,7 @@ public sealed class JobCatalogController : ControllerBase
         [FromServices] JobCatalogService catalog,
         CancellationToken cancellationToken)
     {
-        return catalog.ListBannedCompaniesAsync(CurrentUserId(), id, cancellationToken);
+        return catalog.ListBannedCompaniesAsync(CurrentGroupId(), id, cancellationToken);
     }
 
     [HttpPost("profiles/{id:guid}/banned-companies")]
@@ -87,7 +90,7 @@ public sealed class JobCatalogController : ControllerBase
         [FromServices] JobCatalogService catalog,
         CancellationToken cancellationToken)
     {
-        var created = await catalog.CreateBannedCompanyAsync(CurrentUserId(), id, request, cancellationToken);
+        var created = await catalog.CreateBannedCompanyAsync(CurrentGroupId(), id, request, cancellationToken);
         return Created($"/api/job-application/profiles/{id}/banned-companies/{created.Id}", created);
     }
 
@@ -99,7 +102,7 @@ public sealed class JobCatalogController : ControllerBase
         [FromServices] JobCatalogService catalog,
         CancellationToken cancellationToken)
     {
-        return catalog.UpdateBannedCompanyAsync(CurrentUserId(), id, companyId, request, cancellationToken);
+        return catalog.UpdateBannedCompanyAsync(CurrentGroupId(), id, companyId, request, cancellationToken);
     }
 
     [HttpDelete("profiles/{id:guid}/banned-companies/{companyId:guid}")]
@@ -109,7 +112,7 @@ public sealed class JobCatalogController : ControllerBase
         [FromServices] JobCatalogService catalog,
         CancellationToken cancellationToken)
     {
-        await catalog.DeleteBannedCompanyAsync(CurrentUserId(), id, companyId, cancellationToken);
+        await catalog.DeleteBannedCompanyAsync(CurrentGroupId(), id, companyId, cancellationToken);
         return NoContent();
     }
 
@@ -119,7 +122,7 @@ public sealed class JobCatalogController : ControllerBase
         [FromServices] JobCatalogService catalog,
         CancellationToken cancellationToken)
     {
-        return catalog.ListBannedMatchesAsync(CurrentUserId(), id, cancellationToken);
+        return catalog.ListBannedMatchesAsync(CurrentGroupId(), id, cancellationToken);
     }
 
     [HttpGet("sources")]
@@ -127,7 +130,7 @@ public sealed class JobCatalogController : ControllerBase
         [FromServices] JobCatalogService catalog,
         CancellationToken cancellationToken)
     {
-        return catalog.ListAsync(CurrentUserId(), JobCatalogKind.Source, cancellationToken);
+        return catalog.ListAsync(CurrentGroupId(), JobCatalogKind.Source, cancellationToken);
     }
 
     [HttpPost("sources")]
@@ -137,7 +140,7 @@ public sealed class JobCatalogController : ControllerBase
         CancellationToken cancellationToken)
     {
         var created = await catalog.CreateAsync(
-            CurrentUserId(),
+            CurrentGroupId(),
             JobCatalogKind.Source,
             request,
             cancellationToken);
@@ -151,7 +154,7 @@ public sealed class JobCatalogController : ControllerBase
         [FromServices] JobCatalogService catalog,
         CancellationToken cancellationToken)
     {
-        return catalog.UpdateAsync(CurrentUserId(), id, request, cancellationToken);
+        return catalog.UpdateAsync(CurrentGroupId(), id, request, cancellationToken);
     }
 
     [HttpDelete("sources/{id:guid}")]
@@ -160,7 +163,7 @@ public sealed class JobCatalogController : ControllerBase
         [FromServices] JobCatalogService catalog,
         CancellationToken cancellationToken)
     {
-        await catalog.DeleteAsync(CurrentUserId(), id, cancellationToken);
+        await catalog.DeleteAsync(CurrentGroupId(), id, cancellationToken);
         return NoContent();
     }
 
@@ -170,7 +173,7 @@ public sealed class JobCatalogController : ControllerBase
         [FromServices] JobCatalogService catalog,
         CancellationToken cancellationToken)
     {
-        return catalog.ListLocationsAsync(CurrentUserId(), id, cancellationToken);
+        return catalog.ListLocationsAsync(CurrentGroupId(), id, cancellationToken);
     }
 
     [HttpPost("sources/{id:guid}/locations")]
@@ -180,7 +183,7 @@ public sealed class JobCatalogController : ControllerBase
         [FromServices] JobCatalogService catalog,
         CancellationToken cancellationToken)
     {
-        var created = await catalog.AddLocationAsync(CurrentUserId(), id, request, cancellationToken);
+        var created = await catalog.AddLocationAsync(CurrentGroupId(), id, request, cancellationToken);
         return Created($"/api/job-application/sources/{id}/locations/{created.SheetId}", created);
     }
 
@@ -192,7 +195,7 @@ public sealed class JobCatalogController : ControllerBase
         [FromServices] JobCatalogService catalog,
         CancellationToken cancellationToken)
     {
-        return catalog.RenameLocationAsync(CurrentUserId(), id, sheetId, request, cancellationToken);
+        return catalog.RenameLocationAsync(CurrentGroupId(), id, sheetId, request, cancellationToken);
     }
 
     [HttpDelete("sources/{id:guid}/locations/{sheetId:int}")]
@@ -202,14 +205,7 @@ public sealed class JobCatalogController : ControllerBase
         [FromServices] JobCatalogService catalog,
         CancellationToken cancellationToken)
     {
-        await catalog.DeleteLocationAsync(CurrentUserId(), id, sheetId, cancellationToken);
+        await catalog.DeleteLocationAsync(CurrentGroupId(), id, sheetId, cancellationToken);
         return NoContent();
-    }
-
-    private Guid CurrentUserId()
-    {
-        var subject = User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? throw new AuthenticationFailedException("Session is no longer valid.");
-        return Guid.Parse(subject);
     }
 }

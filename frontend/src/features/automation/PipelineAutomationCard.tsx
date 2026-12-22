@@ -35,6 +35,7 @@ import { getJobResumeSummary, jobResumeSummaryQueryKey } from "@/shared/api/resu
 import { appPaths } from "@/shared/config/paths";
 import { formatDateTime } from "@/shared/time/formatTime";
 import { useTimeZone } from "@/shared/time/useTimeZone";
+import { usePermissions } from "@/shared/auth/AuthProvider";
 import type { AutomationRun, PipelineAutomation, PipelineAutomationWrite } from "@/shared/types/automation";
 import { useAutomationRun } from "@/features/automation/useAutomationRun";
 
@@ -126,7 +127,9 @@ export function PipelineAutomationCard() {
 
   const pipelines = data?.pipelines ?? [];
   const enabledCount = pipelines.filter((item) => item.enabled).length;
-  const busy = running !== null || runMutation.isPending;
+  // View-only members (ADR 061) see schedules and runs but cannot start one.
+  const canEdit = usePermissions().canEdit("Automation");
+  const busy = !canEdit || running !== null || runMutation.isPending;
   const lastRun = data?.lastRun ?? null;
 
   return (

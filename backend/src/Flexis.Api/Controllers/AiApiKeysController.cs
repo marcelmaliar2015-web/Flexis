@@ -1,3 +1,5 @@
+using Flexis.Domain.Groups;
+using Flexis.Api.Access;
 using System.Security.Claims;
 using Flexis.Application.Ai;
 using Flexis.Application.Common;
@@ -7,13 +9,14 @@ namespace Flexis.Api.Controllers;
 
 /// <summary>Settings → API keys: named Claude/OpenAI keys and which feature uses which key.</summary>
 [ApiController]
+[PermissionArea(PermissionArea.Integrations, ReadFrom = [PermissionArea.MailCheck, PermissionArea.JobApplication, PermissionArea.Usage])]
 [Route("api/ai-keys")]
-public sealed class AiApiKeysController : ControllerBase
+public sealed class AiApiKeysController : FlexisControllerBase
 {
     [HttpGet]
     public Task<AiApiKeyBoardDto> GetBoard([FromServices] AiApiKeyService keys, CancellationToken cancellationToken)
     {
-        return keys.GetBoardAsync(CurrentUserId(), cancellationToken);
+        return keys.GetBoardAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpPost]
@@ -22,8 +25,8 @@ public sealed class AiApiKeysController : ControllerBase
         [FromServices] AiApiKeyService keys,
         CancellationToken cancellationToken)
     {
-        await keys.CreateAsync(CurrentUserId(), request, cancellationToken);
-        return await keys.GetBoardAsync(CurrentUserId(), cancellationToken);
+        await keys.CreateAsync(CurrentGroupId(), request, cancellationToken);
+        return await keys.GetBoardAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpPut("{id:guid}")]
@@ -33,8 +36,8 @@ public sealed class AiApiKeysController : ControllerBase
         [FromServices] AiApiKeyService keys,
         CancellationToken cancellationToken)
     {
-        await keys.UpdateAsync(CurrentUserId(), id, request, cancellationToken);
-        return await keys.GetBoardAsync(CurrentUserId(), cancellationToken);
+        await keys.UpdateAsync(CurrentGroupId(), id, request, cancellationToken);
+        return await keys.GetBoardAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpDelete("{id:guid}")]
@@ -43,26 +46,28 @@ public sealed class AiApiKeysController : ControllerBase
         [FromServices] AiApiKeyService keys,
         CancellationToken cancellationToken)
     {
-        await keys.DeleteAsync(CurrentUserId(), id, cancellationToken);
-        return await keys.GetBoardAsync(CurrentUserId(), cancellationToken);
+        await keys.DeleteAsync(CurrentGroupId(), id, cancellationToken);
+        return await keys.GetBoardAsync(CurrentGroupId(), cancellationToken);
     }
 
     /// <summary>Models available to the key. Also used as the "Test" action.</summary>
     [HttpGet("{id:guid}/models")]
     public Task<AiModelsDto> Models(Guid id, [FromServices] AiApiKeyService keys, CancellationToken cancellationToken)
     {
-        return keys.ListModelsAsync(CurrentUserId(), id, cancellationToken);
+        return keys.ListModelsAsync(CurrentGroupId(), id, cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.MailCheck)]
     [HttpPut("assignments/mail-check")]
     public Task<AiApiKeyBoardDto> AssignMailCheck(
         [FromBody] AiKeyAssignRequest request,
         [FromServices] AiApiKeyService keys,
         CancellationToken cancellationToken)
     {
-        return keys.AssignMailCheckAsync(CurrentUserId(), request, cancellationToken);
+        return keys.AssignMailCheckAsync(CurrentGroupId(), request, cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.JobApplication)]
     [HttpPut("assignments/resume-profiles/{profileId:guid}")]
     public Task<AiApiKeyBoardDto> AssignResumeProfile(
         Guid profileId,
@@ -70,13 +75,6 @@ public sealed class AiApiKeysController : ControllerBase
         [FromServices] AiApiKeyService keys,
         CancellationToken cancellationToken)
     {
-        return keys.AssignResumeProfileAsync(CurrentUserId(), profileId, request, cancellationToken);
-    }
-
-    private Guid CurrentUserId()
-    {
-        var subject = User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? throw new AuthenticationFailedException("Session is no longer valid.");
-        return Guid.Parse(subject);
+        return keys.AssignResumeProfileAsync(CurrentGroupId(), profileId, request, cancellationToken);
     }
 }

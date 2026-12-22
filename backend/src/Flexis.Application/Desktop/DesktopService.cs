@@ -279,9 +279,12 @@ public sealed class DesktopService
 
     // ---- Mail events ---------------------------------------------------------------------------------------------
 
-    /// <summary>Queues an event for the live stream; saved with the caller's unit of work.</summary>
+    /// <summary>
+    /// Queues an event for the live stream; saved with the caller's unit of work. <paramref name="groupId"/> owns the
+    /// mailbox; every member's devices with Mail Check access receive it (ADR 061).
+    /// </summary>
     public Task RecordMailEventAsync(
-        Guid userId,
+        Guid groupId,
         Guid mailConnectionId,
         string mailboxEmail,
         string messageId,
@@ -293,7 +296,7 @@ public sealed class DesktopService
     {
         return _repository.AddMailEventAsync(
             DesktopMailEvent.Create(
-                userId,
+                groupId,
                 mailConnectionId,
                 mailboxEmail,
                 messageId,
@@ -305,25 +308,30 @@ public sealed class DesktopService
             cancellationToken);
     }
 
-    public async Task<DesktopRecentDto> GetRecentAsync(Guid userId, int take, string baseUrl, CancellationToken cancellationToken)
+    /// <param name="groupIds">The device user's groups where they can view Mail Check.</param>
+    public async Task<DesktopRecentDto> GetRecentAsync(
+        IReadOnlyCollection<Guid> groupIds,
+        int take,
+        string baseUrl,
+        CancellationToken cancellationToken)
     {
         await _repository.PruneMailEventsAsync(DateTimeOffset.UtcNow - MailEventRetention, cancellationToken);
-        var items = await _repository.ListRecentMailEventsAsync(userId, Math.Clamp(take, 1, 100), cancellationToken);
-        var latest = await _repository.GetLatestSequenceAsync(userId, cancellationToken);
+        var items = await _repository.ListRecentMailEventsAsync(groupIds, Math.Clamp(take, 1, 100), cancellationToken);
+        var latest = await _repository.GetLatestSequenceAsync(groupIds, cancellationToken);
         return new DesktopRecentDto(items.Select(item => ToDto(item, baseUrl)).ToList(), latest.ToString());
     }
 
-    public Task<long> GetLatestSequenceAsync(Guid userId, CancellationToken cancellationToken) =>
-        _repository.GetLatestSequenceAsync(userId, cancellationToken);
+    public Task<long> GetLatestSequenceAsync(IReadOnlyCollection<Guid> groupIds, CancellationToken cancellationToken) =>
+        _repository.GetLatestSequenceAsync(groupIds, cancellationToken);
 
     public async Task<IReadOnlyList<DesktopMailEventDto>> ListEventsAfterAsync(
-        Guid userId,
+        IReadOnlyCollection<Guid> groupIds,
         long after,
         int take,
         string baseUrl,
         CancellationToken cancellationToken)
     {
-        return (await _repository.ListMailEventsAfterAsync(userId, after, take, cancellationToken))
+        return (await _repository.ListMailEventsAfterAsync(groupIds, after, take, cancellationToken))
             .Select(item => ToDto(item, baseUrl))
             .ToList();
     }
@@ -347,7 +355,7 @@ public sealed class DesktopService
             item.FromAddress,
             item.ReceivedAt,
             item.CreatedAt,
-            $"{baseUrl}/mail-check?mailbox={item.MailConnectionId}&message={Uri.EscapeDataString(item.MessageId)}");
+            $"{baseUrl}/mail-check?group={item.UserId}&mailbox={item.MailConnectionId}&message={Uri.EscapeDataString(item.MessageId)}");
     }
 
     // ---- Releases ------------------------------------------------------------------------------------------------

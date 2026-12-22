@@ -12,7 +12,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { updateCurrentUser } from "@/shared/api/auth";
 import { userFacingError } from "@/shared/api/errors";
-import { usersQueryKey } from "@/shared/api/users";
 import { useAuth } from "@/shared/auth/AuthProvider";
 import { userInitials } from "@/shared/auth/userInitials";
 import {
@@ -73,7 +72,7 @@ export function AccountProfile() {
       setPassword("");
       setFormError(null);
       setSaved(true);
-      await queryClient.invalidateQueries({ queryKey: usersQueryKey });
+      await queryClient.invalidateQueries({ queryKey: ["group", "members"] });
     },
     onError: (error) => {
       setSaved(false);
@@ -110,9 +109,12 @@ export function AccountProfile() {
                 Your account
               </Typography>
               <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                <Chip size="small" label={user.role} />
+                {auth.session?.isSuperAdmin ? <Chip size="small" color="secondary" label="Super Admin" /> : null}
+                {auth.session?.activeGroup?.role ? (
+                  <Chip size="small" label={`${auth.session.activeGroup.role} · ${auth.session.activeGroup.name}`} />
+                ) : null}
                 <Typography variant="body2" color="text.secondary">
-                  Email and role stay as assigned.
+                  Email and roles stay as assigned.
                 </Typography>
               </Stack>
             </Stack>
@@ -154,7 +156,12 @@ export function AccountProfile() {
             autoComplete="new-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            helperText="Leave blank to keep the current password. New passwords need 8 or more characters, a letter, and a digit."
+            disabled={Boolean(auth.session?.impersonation)}
+            helperText={
+              auth.session?.impersonation
+                ? "Passwords cannot be changed while viewing as someone else."
+                : "Leave blank to keep the current password. New passwords need 8 or more characters, a letter, and a digit."
+            }
             fullWidth
           />
           <Stack direction="row" sx={{ justifyContent: "flex-end" }}>

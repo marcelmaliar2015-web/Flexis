@@ -1,3 +1,5 @@
+using Flexis.Domain.Groups;
+using Flexis.Api.Access;
 using System.Security.Claims;
 using Flexis.Application.Common;
 using Flexis.Application.JobApplication.Jobright;
@@ -6,43 +8,48 @@ using Microsoft.AspNetCore.Mvc;
 namespace Flexis.Api.Controllers;
 
 [ApiController]
+[PermissionArea(PermissionArea.JobApplication, ReadFrom = [PermissionArea.Automation])]
 [Route("api/job-application/jobright")]
-public sealed class JobrightController : ControllerBase
+public sealed class JobrightController : FlexisControllerBase
 {
     [HttpGet]
     public Task<JobrightStatusDto> Get([FromServices] JobrightService jobright, CancellationToken cancellationToken)
     {
-        return jobright.GetAsync(CurrentUserId(), cancellationToken);
+        return jobright.GetAsync(CurrentGroupId(), cancellationToken);
     }
 
     /// <summary>Statistics → jobright: fetch-run history and how jobright listings did on profile sheets.</summary>
+    [PermissionArea(PermissionArea.Statistics, ReadFrom = [PermissionArea.JobApplication])]
     [HttpGet("statistics")]
     public Task<JobrightStatisticsDto> Statistics(
         [FromServices] JobrightStatisticsService statistics,
         CancellationToken cancellationToken)
     {
-        return statistics.GetAsync(CurrentUserId(), cancellationToken);
+        return statistics.GetAsync(CurrentGroupId(), cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.Integrations)]
     [HttpPut("session")]
     public Task<JobrightStatusDto> SaveSession(
         [FromBody] JobrightSessionRequest request,
         [FromServices] JobrightService jobright,
         CancellationToken cancellationToken)
     {
-        return jobright.SaveSessionAsync(CurrentUserId(), request, cancellationToken);
+        return jobright.SaveSessionAsync(CurrentGroupId(), request, cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.Integrations)]
     [HttpPost("session/check")]
     public Task<JobrightStatusDto> CheckSession([FromServices] JobrightService jobright, CancellationToken cancellationToken)
     {
-        return jobright.CheckSessionAsync(CurrentUserId(), cancellationToken);
+        return jobright.CheckSessionAsync(CurrentGroupId(), cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.Integrations)]
     [HttpDelete("session")]
     public Task<JobrightStatusDto> ClearSession([FromServices] JobrightService jobright, CancellationToken cancellationToken)
     {
-        return jobright.ClearSessionAsync(CurrentUserId(), cancellationToken);
+        return jobright.ClearSessionAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpPut("settings")]
@@ -51,25 +58,18 @@ public sealed class JobrightController : ControllerBase
         [FromServices] JobrightService jobright,
         CancellationToken cancellationToken)
     {
-        return jobright.SaveSettingsAsync(CurrentUserId(), request, cancellationToken);
+        return jobright.SaveSettingsAsync(CurrentGroupId(), request, cancellationToken);
     }
 
     [HttpDelete("history")]
     public Task<JobrightStatusDto> ClearHistory([FromServices] JobrightService jobright, CancellationToken cancellationToken)
     {
-        return jobright.ClearHistoryAsync(CurrentUserId(), cancellationToken);
+        return jobright.ClearHistoryAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpPost("run")]
     public Task<JobrightStatusDto> Run([FromServices] JobrightService jobright, CancellationToken cancellationToken)
     {
-        return jobright.RequestRunAsync(CurrentUserId(), cancellationToken);
-    }
-
-    private Guid CurrentUserId()
-    {
-        var subject = User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? throw new AuthenticationFailedException("Session is no longer valid.");
-        return Guid.Parse(subject);
+        return jobright.RequestRunAsync(CurrentGroupId(), cancellationToken);
     }
 }

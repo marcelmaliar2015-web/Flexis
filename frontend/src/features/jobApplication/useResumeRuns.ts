@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { getGoogleConnection, googleConnectionQueryKey } from "@/shared/api/google";
 import { jobResumeRunsQueryKey, listJobResumeRuns } from "@/shared/api/resume";
+import { usePermissions } from "@/shared/auth/AuthProvider";
 import type { JobResumeRun } from "@/shared/types/resume";
 
 const activePollMs = 2500;
@@ -21,11 +22,14 @@ export type ResumeRunsState = {
  */
 export function useResumeRuns(): ResumeRunsState {
   const queryClient = useQueryClient();
+  // Only for people who can see Job Application in the active group (ADR 061).
+  const canView = usePermissions().canView("JobApplication");
   const connectionQuery = useQuery({
     queryKey: googleConnectionQueryKey,
     queryFn: getGoogleConnection,
+    enabled: canView,
   });
-  const connected = connectionQuery.data?.connected === true;
+  const connected = canView && connectionQuery.data?.connected === true;
   const runsQuery = useQuery({
     queryKey: jobResumeRunsQueryKey,
     queryFn: listJobResumeRuns,

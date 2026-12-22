@@ -14,7 +14,7 @@ import {
   mailCheckRunProgressQueryKey,
   mailCheckSettingsQueryKey,
 } from "@/shared/api/mailCheck";
-import { useAuth } from "@/shared/auth/AuthProvider";
+import { useAuth, usePermissions } from "@/shared/auth/AuthProvider";
 
 type MailCheckAutoContextValue = {
   isLive: boolean;
@@ -31,19 +31,26 @@ type MailCheckProviderProps = {
 
 export function MailCheckProvider({ children }: MailCheckProviderProps) {
   const auth = useAuth();
+  const permissions = usePermissions();
+  // Mail Check settings are readable with Mail Check, Statistics or Automation access (ADR 061).
+  const canRead =
+    Boolean(auth.user) &&
+    (permissions.canView("MailCheck") || permissions.canView("Statistics") || permissions.canView("Automation"));
+  const canWatchRuns = permissions.canView("MailCheck") || permissions.canView("Automation");
   const [lastRunAt, setLastRunAt] = useState<number | null>(null);
 
   const settingsQuery = useQuery({
     queryKey: mailCheckSettingsQueryKey,
     queryFn: getMailCheckSettings,
-    enabled: Boolean(auth.user),
-    refetchInterval: auth.user ? mailCheckAutoIntervalMs(20) : false,
+    enabled: canRead,
+    refetchInterval: canRead ? mailCheckAutoIntervalMs(20) : false,
   });
 
   const settings = settingsQuery.data;
   const intervalSeconds = settings?.autoCheckIntervalSeconds ?? 20;
   const isLive = Boolean(
-    auth.user &&
+    canRead &&
+      canWatchRuns &&
       settings?.autoCheckEnabled &&
       settings.hasApiKey &&
       (settings.mailboxes?.length ?? 0) > 0,

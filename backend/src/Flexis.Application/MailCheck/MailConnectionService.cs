@@ -47,7 +47,7 @@ public sealed class MailConnectionService
     public async Task<MailMailboxStatusDto> GetStatusAsync(Guid userId, CancellationToken cancellationToken)
     {
         var connections = await _connections.ListByUserIdAsync(userId, cancellationToken);
-        var outlookAvailable = await _microsoftOAuth.IsConfiguredAsync(cancellationToken);
+        var outlookAvailable = await _microsoftOAuth.IsConfiguredAsync(userId, cancellationToken);
         var scanStates = await _scanStates.ListByConnectionIdsAsync(
             userId,
             connections.Select(connection => connection.Id).ToList(),
@@ -75,12 +75,12 @@ public sealed class MailConnectionService
         MailConnectStartRequest request,
         CancellationToken cancellationToken)
     {
-        if (!await _googleOAuth.IsConfiguredAsync(cancellationToken))
+        if (!await _googleOAuth.IsConfiguredAsync(userId, cancellationToken))
         {
             throw new ValidationFailedException("An admin must save the Google Cloud client in Settings.");
         }
 
-        var client = await _googleClients.GetPrimaryAsync(cancellationToken)
+        var client = await _googleClients.GetPrimaryAsync(userId, cancellationToken)
             ?? throw new ValidationFailedException("An admin must save the Google Cloud client in Settings.");
         var returnUrl = NormalizeReturnUrl(request.ReturnUrl);
         var state = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
@@ -104,7 +104,7 @@ public sealed class MailConnectionService
         MailConnectStartRequest request,
         CancellationToken cancellationToken)
     {
-        if (!await _microsoftOAuth.IsConfiguredAsync(cancellationToken))
+        if (!await _microsoftOAuth.IsConfiguredAsync(userId, cancellationToken))
         {
             throw new ValidationFailedException("An admin must save the Microsoft client in Settings.");
         }
@@ -118,6 +118,7 @@ public sealed class MailConnectionService
             OAuthStateLifetime);
         return new MailConnectStartDto(
             await _microsoftOAuth.CreateAuthorizationUrlAsync(
+                userId,
                 state,
                 challenge,
                 MailOutlookScopes.Request,
@@ -209,7 +210,7 @@ public sealed class MailConnectionService
 
         try
         {
-            var tokens = await _microsoftOAuth.ExchangeCodeAsync(code, pending.CodeVerifier, cancellationToken);
+            var tokens = await _microsoftOAuth.ExchangeCodeAsync(pending.UserId, code, pending.CodeVerifier, cancellationToken);
             var profile = await _microsoftOAuth.GetUserInfoAsync(tokens.AccessToken, cancellationToken);
             await CompleteOutlookConnectAsync(pending.UserId, tokens, profile, cancellationToken);
             return AppendMailboxResult(pending.ReturnUrl, "connected");

@@ -1,5 +1,5 @@
 using Flexis.Domain.JobApplication;
-using Flexis.Domain.Users;
+using Flexis.Domain.Groups;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -23,7 +23,7 @@ internal sealed class JobInterviewConfiguration : IEntityTypeConfiguration<JobIn
         builder.Property(item => item.Status).HasConversion<int>();
         builder.HasIndex(item => new { item.UserId, item.ScheduledAt });
         builder.HasIndex(item => new { item.UserId, item.ProfileId, item.ListingKey });
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);
@@ -44,7 +44,7 @@ internal sealed class JobInterviewSuggestionConfiguration : IEntityTypeConfigura
         builder.Property(item => item.Title).IsRequired().HasMaxLength(300);
         builder.Property(item => item.State).HasConversion<int>();
         builder.HasIndex(item => new { item.UserId, item.MailConnectionId, item.MessageId }).IsUnique();
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);

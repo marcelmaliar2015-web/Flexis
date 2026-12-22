@@ -19,7 +19,7 @@ import {
   googleConnectionQueryKey,
   startGoogleConnection,
 } from "@/shared/api/google";
-import { useAuth } from "@/shared/auth/AuthProvider";
+import { usePermissions } from "@/shared/auth/AuthProvider";
 import { appPaths } from "@/shared/config/paths";
 import { GoogleFallbackClientsPanel } from "@/features/jobApplication/GoogleFallbackClientsPanel";
 import { refreshJobApplicationWorkspace } from "@/features/jobApplication/refreshWorkspace";
@@ -76,7 +76,7 @@ function googleNotice(result: string | null): { severity: "success" | "info" | "
 }
 
 export function JobApplicationGmailCard() {
-  const auth = useAuth();
+  const permissions = usePermissions();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -161,10 +161,10 @@ export function JobApplicationGmailCard() {
             </Stack>
             {status && !status.configured ? (
               <Alert severity="info">
-                An admin must save the Google Cloud client in Settings first. That is one client
-                for Flexis, not each person's Gmail.{" "}
-                {auth.user?.role === "Admin" ? (
-                  <Link component={RouterLink} to={appPaths.settings}>
+                An Admin of your group must save the Google Cloud client in Settings → Group first. That
+                is one client for the group, not each person's Gmail.{" "}
+                {permissions.canEdit("Integrations") ? (
+                  <Link component={RouterLink} to={appPaths.settingsGroupTab}>
                     Open Settings
                   </Link>
                 ) : (

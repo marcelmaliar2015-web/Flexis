@@ -19,7 +19,8 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
-builder.Services.AddControllers()
+// Groups, roles and per-area permissions (ADR 061): every controller action goes through the access filter.
+builder.Services.AddControllers(options => options.Filters.Add<Flexis.Api.Access.AccessFilter>())
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
@@ -75,12 +76,16 @@ builder.Services.AddAuthorization(options =>
 
 var app = builder.Build();
 
+// An action without an access rule would be open to every signed-in user: refuse to start instead.
+Flexis.Api.Access.AccessCoverage.Verify(app.Services);
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi().AllowAnonymous();
     await PostgresStartup.InitializeAsync(app.Services, seedUsers: true, CancellationToken.None);
 }
 
+app.UseMiddleware<Flexis.Api.Access.ImpersonationAuditMiddleware>();
 app.UseExceptionHandler();
 app.UseCors("Frontend");
 app.UseAuthentication();

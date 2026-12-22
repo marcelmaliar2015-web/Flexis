@@ -1,3 +1,5 @@
+using Flexis.Domain.Groups;
+using Flexis.Api.Access;
 using System.Security.Claims;
 using Flexis.Application.Common;
 using Flexis.Application.JobApplication;
@@ -6,15 +8,16 @@ using Microsoft.AspNetCore.Mvc;
 namespace Flexis.Api.Controllers;
 
 [ApiController]
+[PermissionArea(PermissionArea.JobApplication)]
 [Route("api/job-application/financial")]
-public sealed class JobFinancialController : ControllerBase
+public sealed class JobFinancialController : FlexisControllerBase
 {
     [HttpGet]
     public Task<JobFinancialBoardDto> Get(
         [FromServices] JobFinancialService financial,
         CancellationToken cancellationToken)
     {
-        return financial.GetBoardAsync(CurrentUserId(), cancellationToken);
+        return financial.GetBoardAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpPut("defaults")]
@@ -23,7 +26,7 @@ public sealed class JobFinancialController : ControllerBase
         [FromServices] JobFinancialService financial,
         CancellationToken cancellationToken)
     {
-        return financial.UpdateDefaultsAsync(CurrentUserId(), request, cancellationToken);
+        return financial.UpdateDefaultsAsync(CurrentGroupId(), request, cancellationToken);
     }
 
     [HttpPut("rows/{entryId:guid}/rates")]
@@ -33,7 +36,7 @@ public sealed class JobFinancialController : ControllerBase
         [FromServices] JobFinancialService financial,
         CancellationToken cancellationToken)
     {
-        return financial.UpdateRatesAsync(CurrentUserId(), entryId, request, cancellationToken);
+        return financial.UpdateRatesAsync(CurrentGroupId(), entryId, request, cancellationToken);
     }
 
     [HttpGet("invoice")]
@@ -41,7 +44,7 @@ public sealed class JobFinancialController : ControllerBase
         [FromServices] JobFinancialInvoiceService invoices,
         CancellationToken cancellationToken)
     {
-        return invoices.GetDraftAsync(CurrentUserId(), cancellationToken);
+        return invoices.GetDraftAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpPost("invoice/pay")]
@@ -50,7 +53,7 @@ public sealed class JobFinancialController : ControllerBase
         [FromServices] JobFinancialInvoiceService invoices,
         CancellationToken cancellationToken)
     {
-        return invoices.PayAsync(CurrentUserId(), request, cancellationToken);
+        return invoices.PayAsync(CurrentGroupId(), request, cancellationToken);
     }
 
     [HttpGet("invoices")]
@@ -58,7 +61,7 @@ public sealed class JobFinancialController : ControllerBase
         [FromServices] JobFinancialInvoiceService invoices,
         CancellationToken cancellationToken)
     {
-        return invoices.ListAsync(CurrentUserId(), cancellationToken);
+        return invoices.ListAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpPost("invoices/{id:guid}/undo")]
@@ -67,7 +70,7 @@ public sealed class JobFinancialController : ControllerBase
         [FromServices] JobFinancialInvoiceService invoices,
         CancellationToken cancellationToken)
     {
-        return invoices.UndoAsync(CurrentUserId(), id, cancellationToken);
+        return invoices.UndoAsync(CurrentGroupId(), id, cancellationToken);
     }
 
     [HttpGet("history")]
@@ -75,21 +78,15 @@ public sealed class JobFinancialController : ControllerBase
         [FromServices] JobFinancialService financial,
         CancellationToken cancellationToken)
     {
-        return financial.GetHistoryAsync(CurrentUserId(), cancellationToken);
+        return financial.GetHistoryAsync(CurrentGroupId(), cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.Statistics, ReadFrom = [PermissionArea.JobApplication])]
     [HttpGet("statistics")]
     public Task<JobStatisticsBoardDto> GetStatistics(
         [FromServices] JobFinancialService financial,
         CancellationToken cancellationToken)
     {
-        return financial.GetStatisticsAsync(CurrentUserId(), cancellationToken);
-    }
-
-    private Guid CurrentUserId()
-    {
-        var subject = User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? throw new AuthenticationFailedException("Session is no longer valid.");
-        return Guid.Parse(subject);
+        return financial.GetStatisticsAsync(CurrentGroupId(), cancellationToken);
     }
 }

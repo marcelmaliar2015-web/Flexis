@@ -1,3 +1,5 @@
+using Flexis.Domain.Groups;
+using Flexis.Api.Access;
 using System.Security.Claims;
 using Flexis.Application.Common;
 using Flexis.Application.JobApplication;
@@ -6,8 +8,9 @@ using Microsoft.AspNetCore.Mvc;
 namespace Flexis.Api.Controllers;
 
 [ApiController]
+[PermissionArea(PermissionArea.Logs)]
 [Route("api/job-application/logs")]
-public sealed class JobApplicationLogsController : ControllerBase
+public sealed class JobApplicationLogsController : FlexisControllerBase
 {
     [HttpGet]
     public Task<JobApplicationLogPageDto> List(
@@ -19,15 +22,8 @@ public sealed class JobApplicationLogsController : ControllerBase
         CancellationToken cancellationToken)
     {
         return logs.ListAsync(
-            CurrentUserId(),
+            CurrentGroupId(),
             new JobApplicationLogQuery(page, pageSize, category, q),
             cancellationToken);
-    }
-
-    private Guid CurrentUserId()
-    {
-        var subject = User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? throw new AuthenticationFailedException("Session is no longer valid.");
-        return Guid.Parse(subject);
     }
 }

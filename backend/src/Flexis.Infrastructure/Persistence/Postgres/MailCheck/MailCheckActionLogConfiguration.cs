@@ -1,5 +1,5 @@
 using Flexis.Domain.MailCheck;
-using Flexis.Domain.Users;
+using Flexis.Domain.Groups;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -25,7 +25,7 @@ internal sealed class MailCheckActionLogConfiguration : IEntityTypeConfiguration
         builder.HasIndex(item => new { item.UserId, item.Action, item.OccurredAt });
         builder.HasIndex(item => new { item.UserId, item.MailConnectionId, item.OccurredAt });
         builder.HasIndex(item => item.RunId);
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);

@@ -56,7 +56,8 @@ internal sealed class DesktopMailEventConfiguration : IEntityTypeConfiguration<D
         builder.Property(item => item.FromAddress).IsRequired().HasMaxLength(320);
         builder.HasIndex(item => new { item.UserId, item.Sequence });
         builder.HasIndex(item => item.CreatedAt);
-        builder.HasOne<User>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
+        // UserId holds the owning group's id (ADR 061): every member with Mail Check access gets the event.
+        builder.HasOne<Flexis.Domain.Groups.Group>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -106,28 +107,31 @@ internal sealed class DesktopRepository : IDesktopRepository
         await _db.DesktopMailEvents.AddAsync(mailEvent, cancellationToken);
 
     public async Task<IReadOnlyList<DesktopMailEvent>> ListMailEventsAfterAsync(
-        Guid userId,
+        IReadOnlyCollection<Guid> groupIds,
         long afterSequence,
         int take,
         CancellationToken cancellationToken) =>
         await _db.DesktopMailEvents
             .AsNoTracking()
-            .Where(item => item.UserId == userId && item.Sequence > afterSequence)
+            .Where(item => groupIds.Contains(item.UserId) && item.Sequence > afterSequence)
             .OrderBy(item => item.Sequence)
             .Take(take)
             .ToListAsync(cancellationToken);
 
-    public async Task<IReadOnlyList<DesktopMailEvent>> ListRecentMailEventsAsync(Guid userId, int take, CancellationToken cancellationToken) =>
+    public async Task<IReadOnlyList<DesktopMailEvent>> ListRecentMailEventsAsync(
+        IReadOnlyCollection<Guid> groupIds,
+        int take,
+        CancellationToken cancellationToken) =>
         await _db.DesktopMailEvents
             .AsNoTracking()
-            .Where(item => item.UserId == userId)
+            .Where(item => groupIds.Contains(item.UserId))
             .OrderByDescending(item => item.Sequence)
             .Take(take)
             .ToListAsync(cancellationToken);
 
-    public async Task<long> GetLatestSequenceAsync(Guid userId, CancellationToken cancellationToken) =>
+    public async Task<long> GetLatestSequenceAsync(IReadOnlyCollection<Guid> groupIds, CancellationToken cancellationToken) =>
         await _db.DesktopMailEvents
-            .Where(item => item.UserId == userId)
+            .Where(item => groupIds.Contains(item.UserId))
             .MaxAsync(item => (long?)item.Sequence, cancellationToken) ?? 0;
 
     public async Task PruneMailEventsAsync(DateTimeOffset before, CancellationToken cancellationToken) =>

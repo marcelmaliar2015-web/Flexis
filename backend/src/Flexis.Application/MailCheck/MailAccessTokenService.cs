@@ -46,7 +46,7 @@ public sealed class MailAccessTokenService
         var tokens = connection.Provider switch
         {
             MailProvider.Gmail => await RefreshGoogleAsync(connection, refreshToken, cancellationToken),
-            MailProvider.Outlook => await RefreshMicrosoftAsync(refreshToken, cancellationToken),
+            MailProvider.Outlook => await RefreshMicrosoftAsync(connection.UserId, refreshToken, cancellationToken),
             _ => throw new ValidationFailedException("Mail Check is connected to a mailbox this build cannot use yet."),
         };
         connection.ReplaceAccessToken(_protector.Protect(tokens.AccessToken), tokens.AccessTokenExpiresAt);
@@ -59,7 +59,7 @@ public sealed class MailAccessTokenService
         string refreshToken,
         CancellationToken cancellationToken)
     {
-        var client = await _googleClients.GetForConnectionAsync(connection.GoogleClientCredentialId, cancellationToken)
+        var client = await _googleClients.GetForConnectionAsync(connection.UserId, connection.GoogleClientCredentialId, cancellationToken)
             ?? throw new ValidationFailedException(
                 $"The Google Cloud client mailbox {connection.Email} used was removed. Reconnect it on Mail Check Settings.");
         var tokens = await _googleOAuth.RefreshAsync(refreshToken, client, cancellationToken);
@@ -67,10 +67,11 @@ public sealed class MailAccessTokenService
     }
 
     private async Task<(string AccessToken, DateTimeOffset AccessTokenExpiresAt)> RefreshMicrosoftAsync(
+        Guid groupId,
         string refreshToken,
         CancellationToken cancellationToken)
     {
-        var tokens = await _microsoftOAuth.RefreshAsync(refreshToken, cancellationToken);
+        var tokens = await _microsoftOAuth.RefreshAsync(groupId, refreshToken, cancellationToken);
         return (tokens.AccessToken, tokens.AccessTokenExpiresAt);
     }
 }

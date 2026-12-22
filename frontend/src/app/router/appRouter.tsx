@@ -18,6 +18,7 @@ import { MailCheckPage } from "@/features/mailCheck/MailCheckPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { StatisticsPage } from "@/features/statistics/StatisticsPage";
 import { appPaths } from "@/shared/config/paths";
+import { AreaGate } from "@/shared/auth/AreaGate";
 
 export const appRouter = createBrowserRouter([
   {
@@ -49,35 +50,67 @@ export const appRouter = createBrowserRouter([
               },
               {
                 path: "job-application",
-                element: <JobApplicationPage />,
+                element: (
+                  <AreaGate area="JobApplication">
+                    <JobApplicationPage />
+                  </AreaGate>
+                ),
               },
               {
                 path: "job-application/pipeline/:entryId",
-                element: <JobApplicationPipelineEntryPage />,
+                element: (
+                  <AreaGate area="JobApplication">
+                    <JobApplicationPipelineEntryPage />
+                  </AreaGate>
+                ),
               },
               {
                 path: "job-application/profiles/:entryId",
-                element: <JobApplicationProfilePage />,
+                element: (
+                  <AreaGate area="JobApplication">
+                    <JobApplicationProfilePage />
+                  </AreaGate>
+                ),
               },
               {
                 path: "statistics",
-                element: <StatisticsPage />,
+                element: (
+                  <AreaGate area="Statistics">
+                    <StatisticsPage />
+                  </AreaGate>
+                ),
               },
               {
                 path: "mail-check",
-                element: <MailCheckPage />,
+                element: (
+                  <AreaGate area="MailCheck">
+                    <MailCheckPage />
+                  </AreaGate>
+                ),
               },
               {
                 path: "automation",
-                element: <AutomationPage />,
+                element: (
+                  <AreaGate area="Automation">
+                    <AutomationPage />
+                  </AreaGate>
+                ),
               },
               {
                 path: "usage",
-                element: <UsagePage />,
+                element: (
+                  <AreaGate area="Usage">
+                    <UsagePage />
+                  </AreaGate>
+                ),
               },
               {
                 path: "logs",
-                element: <LogsPage />,
+                element: (
+                  <AreaGate area="Logs">
+                    <LogsPage />
+                  </AreaGate>
+                ),
               },
               {
                 path: "settings",

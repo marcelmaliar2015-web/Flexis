@@ -1,6 +1,6 @@
 using Flexis.Domain.Google;
 using Flexis.Domain.MailCheck;
-using Flexis.Domain.Users;
+using Flexis.Domain.Groups;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -25,7 +25,7 @@ internal sealed class MailConnectionConfiguration : IEntityTypeConfiguration<Mai
         builder.HasIndex(connection => connection.UserId);
         builder.HasIndex(connection => new { connection.UserId, connection.Provider, connection.ExternalSubject })
             .IsUnique();
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(connection => connection.UserId)
             .OnDelete(DeleteBehavior.Cascade);

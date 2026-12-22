@@ -24,7 +24,7 @@ export const dashboardLinks = {
   automationMail: appPaths.automationMailTab,
   usage: appPaths.usage,
   logs: appPaths.logs,
-  settings: appPaths.settings,
+  settings: appPaths.settingsGroupTab,
   health: appPaths.health,
 } as const;
 
@@ -462,8 +462,8 @@ export function attentionItems(input: {
       severity: "critical",
       title: "Google client is not set up",
       detail: input.isAdmin
-        ? "Save the Google Cloud client on Settings before anyone can connect."
-        : "An admin must save the Google Cloud client on Settings.",
+        ? "Save the Google Cloud client in Settings → Group before anyone can connect."
+        : "An Admin of your group must save the Google Cloud client in Settings → Group.",
       to: dashboardLinks.settings,
       action: "Open Settings",
     });
@@ -541,7 +541,7 @@ export function attentionItems(input: {
       severity: "warning",
       title: "Mail Check has no AI key",
       detail: "Mail cannot be classified until a key is assigned on Settings → API keys.",
-      to: dashboardLinks.settings,
+      to: "/settings?tab=api-keys",
       action: "Assign key",
     });
   } else if (mail?.lastError) {

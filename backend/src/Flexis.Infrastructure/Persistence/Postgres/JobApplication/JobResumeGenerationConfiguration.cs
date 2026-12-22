@@ -1,5 +1,5 @@
 using Flexis.Domain.JobApplication;
-using Flexis.Domain.Users;
+using Flexis.Domain.Groups;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -24,7 +24,7 @@ internal sealed class JobResumeGenerationConfiguration : IEntityTypeConfiguratio
         builder.Property(item => item.EstimatedCostUsd).HasPrecision(18, 8);
         builder.HasIndex(item => new { item.ProfileId, item.CreatedAt });
         builder.HasIndex(item => item.RunId);
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);

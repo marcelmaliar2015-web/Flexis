@@ -30,11 +30,14 @@ internal sealed class UserRepository : IUserRepository
             .ToListAsync(cancellationToken);
     }
 
-    public Task<int> CountActiveAdminsAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<User>> ListByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
     {
-        return _db.Users.CountAsync(
-            user => user.Role == UserRole.Admin && user.IsActive,
-            cancellationToken);
+        return await _db.Users.Where(user => ids.Contains(user.Id)).ToListAsync(cancellationToken);
+    }
+
+    public Task<int> CountActiveSuperAdminsAsync(CancellationToken cancellationToken)
+    {
+        return _db.Users.CountAsync(user => user.IsSuperAdmin && user.IsActive, cancellationToken);
     }
 
     public async Task AddAsync(User user, CancellationToken cancellationToken)

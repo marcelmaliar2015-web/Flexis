@@ -1,5 +1,6 @@
 import { getApiBaseUrl } from "@/shared/config/env";
 import { getAccessToken } from "@/shared/api/accessToken";
+import { getActiveGroupId } from "@/shared/api/activeGroup";
 import { notifyUnauthorized } from "@/shared/auth/unauthorized";
 import { reportIssue } from "@/shared/notifications/issueStore";
 
@@ -64,6 +65,12 @@ async function send(path: string, init?: RequestInit): Promise<Response> {
   const token = getAccessToken();
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  // The group this tab works in (ADR 061); the server checks membership.
+  const groupId = getActiveGroupId();
+  if (groupId && !headers.has("X-Flexis-Group")) {
+    headers.set("X-Flexis-Group", groupId);
   }
 
   const maxAttempts = 4;
@@ -173,7 +180,8 @@ function notifyApiFailure(
   }
 
   reportIssue({
-    severity: "error",
+    // 403 is a permission answer ("You have view-only access to Mail Check."), not a failure.
+    severity: status === 403 ? "warning" : "error",
     source: "api",
     message,
     method,

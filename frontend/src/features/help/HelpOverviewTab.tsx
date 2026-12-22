@@ -97,9 +97,9 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
                 <TableRow>
                   <TableCell align="left">Dashboard</TableCell>
                   <TableCell align="left">
-                    Live status for this account: platform health, Google Cloud client, Gmail,
+                    Live status for the active group: platform health, Google Cloud client, Gmail,
                     catalog size, Today and Main price KPIs, main-sheet status mix, price by pipeline
-                    (Today ranked), setup attention, seven-day activity, and Admin user counts.
+                    (Today ranked), setup attention, and seven-day activity.
                   </TableCell>
                   <TableCell align="left">
                     See what is blocked, what the sheets currently count, and what to do next.
@@ -161,14 +161,15 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
                 <TableRow>
                   <TableCell align="left">Settings</TableCell>
                   <TableCell align="left">
-                    Tabs for Account, Job Application, Mail Check, and Admin. Account is name, workspace
-                    time zone, and password. Job Application is Gmail, rates, profiles, and sources. Mail Check is
-                    mailboxes and the AI provider (OpenAI or Claude). Admin is Google Cloud client, Microsoft client, and other
-                    users. You are not a row in that users table.
+                    Account is your name, display time zone, and password. API keys, Job Application (Gmail,
+                    rates, profiles, sources) and Mail Check (mailboxes, AI provider) belong to the active group.
+                    Group is the group&apos;s name, time zone, and its Google Cloud and Microsoft clients. Members (group
+                    Admins) sets roles and per-area access. Administration (Super Admin) manages every group, user,
+                    and View as.
                   </TableCell>
                   <TableCell align="left">
-                    Change your name, time zone, or password. Connect Gmail or mailboxes. Admins save OAuth
-                    clients and manage other accounts.
+                    Change your name, time zone, or password. Connect Gmail or mailboxes. Group Admins save OAuth
+                    clients and manage members.
                   </TableCell>
                   <TableCell align="left">
                     <Link component={RouterLink} to={appPaths.settings}>
@@ -240,7 +241,7 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
             <ListItem disableGutters>
               <ListItemText
                 primary="Account menu"
-                secondary="Initials avatar. Compact header with avatar, name, email, and a role chip, then Settings, Help, and Sign out. Edit name, workspace time zone, and password on Settings → Account. The app bar clock also edits time zone."
+                secondary="Initials avatar. Compact header with avatar, name, email, your role (Super Admin or your role in the active group) and the group name, then Settings, Help, and Sign out. Edit name, display time zone, and password on Settings → Account. The app bar clock also edits time zone."
               />
             </ListItem>
           </List>
@@ -360,20 +361,40 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
             Roles
           </Typography>
           <Typography variant="body2">
-            Every signed-in person uses the same Dashboard, Job Application, Mail Check, Logs, and Help
-            screens. Your account on product Settings is available to every role.
+            Everything in Flexis belongs to a group: profiles and sheets, AI keys, Google and Microsoft clients,
+            mailboxes, automations, usage, and logs. You can be in several groups; when you are, a group switcher
+            appears in the top bar, and each browser tab can work in its own group. Your account, notifications, and
+            Flexis Desktop devices stay yours across groups.
           </Typography>
           <List disablePadding>
             <ListItem disableGutters>
               <ListItemText
-                primary="Admin"
-                secondary="Save the Flexis Google Cloud web client and Microsoft client on Settings. Create, edit, and delete other users. The last active admin cannot be demoted, deactivated, or deleted. The users table does not include your own account."
+                primary="Super Admin"
+                secondary="Manages every group and user on Settings → Administration: create, rename, and delete empty groups; create accounts, reset passwords, deactivate, and put people in groups. View as opens the app as another (non Super Admin) person for up to one hour, with a banner to exit; every change made meanwhile is logged. A Super Admin is always an Admin of the Flexis group."
               />
             </ListItem>
             <ListItem disableGutters>
               <ListItemText
-                primary="User and Viewer"
-                secondary="Same product screens today. Connect their own Gmail on Settings (Job Application). Edit display name, workspace time zone, and password on Settings (Account). Cannot edit the Flexis Google Cloud client or the users table."
+                primary="Admin (of a group)"
+                secondary="Edit access to every area of the group, plus Settings → Members: add or remove members, change their role, set per-area access, and sign out their desktop devices. Saves the group's Google Cloud and Microsoft clients on Settings → Group. A group always keeps at least one Admin. Group Admins cannot use View as."
+              />
+            </ListItem>
+            <ListItem disableGutters>
+              <ListItemText
+                primary="User"
+                secondary="Works with everything in the group: Job Application, Mail Check, Statistics, Automation, Usage, and Logs. Integrations (clients, AI keys, jobright session, group settings) is view only."
+              />
+            </ListItem>
+            <ListItem disableGutters>
+              <ListItemText
+                primary="Viewer"
+                secondary="Can look at every area except Integrations, but cannot change anything."
+              />
+            </ListItem>
+            <ListItem disableGutters>
+              <ListItemText
+                primary="Per-area access"
+                secondary="A group Admin can change single areas for a User or Viewer: Hidden removes the page from the menu, View shows a View only strip and refuses changes, Edit allows changes. Areas: Job Application, Mail Check, Statistics, Automation, Usage, Logs, Integrations."
               />
             </ListItem>
           </List>
@@ -388,7 +409,7 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
             <ListItem disableGutters>
               <ListItemText
                 primary="1. Admin saves the Google Cloud client"
-                secondary="On product Settings, paste Client ID and Client secret. Google setup has those Google Cloud steps."
+                secondary="On Settings → Group, paste Client ID and Client secret. New groups use the Flexis group's clients until they save their own. Google setup has those Google Cloud steps."
               />
             </ListItem>
             <ListItem disableGutters>
@@ -418,7 +439,7 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
             <ListItem disableGutters>
               <ListItemText
                 primary="6. Turn on Mail Check"
-                secondary="Optional: admin saves Microsoft client on Settings (Admin) for Outlook. Settings, Mail Check tab. Connect Gmail or Outlook. On Settings, API keys tab, add an OpenAI or Claude key and assign it to Mail Check, then pick a model on the Mail Check tab."
+                secondary="Optional: a group Admin saves the Microsoft client on Settings (Group) for Outlook. Settings, Mail Check tab. Connect Gmail or Outlook. On Settings, API keys tab, add an OpenAI or Claude key and assign it to Mail Check, then pick a model on the Mail Check tab."
               />
             </ListItem>
           </List>

@@ -384,6 +384,9 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Label")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -396,6 +399,8 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GroupId");
 
                     b.HasIndex("Priority");
 
@@ -503,6 +508,148 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .IsUnique();
 
                     b.ToTable("google_fallback_grants", (string)null);
+                });
+
+            modelBuilder.Entity("Flexis.Domain.Groups.Group", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.ToTable("groups", (string)null);
+                });
+
+            modelBuilder.Entity("Flexis.Domain.Groups.GroupMembership", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PermissionOverrides")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("GroupId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("group_memberships", (string)null);
+                });
+
+            modelBuilder.Entity("Flexis.Domain.Groups.ImpersonationAuditEntry", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Path")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("StatusCode")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SessionId", "At");
+
+                    b.ToTable("impersonation_audit_entries", (string)null);
+                });
+
+            modelBuilder.Entity("Flexis.Domain.Groups.ImpersonationSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("EndReason")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Ip")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SuperAdminId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TargetUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StartedAt");
+
+                    b.ToTable("impersonation_sessions", (string)null);
                 });
 
             modelBuilder.Entity("Flexis.Domain.JobApplication.JobApplicationLog", b =>
@@ -2206,10 +2353,15 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("GroupId");
 
                     b.ToTable("microsoft_client_credentials", (string)null);
                 });
@@ -2290,15 +2442,16 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsSuperAdmin")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("LastGroupId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
-
-                    b.Property<string>("Role")
-                        .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
 
                     b.Property<string>("TimeZoneId")
                         .IsRequired()
@@ -2310,12 +2463,14 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                     b.HasIndex("Email")
                         .IsUnique();
 
+                    b.HasIndex("LastGroupId");
+
                     b.ToTable("users", (string)null);
                 });
 
             modelBuilder.Entity("Flexis.Domain.Ai.AiApiKey", b =>
                 {
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2324,7 +2479,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
 
             modelBuilder.Entity("Flexis.Domain.Ai.AiUsageEvent", b =>
                 {
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2339,7 +2494,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2357,9 +2512,18 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
 
             modelBuilder.Entity("Flexis.Domain.Desktop.DesktopMailEvent", b =>
                 {
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Flexis.Domain.Google.GoogleClientCredentials", b =>
+                {
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -2371,7 +2535,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .HasForeignKey("GoogleClientCredentialId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2393,9 +2557,33 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Flexis.Domain.Groups.GroupMembership", b =>
+                {
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Flexis.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Flexis.Domain.Groups.ImpersonationAuditEntry", b =>
+                {
+                    b.HasOne("Flexis.Domain.Groups.ImpersonationSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Flexis.Domain.JobApplication.JobApplicationLog", b =>
                 {
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2404,7 +2592,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
 
             modelBuilder.Entity("Flexis.Domain.JobApplication.JobCatalogItem", b =>
                 {
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2413,7 +2601,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
 
             modelBuilder.Entity("Flexis.Domain.JobApplication.JobFinancialSettings", b =>
                 {
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2422,7 +2610,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
 
             modelBuilder.Entity("Flexis.Domain.JobApplication.JobFinancialSnapshot", b =>
                 {
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2431,7 +2619,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
 
             modelBuilder.Entity("Flexis.Domain.JobApplication.JobInterview", b =>
                 {
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2440,7 +2628,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
 
             modelBuilder.Entity("Flexis.Domain.JobApplication.JobInterviewSuggestion", b =>
                 {
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2455,7 +2643,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2473,7 +2661,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
 
             modelBuilder.Entity("Flexis.Domain.JobApplication.JobListingIdentity", b =>
                 {
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2482,7 +2670,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
 
             modelBuilder.Entity("Flexis.Domain.JobApplication.JobListingProjection", b =>
                 {
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2497,7 +2685,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2512,7 +2700,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2521,7 +2709,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
 
             modelBuilder.Entity("Flexis.Domain.JobApplication.JobPipelineEntry", b =>
                 {
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2559,7 +2747,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2574,7 +2762,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2592,7 +2780,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
 
             modelBuilder.Entity("Flexis.Domain.JobApplication.JobResumeSettings", b =>
                 {
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2601,7 +2789,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
 
             modelBuilder.Entity("Flexis.Domain.JobApplication.JobSheetSyncState", b =>
                 {
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2610,7 +2798,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
 
             modelBuilder.Entity("Flexis.Domain.JobApplication.JobrightConnection", b =>
                 {
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2619,7 +2807,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
 
             modelBuilder.Entity("Flexis.Domain.JobApplication.JobrightFetchRun", b =>
                 {
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2628,7 +2816,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
 
             modelBuilder.Entity("Flexis.Domain.JobApplication.JobrightSeenJob", b =>
                 {
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2651,7 +2839,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .HasForeignKey("MailConnectionId")
                         .OnDelete(DeleteBehavior.SetNull);
 
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2666,7 +2854,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2681,7 +2869,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2695,7 +2883,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .HasForeignKey("ApiKeyId")
                         .OnDelete(DeleteBehavior.SetNull);
 
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2704,7 +2892,7 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
 
             modelBuilder.Entity("Flexis.Domain.MailCheck.MailCheckUsageHour", b =>
                 {
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -2718,9 +2906,18 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .HasForeignKey("GoogleClientCredentialId")
                         .OnDelete(DeleteBehavior.Restrict);
 
-                    b.HasOne("Flexis.Domain.Users.User", null)
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Flexis.Domain.Microsoft.MicrosoftClientCredentials", b =>
+                {
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -2741,6 +2938,14 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Flexis.Domain.Users.User", b =>
+                {
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
+                        .WithMany()
+                        .HasForeignKey("LastGroupId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("Flexis.Domain.JobApplication.JobListingCopyBatch", b =>

@@ -1,3 +1,5 @@
+using Flexis.Domain.Groups;
+using Flexis.Api.Access;
 using System.Security.Claims;
 using Flexis.Application.Common;
 using Flexis.Application.JobApplication;
@@ -6,8 +8,9 @@ using Microsoft.AspNetCore.Mvc;
 namespace Flexis.Api.Controllers;
 
 [ApiController]
+[PermissionArea(PermissionArea.JobApplication, ReadFrom = [PermissionArea.Statistics])]
 [Route("api/job-application/applications")]
-public sealed class JobApplicationsTrackerController : ControllerBase
+public sealed class JobApplicationsTrackerController : FlexisControllerBase
 {
     [HttpGet]
     public Task<ApplicationsBoardDto> Get(
@@ -15,13 +18,6 @@ public sealed class JobApplicationsTrackerController : ControllerBase
         [FromServices] JobApplicationTrackerService tracker,
         CancellationToken cancellationToken)
     {
-        return tracker.GetAsync(CurrentUserId(), profileId, cancellationToken);
-    }
-
-    private Guid CurrentUserId()
-    {
-        var subject = User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? throw new AuthenticationFailedException("Session is no longer valid.");
-        return Guid.Parse(subject);
+        return tracker.GetAsync(CurrentGroupId(), profileId, cancellationToken);
     }
 }

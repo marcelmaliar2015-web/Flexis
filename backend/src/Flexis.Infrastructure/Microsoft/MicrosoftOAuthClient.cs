@@ -29,19 +29,20 @@ internal sealed class MicrosoftOAuthClient : IMicrosoftOAuthGateway
         _http.Timeout = TimeSpan.FromSeconds(120);
     }
 
-    public async Task<bool> IsConfiguredAsync(CancellationToken cancellationToken)
+    public async Task<bool> IsConfiguredAsync(Guid groupId, CancellationToken cancellationToken)
     {
-        var client = await RequireClientAsync(cancellationToken);
+        var client = await RequireClientAsync(groupId, cancellationToken);
         return client is not null;
     }
 
     public async Task<string> CreateAuthorizationUrlAsync(
+        Guid groupId,
         string state,
         string codeChallenge,
         string scopes,
         CancellationToken cancellationToken)
     {
-        var client = await RequireClientAsync(cancellationToken)
+        var client = await RequireClientAsync(groupId, cancellationToken)
             ?? throw new MicrosoftOAuthException("Microsoft OAuth is not configured.");
 
         var tenant = string.IsNullOrWhiteSpace(_settings.TenantId) ? "common" : _settings.TenantId;
@@ -66,11 +67,12 @@ internal sealed class MicrosoftOAuthClient : IMicrosoftOAuthGateway
     }
 
     public async Task<MicrosoftOAuthTokenSet> ExchangeCodeAsync(
+        Guid groupId,
         string code,
         string codeVerifier,
         CancellationToken cancellationToken)
     {
-        var client = await RequireClientAsync(cancellationToken)
+        var client = await RequireClientAsync(groupId, cancellationToken)
             ?? throw new MicrosoftOAuthException("Microsoft OAuth is not configured.");
 
         return await RequestTokensAsync(
@@ -87,9 +89,9 @@ internal sealed class MicrosoftOAuthClient : IMicrosoftOAuthGateway
             cancellationToken);
     }
 
-    public async Task<MicrosoftOAuthTokenSet> RefreshAsync(string refreshToken, CancellationToken cancellationToken)
+    public async Task<MicrosoftOAuthTokenSet> RefreshAsync(Guid groupId, string refreshToken, CancellationToken cancellationToken)
     {
-        var client = await RequireClientAsync(cancellationToken)
+        var client = await RequireClientAsync(groupId, cancellationToken)
             ?? throw new MicrosoftOAuthException("Microsoft OAuth is not configured.");
 
         return await RequestTokensAsync(
@@ -169,14 +171,14 @@ internal sealed class MicrosoftOAuthClient : IMicrosoftOAuthGateway
         return new MicrosoftOAuthTokenSet(tokens.AccessToken, refresh, expiresAt, tokens.Scope ?? string.Empty);
     }
 
-    private async Task<MicrosoftOAuthClientPair?> RequireClientAsync(CancellationToken cancellationToken)
+    private async Task<MicrosoftOAuthClientPair?> RequireClientAsync(Guid groupId, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(_settings.RedirectUri))
         {
             return null;
         }
 
-        var pair = await _clients.GetAsync(cancellationToken);
+        var pair = await _clients.GetAsync(groupId, cancellationToken);
         if (pair is null)
         {
             return null;

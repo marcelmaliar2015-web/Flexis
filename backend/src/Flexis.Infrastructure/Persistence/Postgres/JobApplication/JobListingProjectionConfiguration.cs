@@ -25,7 +25,7 @@ internal sealed class JobListingProjectionConfiguration : IEntityTypeConfigurati
         builder.HasIndex(item => new { item.UserId, item.Source, item.ProfileId, item.ArchiveTab, item.ListingKey })
             .IsUnique();
         builder.HasIndex(item => new { item.UserId, item.ProfileId, item.Source });
-        builder.HasOne<Domain.Users.User>()
+        builder.HasOne<Domain.Groups.Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);
@@ -41,7 +41,7 @@ internal sealed class JobSheetSyncStateConfiguration : IEntityTypeConfiguration<
         builder.Property(item => item.SpreadsheetId).HasMaxLength(128).IsRequired();
         builder.Property(item => item.DriveModifiedTime).HasMaxLength(64).IsRequired();
         builder.HasIndex(item => new { item.UserId, item.SpreadsheetId }).IsUnique();
-        builder.HasOne<Domain.Users.User>()
+        builder.HasOne<Domain.Groups.Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);

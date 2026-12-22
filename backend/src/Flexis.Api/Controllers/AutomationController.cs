@@ -1,3 +1,5 @@
+using Flexis.Domain.Groups;
+using Flexis.Api.Access;
 using System.Security.Claims;
 using Flexis.Application.Automation;
 using Flexis.Application.Common;
@@ -7,15 +9,16 @@ using Microsoft.AspNetCore.Mvc;
 namespace Flexis.Api.Controllers;
 
 [ApiController]
+[PermissionArea(PermissionArea.Automation)]
 [Route("api/automation")]
-public sealed class AutomationController : ControllerBase
+public sealed class AutomationController : FlexisControllerBase
 {
     [HttpGet("pipelines")]
     public Task<AutomationPipelinesDto> GetPipelines(
         [FromServices] PipelineAutomationService automation,
         CancellationToken cancellationToken)
     {
-        return automation.GetAsync(CurrentUserId(), cancellationToken);
+        return automation.GetAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpPut("pipelines/{pipelineId:guid}")]
@@ -25,7 +28,7 @@ public sealed class AutomationController : ControllerBase
         [FromServices] PipelineAutomationService automation,
         CancellationToken cancellationToken)
     {
-        return automation.SaveAsync(CurrentUserId(), pipelineId, request, cancellationToken);
+        return automation.SaveAsync(CurrentGroupId(), pipelineId, request, cancellationToken);
     }
 
     [HttpPost("pipelines/run")]
@@ -34,7 +37,7 @@ public sealed class AutomationController : ControllerBase
         [FromServices] PipelineAutomationService automation,
         CancellationToken cancellationToken)
     {
-        return automation.RequestRunAsync(CurrentUserId(), request, cancellationToken);
+        return automation.RequestRunAsync(CurrentGroupId(), request, cancellationToken);
     }
 
     [HttpGet("status-unlocks")]
@@ -42,7 +45,7 @@ public sealed class AutomationController : ControllerBase
         [FromServices] ProfileStatusUnlockService unlocks,
         CancellationToken cancellationToken)
     {
-        return unlocks.ListAsync(CurrentUserId(), cancellationToken);
+        return unlocks.ListAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpPost("status-unlocks")]
@@ -51,7 +54,7 @@ public sealed class AutomationController : ControllerBase
         [FromServices] ProfileStatusUnlockService unlocks,
         CancellationToken cancellationToken)
     {
-        return unlocks.CreateAsync(CurrentUserId(), request, cancellationToken);
+        return unlocks.CreateAsync(CurrentGroupId(), request, cancellationToken);
     }
 
     [HttpPost("status-unlocks/{id:guid}/end")]
@@ -60,7 +63,7 @@ public sealed class AutomationController : ControllerBase
         [FromServices] ProfileStatusUnlockService unlocks,
         CancellationToken cancellationToken)
     {
-        return unlocks.EndAsync(CurrentUserId(), id, cancellationToken);
+        return unlocks.EndAsync(CurrentGroupId(), id, cancellationToken);
     }
 
     [HttpPost("status-unlocks/{id:guid}/extend")]
@@ -70,13 +73,6 @@ public sealed class AutomationController : ControllerBase
         [FromServices] ProfileStatusUnlockService unlocks,
         CancellationToken cancellationToken)
     {
-        return unlocks.ExtendAsync(CurrentUserId(), id, request, cancellationToken);
-    }
-
-    private Guid CurrentUserId()
-    {
-        var subject = User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? throw new AuthenticationFailedException("Session is no longer valid.");
-        return Guid.Parse(subject);
+        return unlocks.ExtendAsync(CurrentGroupId(), id, request, cancellationToken);
     }
 }

@@ -45,7 +45,7 @@ export function HelpProblemsTab() {
                 </TableRow>
                 <TableRow>
                   <TableCell align="left">Connect Gmail stays disabled</TableCell>
-                  <TableCell align="left">An admin must save the Google Cloud client on product Settings</TableCell>
+                  <TableCell align="left">A group Admin must save the Google Cloud client on Settings → Group</TableCell>
                 </TableRow>
                 <TableRow>
                   <TableCell align="left">redirect_uri_mismatch</TableCell>
@@ -109,14 +109,14 @@ export function HelpProblemsTab() {
             </ListItem>
             <ListItem disableGutters>
               <ListItemText
-                primary="Cannot delete an admin"
-                secondary="The last active admin cannot be demoted, deactivated, or deleted."
+                primary="Cannot remove an Admin or a Super Admin"
+                secondary="Every group keeps at least one Admin, and Flexis keeps at least one active Super Admin. A Super Admin cannot leave the Flexis group or lose its Admin role there."
               />
             </ListItem>
             <ListItem disableGutters>
               <ListItemText
-                primary="I am not in the users table"
-                secondary="Your profile is Your account at the top of product Settings. The table lists other people only. Edit display name, workspace time zone, and password there. Email and role stay as assigned. The app bar clock also edits time zone."
+                primary="A page is missing or says View only"
+                secondary="Your access is set per group. A group Admin can change it on Settings → Members. If a page is missing everywhere, check the group switcher in the top bar: you may be in another group."
               />
             </ListItem>
             <ListItem disableGutters>

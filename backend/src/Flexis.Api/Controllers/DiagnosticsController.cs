@@ -1,9 +1,11 @@
 using Flexis.Application.Diagnostics;
+using Flexis.Api.Access;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Flexis.Api.Controllers;
 
 [ApiController]
+[UserScoped]
 [Route("api/diagnostics/events")]
 public sealed class DiagnosticsController : ControllerBase
 {

@@ -21,6 +21,7 @@ import { actionLabel, formatMailboxScanStatus, providerLabel } from "@/features/
 import type { MailCheckRunState } from "@/app/providers/MailCheckRunProvider";
 import { formatDateTimeSeconds } from "@/shared/time/formatTime";
 import { useTimeZone } from "@/shared/time/useTimeZone";
+import { usePermissions } from "@/shared/auth/AuthProvider";
 import type { MailCheckMailboxItem, MailCheckSettings } from "@/shared/types/mailCheck";
 
 const MailboxCard = styled(Box, {
@@ -62,7 +63,9 @@ export function MailCheckCheckTab({ settings, mailCheckRun }: MailCheckCheckTabP
     startCheck,
   } = mailCheckRun;
   const mailboxes = settings?.mailboxes ?? [];
-  const ready = Boolean(mailboxes.length > 0 && settings?.hasApiKey);
+  // View-only members (ADR 061) can watch a check but not start one.
+  const canEdit = usePermissions().canEdit("MailCheck");
+  const ready = canEdit && Boolean(mailboxes.length > 0 && settings?.hasApiKey);
   const hasMailbox = mailboxes.length > 0;
   const totals = session?.totals;
   const items = totals?.items ?? [];

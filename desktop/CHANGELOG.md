@@ -14,6 +14,9 @@ new version's notes (shown in the app's "What's new").
 
 ## [Unreleased]
 
+### Changed
+- New Flexis logo and app icon.
+
 ## [0.1.1] - 2026-12-22
 
 ### Added

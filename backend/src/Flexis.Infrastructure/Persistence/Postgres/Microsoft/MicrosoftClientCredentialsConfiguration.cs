@@ -12,5 +12,10 @@ internal sealed class MicrosoftClientCredentialsConfiguration : IEntityTypeConfi
         builder.HasKey(credentials => credentials.Id);
         builder.Property(credentials => credentials.ClientId).HasMaxLength(256).IsRequired();
         builder.Property(credentials => credentials.ClientSecretProtected).IsRequired();
+        builder.HasIndex(credentials => credentials.GroupId);
+        builder.HasOne<Flexis.Domain.Groups.Group>()
+            .WithMany()
+            .HasForeignKey(credentials => credentials.GroupId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

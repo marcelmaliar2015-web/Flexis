@@ -1,3 +1,5 @@
+using Flexis.Domain.Groups;
+using Flexis.Api.Access;
 using System.Security.Claims;
 using Flexis.Application.Common;
 using Flexis.Application.MailCheck;
@@ -7,33 +9,37 @@ using Microsoft.AspNetCore.Mvc;
 namespace Flexis.Api.Controllers;
 
 [ApiController]
+[PermissionArea(PermissionArea.MailCheck)]
 [Route("api/mail-check")]
-public sealed class MailCheckController : ControllerBase
+public sealed class MailCheckController : FlexisControllerBase
 {
+    [PermissionArea(PermissionArea.MailCheck, ReadFrom = [PermissionArea.Integrations, PermissionArea.Automation])]
     [HttpGet("mailbox")]
     public Task<MailMailboxStatusDto> GetMailbox(
         [FromServices] MailConnectionService mailbox,
         CancellationToken cancellationToken)
     {
-        return mailbox.GetStatusAsync(CurrentUserId(), cancellationToken);
+        return mailbox.GetStatusAsync(CurrentGroupId(), cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.Integrations)]
     [HttpPost("mailbox/gmail/start")]
     public Task<MailConnectStartDto> StartGmailMailbox(
         [FromBody] MailConnectStartRequest request,
         [FromServices] MailConnectionService mailbox,
         CancellationToken cancellationToken)
     {
-        return mailbox.StartGmailConnectAsync(CurrentUserId(), request, cancellationToken);
+        return mailbox.StartGmailConnectAsync(CurrentGroupId(), request, cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.Integrations)]
     [HttpPost("mailbox/outlook/start")]
     public Task<MailConnectStartDto> StartOutlookMailbox(
         [FromBody] MailConnectStartRequest request,
         [FromServices] MailConnectionService mailbox,
         CancellationToken cancellationToken)
     {
-        return mailbox.StartOutlookConnectAsync(CurrentUserId(), request, cancellationToken);
+        return mailbox.StartOutlookConnectAsync(CurrentGroupId(), request, cancellationToken);
     }
 
     [AllowAnonymous]
@@ -49,22 +55,24 @@ public sealed class MailCheckController : ControllerBase
         return Redirect(redirectUrl);
     }
 
+    [PermissionArea(PermissionArea.Integrations)]
     [HttpDelete("mailbox/{id:guid}")]
     public async Task<IActionResult> DisconnectMailbox(
         Guid id,
         [FromServices] MailConnectionService mailbox,
         CancellationToken cancellationToken)
     {
-        await mailbox.DisconnectAsync(CurrentUserId(), id, cancellationToken);
+        await mailbox.DisconnectAsync(CurrentGroupId(), id, cancellationToken);
         return NoContent();
     }
 
+    [PermissionArea(PermissionArea.MailCheck, ReadFrom = [PermissionArea.Statistics, PermissionArea.Automation])]
     [HttpGet("settings")]
     public Task<MailCheckSettingsDto> GetSettings(
         [FromServices] MailCheckService mailCheck,
         CancellationToken cancellationToken)
     {
-        return mailCheck.GetSettingsAsync(CurrentUserId(), cancellationToken);
+        return mailCheck.GetSettingsAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpPut("settings")]
@@ -73,7 +81,7 @@ public sealed class MailCheckController : ControllerBase
         [FromServices] MailCheckService mailCheck,
         CancellationToken cancellationToken)
     {
-        return mailCheck.UpdateSettingsAsync(CurrentUserId(), request, cancellationToken);
+        return mailCheck.UpdateSettingsAsync(CurrentGroupId(), request, cancellationToken);
     }
 
     [HttpGet("models")]
@@ -81,7 +89,7 @@ public sealed class MailCheckController : ControllerBase
         [FromServices] MailCheckService mailCheck,
         CancellationToken cancellationToken)
     {
-        return mailCheck.ListModelsAsync(CurrentUserId(), cancellationToken);
+        return mailCheck.ListModelsAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpPost("run")]
@@ -91,15 +99,16 @@ public sealed class MailCheckController : ControllerBase
         CancellationToken cancellationToken)
     {
         return mailCheck.RunAsync(
-            CurrentUserId(),
+            CurrentGroupId(),
             request ?? new MailCheckRunRequest(false, null, false),
             cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.MailCheck, ReadFrom = [PermissionArea.Automation])]
     [HttpGet("run/progress")]
     public MailCheckRunProgressDto GetRunProgress([FromServices] MailCheckService mailCheck)
     {
-        return mailCheck.GetRunProgress(CurrentUserId());
+        return mailCheck.GetRunProgress(CurrentGroupId());
     }
 
     [HttpGet("inbox")]
@@ -108,7 +117,7 @@ public sealed class MailCheckController : ControllerBase
         [FromServices] MailCheckService mailCheck,
         CancellationToken cancellationToken)
     {
-        return mailCheck.GetInboxAsync(CurrentUserId(), label, cancellationToken);
+        return mailCheck.GetInboxAsync(CurrentGroupId(), label, cancellationToken);
     }
 
     [HttpGet("trash")]
@@ -121,9 +130,10 @@ public sealed class MailCheckController : ControllerBase
         CancellationToken cancellationToken)
     {
         return mailCheck.GetTrashAsync(
-            CurrentUserId(), mailboxId, search, take <= 0 ? 50 : Math.Min(take, 100), cursor, cancellationToken);
+            CurrentGroupId(), mailboxId, search, take <= 0 ? 50 : Math.Min(take, 100), cursor, cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.MailCheck, ReadFrom = [PermissionArea.Statistics])]
     [HttpGet("insights")]
     public Task<MailInsightsDto> GetInsights(
         [FromQuery] DateTimeOffset from,
@@ -134,9 +144,10 @@ public sealed class MailCheckController : ControllerBase
         [FromServices] MailCheckInsightsService insights,
         CancellationToken cancellationToken)
     {
-        return insights.GetInsightsAsync(CurrentUserId(), from, to, bucket, timeZone, mailboxId, cancellationToken);
+        return insights.GetInsightsAsync(CurrentGroupId(), from, to, bucket, timeZone, mailboxId, cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.MailCheck, ReadFrom = [PermissionArea.Statistics])]
     [HttpGet("messages")]
     public Task<MailListDto> ListMessages(
         [FromQuery] DateTimeOffset from,
@@ -150,9 +161,10 @@ public sealed class MailCheckController : ControllerBase
         CancellationToken cancellationToken)
     {
         return insights.ListMessagesAsync(
-            CurrentUserId(), from, to, mailboxId, label, search, page, pageSize == 0 ? 25 : pageSize, cancellationToken);
+            CurrentGroupId(), from, to, mailboxId, label, search, page, pageSize == 0 ? 25 : pageSize, cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.MailCheck, ReadFrom = [PermissionArea.Statistics])]
     [HttpGet("messages/{mailboxId:guid}/view")]
     public Task<MailMessageViewDto> ViewMessage(
         Guid mailboxId,
@@ -160,9 +172,10 @@ public sealed class MailCheckController : ControllerBase
         [FromServices] MailCheckInsightsService insights,
         CancellationToken cancellationToken)
     {
-        return insights.GetMessageAsync(CurrentUserId(), mailboxId, id, cancellationToken);
+        return insights.GetMessageAsync(CurrentGroupId(), mailboxId, id, cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.MailCheck, ReadFrom = [PermissionArea.Statistics])]
     [HttpGet("messages/{mailboxId:guid}/state")]
     public Task<MailMessageStateDto> MessageState(
         Guid mailboxId,
@@ -170,9 +183,10 @@ public sealed class MailCheckController : ControllerBase
         [FromServices] MailMessageActionService actions,
         CancellationToken cancellationToken)
     {
-        return actions.GetStateAsync(CurrentUserId(), mailboxId, id, cancellationToken);
+        return actions.GetStateAsync(CurrentGroupId(), mailboxId, id, cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.MailCheck, ReadFrom = [PermissionArea.Statistics])]
     [HttpGet("messages/{mailboxId:guid}/application")]
     public Task<Flexis.Application.JobApplication.MailApplicationDto> MessageApplication(
         Guid mailboxId,
@@ -180,7 +194,7 @@ public sealed class MailCheckController : ControllerBase
         [FromServices] Flexis.Application.JobApplication.JobApplicationTrackerService tracker,
         CancellationToken cancellationToken)
     {
-        return tracker.FindForMailAsync(CurrentUserId(), mailboxId, id ?? string.Empty, cancellationToken);
+        return tracker.FindForMailAsync(CurrentGroupId(), mailboxId, id ?? string.Empty, cancellationToken);
     }
 
     [HttpPost("messages/{mailboxId:guid}/actions")]
@@ -190,7 +204,7 @@ public sealed class MailCheckController : ControllerBase
         [FromServices] MailMessageActionService actions,
         CancellationToken cancellationToken)
     {
-        return actions.ActAsync(CurrentUserId(), mailboxId, request, cancellationToken);
+        return actions.ActAsync(CurrentGroupId(), mailboxId, request, cancellationToken);
     }
 
     [HttpGet("need-action")]
@@ -198,9 +212,10 @@ public sealed class MailCheckController : ControllerBase
         [FromServices] MailCheckService mailCheck,
         CancellationToken cancellationToken)
     {
-        return mailCheck.GetNeedActionInboxAsync(CurrentUserId(), cancellationToken);
+        return mailCheck.GetNeedActionInboxAsync(CurrentGroupId(), cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.Logs)]
     [HttpGet("logs")]
     public Task<MailCheckActionLogPageDto> ListLogs(
         [FromQuery] int page,
@@ -213,23 +228,17 @@ public sealed class MailCheckController : ControllerBase
         CancellationToken cancellationToken)
     {
         return logs.ListAsync(
-            CurrentUserId(),
+            CurrentGroupId(),
             new MailCheckActionLogQuery(page, pageSize, source, action, mailboxId, q),
             cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.Usage, ReadFrom = [PermissionArea.MailCheck])]
     [HttpGet("usage")]
     public Task<MailCheckUsageDto> GetUsage(
         [FromServices] MailCheckUsageService usage,
         CancellationToken cancellationToken)
     {
-        return usage.GetUsageAsync(CurrentUserId(), cancellationToken);
-    }
-
-    private Guid CurrentUserId()
-    {
-        var subject = User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? throw new AuthenticationFailedException("Session is no longer valid.");
-        return Guid.Parse(subject);
+        return usage.GetUsageAsync(CurrentGroupId(), cancellationToken);
     }
 }

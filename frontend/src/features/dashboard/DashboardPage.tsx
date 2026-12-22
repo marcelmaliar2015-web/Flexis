@@ -72,9 +72,9 @@ export function DashboardPage() {
   const loading = {
     financial: isQueryLoading(data.financial.data, data.financial.isPending && data.connected),
     applications: isQueryLoading(data.applications.data, data.applications.isPending && data.connected),
-    needAction: isQueryLoading(data.needAction.data, data.needAction.isPending),
-    usage: isQueryLoading(data.usage.data, data.usage.isPending),
-    logs: isQueryLoading(data.logs.data, data.logs.isPending),
+    needAction: isQueryLoading(data.needAction.data, data.needAction.isPending && data.can.mail),
+    usage: isQueryLoading(data.usage.data, data.usage.isPending && data.can.usage),
+    logs: isQueryLoading(data.logs.data, data.logs.isPending && data.can.logs),
   };
 
   const totals = useMemo(
@@ -218,7 +218,7 @@ export function DashboardPage() {
                   failed={googleFailed || (Boolean(data.applications.error) && !totals)}
                   blocked={sheetsBlocked}
                   to={dashboardLinks.applications}
-                  loading={loading.applications || (data.connected && !totals)}
+                  loading={loading.applications || (data.connected && data.can.applications && !totals)}
                 />
               </Grid>
               <Grid size={{ xs: 6, md: 4, lg: 2 }}>
@@ -229,7 +229,7 @@ export function DashboardPage() {
                   failed={googleFailed || (Boolean(data.applications.error) && !totals)}
                   blocked={sheetsBlocked}
                   to={dashboardLinks.applications}
-                  loading={loading.applications || (data.connected && !totals)}
+                  loading={loading.applications || (data.connected && data.can.applications && !totals)}
                 />
               </Grid>
               <Grid size={{ xs: 6, md: 4, lg: 2 }}>
@@ -312,6 +312,7 @@ export function DashboardPage() {
               <Grid size={{ xs: 12, lg: 7 }}>
                 <ServicesPanel rows={services} loading={data.jobright.isLoading || data.automation.isLoading} />
               </Grid>
+              {data.can.mail ? (
               <Grid size={{ xs: 12, lg: 5 }}>
                 <NeedActionPanel
                   items={data.needAction.data?.items}
@@ -320,6 +321,7 @@ export function DashboardPage() {
                   timeZone={timeZone}
                 />
               </Grid>
+              ) : null}
               <Grid size={{ xs: 12, lg: 5 }}>
                 <MoneyPanel
                   financial={financial}
@@ -332,6 +334,7 @@ export function DashboardPage() {
                   googleFailed={googleFailed}
                 />
               </Grid>
+              {data.can.logs ? (
               <Grid size={{ xs: 12, lg: 7 }}>
                 <RecentActivityPanel
                   logs={data.logs.data}
@@ -341,6 +344,7 @@ export function DashboardPage() {
                   now={now}
                 />
               </Grid>
+              ) : null}
               <Grid size={12}>
                 <ConnectionsPanel now={now} />
               </Grid>

@@ -90,8 +90,14 @@ public sealed class NotificationService
         string Link,
         string Action);
 
-    public async Task<NotificationBoardDto> GetAsync(Guid userId, CancellationToken cancellationToken)
+    /// <summary>
+    /// The bell for one person in their active group (ADR 061): notifications come from the group's data, read and
+    /// dismiss state and muting are the person's own. Categories in areas the person cannot see are left out.
+    /// </summary>
+    public async Task<NotificationBoardDto> GetAsync(NotificationScope scope, CancellationToken cancellationToken)
     {
+        var userId = scope.UserId;
+        var groupId = scope.GroupId;
         var now = DateTimeOffset.UtcNow;
         var drafts = new List<Draft>();
         var unavailable = new List<string>();
@@ -110,14 +116,22 @@ public sealed class NotificationService
             }
         }
 
-        await Collect("interviews", () => InterviewsAsync(userId, now, drafts, cancellationToken));
-        await Collect("mail", () => MailAsync(userId, now, drafts, cancellationToken));
-        await Collect("ai", () => AiAsync(userId, drafts, cancellationToken));
-        await Collect("jobright", () => JobrightAsync(userId, drafts, cancellationToken));
-        await Collect("automation", () => AutomationAsync(userId, drafts, cancellationToken));
-        await Collect("resume", () => { ResumeRuns(userId, now, drafts); return Task.CompletedTask; });
-        await Collect("integrations", () => IntegrationsAsync(userId, now, drafts, cancellationToken));
-        await Collect("sheets", () => UnlocksAsync(userId, now, drafts, cancellationToken));
+        async Task CollectVisible(string category, Func<Task> collect)
+        {
+            if (scope.IsVisible(category))
+            {
+                await Collect(category, collect);
+            }
+        }
+
+        await CollectVisible("interviews", () => InterviewsAsync(groupId, now, drafts, cancellationToken));
+        await CollectVisible("mail", () => MailAsync(groupId, now, drafts, cancellationToken));
+        await CollectVisible("ai", () => AiAsync(groupId, drafts, cancellationToken));
+        await CollectVisible("jobright", () => JobrightAsync(groupId, drafts, cancellationToken));
+        await CollectVisible("automation", () => AutomationAsync(groupId, drafts, cancellationToken));
+        await CollectVisible("resume", () => { ResumeRuns(groupId, now, drafts); return Task.CompletedTask; });
+        await CollectVisible("integrations", () => IntegrationsAsync(groupId, now, drafts, cancellationToken));
+        await CollectVisible("sheets", () => UnlocksAsync(groupId, now, drafts, cancellationToken));
 
         var preferences = await _states.GetPreferencesAsync(userId, cancellationToken);
         var muted = preferences?.Muted() ?? new HashSet<string>();
@@ -155,7 +169,11 @@ public sealed class NotificationService
         }
 
         // Records of notifications that are gone stay a week (so a flapping one doesn't pop up again), then go.
-        await _states.PruneAsync(userId, drafts.Select(item => item.Key).ToArray(), now.AddDays(-7), cancellationToken);
+        // Only with a full picture: a user with several groups or hidden areas would otherwise lose the others' state.
+        if (scope.PruneStates)
+        {
+            await _states.PruneAsync(userId, drafts.Select(item => item.Key).ToArray(), now.AddDays(-7), cancellationToken);
+        }
 
         var ordered = items
             .OrderBy(item => item.Read)
@@ -165,26 +183,30 @@ public sealed class NotificationService
         return new NotificationBoardDto(
             ordered,
             ordered.Count(item => !item.Read),
-            Categories.Select(item => new NotificationCategoryDto(item.Id, item.Label, item.Description, muted.Contains(item.Id))).ToList(),
+            Categories
+                .Where(item => scope.IsVisible(item.Id))
+                .Select(item => new NotificationCategoryDto(item.Id, item.Label, item.Description, muted.Contains(item.Id)))
+                .ToList(),
             unavailable,
             now);
     }
 
-    public async Task MarkReadAsync(Guid userId, NotificationMarkRequest request, CancellationToken cancellationToken)
+    public async Task MarkReadAsync(NotificationScope scope, NotificationMarkRequest request, CancellationToken cancellationToken)
     {
-        await ApplyAsync(userId, request, (state, now) => state.MarkRead(now), cancellationToken);
+        await ApplyAsync(scope, request, (state, now) => state.MarkRead(now), cancellationToken);
     }
 
-    public async Task DismissAsync(Guid userId, NotificationMarkRequest request, CancellationToken cancellationToken)
+    public async Task DismissAsync(NotificationScope scope, NotificationMarkRequest request, CancellationToken cancellationToken)
     {
-        await ApplyAsync(userId, request, (state, now) => state.Dismiss(now), cancellationToken);
+        await ApplyAsync(scope, request, (state, now) => state.Dismiss(now), cancellationToken);
     }
 
     public async Task<NotificationBoardDto> SetPreferencesAsync(
-        Guid userId,
+        NotificationScope scope,
         NotificationPreferencesRequest request,
         CancellationToken cancellationToken)
     {
+        var userId = scope.UserId;
         var now = DateTimeOffset.UtcNow;
         var known = Categories.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
         var preferences = await _states.GetPreferencesAsync(userId, cancellationToken);
@@ -196,18 +218,19 @@ public sealed class NotificationService
 
         preferences.SetMuted((request.Muted ?? []).Where(known.Contains), now);
         await _states.SaveChangesAsync(cancellationToken);
-        return await GetAsync(userId, cancellationToken);
+        return await GetAsync(scope, cancellationToken);
     }
 
     private async Task ApplyAsync(
-        Guid userId,
+        NotificationScope scope,
         NotificationMarkRequest request,
         Action<UserNotificationState, DateTimeOffset> apply,
         CancellationToken cancellationToken)
     {
+        var userId = scope.UserId;
         var now = DateTimeOffset.UtcNow;
         var targets = request.Items
-            ?? (await GetAsync(userId, cancellationToken)).Items.Select(item => new NotificationRef(item.Key, item.Fingerprint)).ToList();
+            ?? (await GetAsync(scope, cancellationToken)).Items.Select(item => new NotificationRef(item.Key, item.Fingerprint)).ToList();
         var states = (await _states.ListStatesAsync(userId, cancellationToken)).ToDictionary(item => item.Key, StringComparer.Ordinal);
         foreach (var target in targets.Where(item => !string.IsNullOrWhiteSpace(item.Key)).DistinctBy(item => item.Key))
         {
@@ -582,4 +605,10 @@ public sealed class NotificationService
 
     private static string Hash(string value) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)))[..16];
+}
+
+/// <summary>Whose bell, for which group, and which categories they may see (ADR 061).</summary>
+public sealed record NotificationScope(Guid UserId, Guid GroupId, IReadOnlySet<string> HiddenCategories, bool PruneStates)
+{
+    public bool IsVisible(string category) => !HiddenCategories.Contains(category);
 }

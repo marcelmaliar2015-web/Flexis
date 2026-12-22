@@ -30,6 +30,7 @@ internal sealed class ApiExceptionHandler : IExceptionHandler
             AuthenticationFailedException => (StatusCodes.Status401Unauthorized, exception.Message, false),
             ValidationFailedException => (StatusCodes.Status400BadRequest, exception.Message, false),
             NotFoundException => (StatusCodes.Status404NotFound, exception.Message, false),
+            ForbiddenException => (StatusCodes.Status403Forbidden, exception.Message, false),
             ConflictException => (StatusCodes.Status409Conflict, exception.Message, false),
             DomainRuleException => (StatusCodes.Status409Conflict, exception.Message, false),
             GoogleOAuthException oauth => (

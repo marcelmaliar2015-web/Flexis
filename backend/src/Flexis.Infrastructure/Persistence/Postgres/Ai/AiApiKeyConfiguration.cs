@@ -1,5 +1,5 @@
 using Flexis.Domain.Ai;
-using Flexis.Domain.Users;
+using Flexis.Domain.Groups;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -16,7 +16,7 @@ internal sealed class AiApiKeyConfiguration : IEntityTypeConfiguration<AiApiKey>
         builder.Property(item => item.KeyProtected).IsRequired();
         builder.Property(item => item.DailyLimitUsd).HasPrecision(12, 2);
         builder.HasIndex(item => new { item.UserId, item.Name }).IsUnique();
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);

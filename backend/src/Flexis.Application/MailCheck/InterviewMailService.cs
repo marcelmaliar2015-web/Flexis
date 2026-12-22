@@ -3,7 +3,6 @@ using System.Text.Json;
 using Flexis.Application.Ai;
 using Flexis.Application.Common;
 using Flexis.Application.JobApplication;
-using Flexis.Application.Users;
 using Flexis.Domain.JobApplication;
 using Microsoft.Extensions.Logging;
 
@@ -68,7 +67,7 @@ public sealed class InterviewMailService
     private readonly IMailCheckSettingsRepository _settings;
     private readonly IMailCheckProcessedMessageRepository _messages;
     private readonly IJobInterviewRepository _interviews;
-    private readonly IUserRepository _users;
+    private readonly Flexis.Application.Groups.IGroupRepository _groups;
     private readonly MailBodyReader _bodies;
     private readonly AiKeyStore _aiKeys;
     private readonly IEnumerable<IAiJsonGateway> _gateways;
@@ -80,7 +79,7 @@ public sealed class InterviewMailService
         IMailCheckSettingsRepository settings,
         IMailCheckProcessedMessageRepository messages,
         IJobInterviewRepository interviews,
-        IUserRepository users,
+        Flexis.Application.Groups.IGroupRepository groups,
         MailBodyReader bodies,
         AiKeyStore aiKeys,
         IEnumerable<IAiJsonGateway> gateways,
@@ -91,7 +90,7 @@ public sealed class InterviewMailService
         _settings = settings;
         _messages = messages;
         _interviews = interviews;
-        _users = users;
+        _groups = groups;
         _bodies = bodies;
         _aiKeys = aiKeys;
         _gateways = gateways;
@@ -155,8 +154,9 @@ public sealed class InterviewMailService
             return unread.Count;
         }
 
-        var user = await _users.GetByIdAsync(userId, cancellationToken);
-        var userZone = FindZone(user?.TimeZoneId) ?? TimeZoneInfo.Utc;
+        // The group's time zone (ADR 061; before groups this was the owner's).
+        var group = await _groups.GetAsync(userId, cancellationToken);
+        var userZone = FindZone(group?.TimeZoneId) ?? TimeZoneInfo.Utc;
         var done = 0;
         foreach (var suggestion in unread)
         {

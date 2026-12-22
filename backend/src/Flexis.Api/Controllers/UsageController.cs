@@ -1,3 +1,5 @@
+using Flexis.Domain.Groups;
+using Flexis.Api.Access;
 using System.Security.Claims;
 using Flexis.Application.Ai;
 using Flexis.Application.Common;
@@ -7,8 +9,9 @@ namespace Flexis.Api.Controllers;
 
 /// <summary>AI usage and cost across every key and feature (the Usage page).</summary>
 [ApiController]
+[PermissionArea(PermissionArea.Usage)]
 [Route("api/usage")]
-public sealed class UsageController : ControllerBase
+public sealed class UsageController : FlexisControllerBase
 {
     [HttpGet("summary")]
     public Task<AiUsageSummaryDto> Summary(
@@ -26,7 +29,7 @@ public sealed class UsageController : ControllerBase
         CancellationToken cancellationToken)
     {
         return usage.GetSummaryAsync(
-            CurrentUserId(),
+            CurrentGroupId(),
             AiUsageService.WithRange(Filter(from, to, key, feature, purpose, model, profileId, null), range, tz),
             granularity,
             tz,
@@ -51,7 +54,7 @@ public sealed class UsageController : ControllerBase
         CancellationToken cancellationToken)
     {
         return usage.GetEventsAsync(
-            CurrentUserId(),
+            CurrentGroupId(),
             AiUsageService.WithRange(Filter(from, to, key, feature, purpose, model, profileId, q), range, tz),
             page,
             pageSize == 0 ? 50 : pageSize,
@@ -71,12 +74,5 @@ public sealed class UsageController : ControllerBase
         var noKey = string.Equals(key, "none", StringComparison.Ordinal);
         Guid? keyId = !noKey && Guid.TryParse(key, out var parsed) ? parsed : null;
         return new AiUsageFilter(from, to, keyId, noKey, feature, purpose, model, profileId, q);
-    }
-
-    private Guid CurrentUserId()
-    {
-        var subject = User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? throw new AuthenticationFailedException("Session is no longer valid.");
-        return Guid.Parse(subject);
     }
 }

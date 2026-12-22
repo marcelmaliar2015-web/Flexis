@@ -2,7 +2,7 @@ using Flexis.Domain.Users;
 
 namespace Flexis.Application.Users;
 
-internal static class UserMapper
+public static class UserMapper
 {
     public static UserDto ToDto(User user)
     {
@@ -10,7 +10,7 @@ internal static class UserMapper
             user.Id,
             user.Email,
             user.DisplayName,
-            user.Role,
+            user.IsSuperAdmin,
             user.IsActive,
             user.TimeZoneId,
             user.CreatedAt);

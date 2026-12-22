@@ -1,5 +1,5 @@
 using Flexis.Domain.JobApplication;
-using Flexis.Domain.Users;
+using Flexis.Domain.Groups;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -16,7 +16,7 @@ internal sealed class JobPipelineEntryConfiguration : IEntityTypeConfiguration<J
         builder.Property(entry => entry.BonusRate).HasPrecision(12, 4);
         builder.HasIndex(entry => new { entry.UserId, entry.ProfileId, entry.SourceId, entry.LocationSheetId })
             .IsUnique();
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(entry => entry.UserId)
             .OnDelete(DeleteBehavior.Cascade);

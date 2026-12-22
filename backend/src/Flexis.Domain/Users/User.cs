@@ -1,5 +1,9 @@
 namespace Flexis.Domain.Users;
 
+/// <summary>
+/// A person who signs in. Roles live on group memberships (ADR 061); <see cref="IsSuperAdmin"/> is the only global
+/// role. Password, display name, display time zone, notification state and desktop devices stay per user.
+/// </summary>
 public sealed class User
 {
     private User()
@@ -16,7 +20,7 @@ public sealed class User
 
     public string DisplayName { get; private set; }
 
-    public UserRole Role { get; private set; }
+    public bool IsSuperAdmin { get; private set; }
 
     public string PasswordHash { get; private set; }
 
@@ -24,20 +28,23 @@ public sealed class User
 
     public bool IsActive { get; private set; }
 
+    /// <summary>The group used when a request names none (the last one the user switched to).</summary>
+    public Guid? LastGroupId { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public static User Create(
         string email,
         string displayName,
-        UserRole role,
-        string passwordHash)
+        string passwordHash,
+        bool isSuperAdmin = false)
     {
         return new User
         {
             Id = Guid.NewGuid(),
             Email = email,
             DisplayName = displayName,
-            Role = role,
+            IsSuperAdmin = isSuperAdmin,
             PasswordHash = passwordHash,
             TimeZoneId = string.Empty,
             IsActive = true,
@@ -55,9 +62,9 @@ public sealed class User
         TimeZoneId = timeZoneId;
     }
 
-    public void ChangeRole(UserRole role)
+    public void SetSuperAdmin(bool isSuperAdmin)
     {
-        Role = role;
+        IsSuperAdmin = isSuperAdmin;
     }
 
     public void SetActive(bool isActive)
@@ -68,5 +75,10 @@ public sealed class User
     public void SetPasswordHash(string passwordHash)
     {
         PasswordHash = passwordHash;
+    }
+
+    public void SetLastGroup(Guid? groupId)
+    {
+        LastGroupId = groupId;
     }
 }

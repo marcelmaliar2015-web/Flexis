@@ -139,12 +139,17 @@ public static class DependencyInjection
         services.AddScoped<IMailCheckUsageHourRepository, MailCheckUsageHourRepository>();
         services.AddScoped<IMailConnectionRepository, MailConnectionRepository>();
         services.AddScoped<IMailCheckScanStateRepository, MailCheckScanStateRepository>();
-        services.AddHostedService<MailCheckAutoCheckWorker>();
-        services.AddHostedService<JobResumeGenerationWorker>();
-        services.AddHostedService<Flexis.Infrastructure.Jobright.JobrightFetchWorker>();
-        services.AddHostedService<Flexis.Infrastructure.Automation.PipelineAutomationWorker>();
-        services.AddHostedService<Flexis.Infrastructure.Automation.ProfileSheetLayoutWorker>();
-        services.AddHostedService<Flexis.Infrastructure.Automation.ApplicationTrackingWorker>();
+        // Workers:Enabled=false runs the API without any background work (test instances, ADR 061 testing).
+        if (configuration.GetValue("Workers:Enabled", true))
+        {
+            services.AddHostedService<MailCheckAutoCheckWorker>();
+            services.AddHostedService<JobResumeGenerationWorker>();
+            services.AddHostedService<Flexis.Infrastructure.Jobright.JobrightFetchWorker>();
+            services.AddHostedService<Flexis.Infrastructure.Automation.PipelineAutomationWorker>();
+            services.AddHostedService<Flexis.Infrastructure.Automation.ProfileSheetLayoutWorker>();
+            services.AddHostedService<Flexis.Infrastructure.Automation.ApplicationTrackingWorker>();
+        }
+
         services.AddScoped<Flexis.Application.Automation.IPipelineAutomationRepository, Flexis.Infrastructure.Persistence.Postgres.Automation.PipelineAutomationRepository>();
 
         services.AddSingleton<IMongoClient>(serviceProvider =>
@@ -164,6 +169,8 @@ public static class DependencyInjection
         });
 
         services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<Flexis.Application.Groups.IGroupRepository, Flexis.Infrastructure.Persistence.Postgres.Groups.GroupRepository>();
+        services.AddScoped<Flexis.Application.Groups.IImpersonationRepository, Flexis.Infrastructure.Persistence.Postgres.Groups.ImpersonationRepository>();
         services.AddSingleton<IUserPasswordHasher, AspNetUserPasswordHasher>();
         services.AddSingleton<IAccessTokenIssuer, JwtAccessTokenIssuer>();
 

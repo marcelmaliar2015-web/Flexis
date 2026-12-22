@@ -1,4 +1,4 @@
-using Flexis.Domain.Users;
+using Flexis.Domain.Groups;
 using Flexis.Domain.JobApplication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -20,7 +20,7 @@ internal sealed class JobListingIdentityConfiguration : IEntityTypeConfiguration
         builder.Property(item => item.ResumeUrl).IsRequired().HasMaxLength(2048);
         builder.HasIndex(item => new { item.UserId, item.Number }).IsUnique();
         builder.HasIndex(item => new { item.UserId, item.ProfileId, item.ListingKey }).IsUnique();
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);

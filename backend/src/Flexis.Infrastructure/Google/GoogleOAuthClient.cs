@@ -29,14 +29,14 @@ internal sealed class GoogleOAuthClient : IGoogleOAuthGateway
         _http.Timeout = TimeSpan.FromSeconds(60);
     }
 
-    public async Task<bool> IsConfiguredAsync(CancellationToken cancellationToken)
+    public async Task<bool> IsConfiguredAsync(Guid groupId, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(_settings.RedirectUri))
         {
             return false;
         }
 
-        return await _clients.GetPrimaryAsync(cancellationToken) is not null;
+        return await _clients.GetPrimaryAsync(groupId, cancellationToken) is not null;
     }
 
     public string CreateAuthorizationUrl(

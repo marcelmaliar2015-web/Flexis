@@ -10,7 +10,9 @@ public interface IUserRepository
 
     Task<IReadOnlyList<User>> ListAsync(CancellationToken cancellationToken);
 
-    Task<int> CountActiveAdminsAsync(CancellationToken cancellationToken);
+    Task<IReadOnlyList<User>> ListByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    Task<int> CountActiveSuperAdminsAsync(CancellationToken cancellationToken);
 
     Task AddAsync(User user, CancellationToken cancellationToken);
 

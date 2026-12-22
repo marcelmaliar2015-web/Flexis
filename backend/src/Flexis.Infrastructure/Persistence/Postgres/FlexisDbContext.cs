@@ -17,6 +17,14 @@ public sealed class FlexisDbContext : DbContext
 
     public DbSet<User> Users => Set<User>();
 
+    public DbSet<Flexis.Domain.Groups.Group> Groups => Set<Flexis.Domain.Groups.Group>();
+
+    public DbSet<Flexis.Domain.Groups.GroupMembership> GroupMemberships => Set<Flexis.Domain.Groups.GroupMembership>();
+
+    public DbSet<Flexis.Domain.Groups.ImpersonationSession> ImpersonationSessions => Set<Flexis.Domain.Groups.ImpersonationSession>();
+
+    public DbSet<Flexis.Domain.Groups.ImpersonationAuditEntry> ImpersonationAuditEntries => Set<Flexis.Domain.Groups.ImpersonationAuditEntry>();
+
     public DbSet<GoogleConnection> GoogleConnections => Set<GoogleConnection>();
 
     public DbSet<GoogleClientCredentials> GoogleClientCredentials => Set<GoogleClientCredentials>();

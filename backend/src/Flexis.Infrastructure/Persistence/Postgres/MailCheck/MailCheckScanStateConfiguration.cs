@@ -1,5 +1,5 @@
 using Flexis.Domain.MailCheck;
-using Flexis.Domain.Users;
+using Flexis.Domain.Groups;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -12,7 +12,7 @@ internal sealed class MailCheckScanStateConfiguration : IEntityTypeConfiguration
         builder.ToTable("mail_check_scan_states");
         builder.HasKey(item => item.Id);
         builder.HasIndex(item => item.MailConnectionId).IsUnique();
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);

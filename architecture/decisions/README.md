@@ -67,3 +67,4 @@ One file per significant architecture choice. Record a decision when you introdu
 | [045](045-locked-rows-in-resume-generation.md) | Locked rows in resume generation |
 | [046](046-automation-page.md) | Automation page and pipeline update + generate |
 | [047](047-usage-page.md) | Usage page and per-request AI usage log |
+| [061](061-groups-roles-permissions.md) | Groups, roles, per-area permissions and Super Admin impersonation |

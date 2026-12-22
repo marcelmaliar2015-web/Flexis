@@ -1,5 +1,4 @@
 using Flexis.Application.Common;
-using Flexis.Application.Users;
 
 namespace Flexis.Application.Ai;
 
@@ -24,20 +23,20 @@ public sealed class AiDailyLimitService
 {
     private readonly IAiApiKeyRepository _keys;
     private readonly IAiUsageRepository _usage;
-    private readonly IUserRepository _users;
+    private readonly Flexis.Application.Groups.IGroupRepository _groups;
 
-    public AiDailyLimitService(IAiApiKeyRepository keys, IAiUsageRepository usage, IUserRepository users)
+    public AiDailyLimitService(IAiApiKeyRepository keys, IAiUsageRepository usage, Flexis.Application.Groups.IGroupRepository groups)
     {
         _keys = keys;
         _usage = usage;
-        _users = users;
+        _groups = groups;
     }
 
-    /// <summary>Start of today in the user's time zone, plus that zone's id.</summary>
+    /// <summary>Start of today in the group's time zone (ADR 061), plus that zone's id.</summary>
     public async Task<(DateTimeOffset DayStart, string TimeZone)> TodayAsync(Guid userId, CancellationToken cancellationToken)
     {
         var zone = TimeZoneInfo.Utc;
-        var id = (await _users.GetByIdAsync(userId, cancellationToken))?.TimeZoneId;
+        var id = (await _groups.GetAsync(userId, cancellationToken))?.TimeZoneId;
         if (!string.IsNullOrWhiteSpace(id))
         {
             try

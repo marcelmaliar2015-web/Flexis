@@ -1,5 +1,5 @@
 using Flexis.Domain.MailCheck;
-using Flexis.Domain.Users;
+using Flexis.Domain.Groups;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -21,7 +21,7 @@ internal sealed class MailCheckProcessedMessageConfiguration : IEntityTypeConfig
         builder.HasIndex(item => new { item.UserId, item.ReceivedAt });
         builder.Property(item => item.JobCompany).HasMaxLength(200).IsRequired().HasDefaultValue(string.Empty);
         builder.Property(item => item.JobTitle).HasMaxLength(300).IsRequired().HasDefaultValue(string.Empty);
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);

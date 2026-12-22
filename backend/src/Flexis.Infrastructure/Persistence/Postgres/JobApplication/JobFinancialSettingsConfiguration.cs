@@ -1,5 +1,5 @@
 using Flexis.Domain.JobApplication;
-using Flexis.Domain.Users;
+using Flexis.Domain.Groups;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -14,7 +14,7 @@ internal sealed class JobFinancialSettingsConfiguration : IEntityTypeConfigurati
         builder.Property(item => item.ApplyRate).HasPrecision(12, 4);
         builder.Property(item => item.BonusRate).HasPrecision(12, 4);
         builder.HasIndex(item => item.UserId).IsUnique();
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);

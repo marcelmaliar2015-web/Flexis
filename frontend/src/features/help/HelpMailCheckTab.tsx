@@ -88,7 +88,7 @@ export function HelpMailCheckTab({ onOpenTab }: HelpMailCheckTabProps) {
 
                 primary="Gmail"
 
-                secondary="Uses the Flexis Google Cloud client. An admin saves it on Settings (Admin). Each user connects Gmail on Settings (Mail Check)."
+                secondary="Uses the group's Google Cloud client (or the Flexis group's when the group has none). A group Admin saves it on Settings (Group). Each user connects Gmail on Settings (Mail Check)."
 
               />
 
@@ -100,7 +100,7 @@ export function HelpMailCheckTab({ onOpenTab }: HelpMailCheckTabProps) {
 
                 primary="Outlook"
 
-                secondary="Uses a free Azure app registration and Microsoft Graph OAuth. There is no paid Graph mail plan. An admin saves Application ID and client secret on Settings (Admin). Each user connects Outlook on Settings (Mail Check)."
+                secondary="Uses a free Azure app registration and Microsoft Graph OAuth. There is no paid Graph mail plan. A group Admin saves Application ID and client secret on Settings (Group); groups without one use the Flexis group's. Each user connects Outlook on Settings (Mail Check)."
 
               />
 

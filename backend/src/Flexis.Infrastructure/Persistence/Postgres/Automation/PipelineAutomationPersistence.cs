@@ -1,7 +1,7 @@
 using Flexis.Application.Automation;
 using Flexis.Domain.Automation;
 using Flexis.Domain.JobApplication;
-using Flexis.Domain.Users;
+using Flexis.Domain.Groups;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -17,7 +17,7 @@ internal sealed class PipelineAutomationConfiguration : IEntityTypeConfiguration
         builder.HasIndex(item => new { item.Enabled, item.NextRunAt });
         builder.Property(item => item.LastStatus).IsRequired().HasMaxLength(20);
         builder.Property(item => item.LastMessage).IsRequired().HasMaxLength(2000);
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);

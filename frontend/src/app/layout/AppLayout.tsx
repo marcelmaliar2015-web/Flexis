@@ -8,6 +8,8 @@ import { styled } from "@mui/material/styles";
 import { Link as RouterLink, Outlet } from "react-router-dom";
 import { MailCheckProvider } from "@/app/providers/MailCheckProvider";
 import { GoogleSyncStatus } from "@/app/layout/GoogleSyncStatus";
+import { GroupSwitcher } from "@/app/layout/GroupSwitcher";
+import { ImpersonationBanner } from "@/app/layout/ImpersonationBanner";
 import { MailCheckAutoStatus } from "@/app/layout/MailCheckAutoStatus";
 import { NotificationBell } from "@/app/layout/NotificationBell";
 import { NotificationCenter } from "@/app/layout/NotificationCenter";
@@ -60,6 +62,7 @@ export function AppLayout() {
   return (
     <MailCheckProvider>
       <ShellRoot>
+        <ImpersonationBanner />
         <ShellBar position="sticky">
           <Toolbar>
             <Box
@@ -87,6 +90,7 @@ export function AppLayout() {
                   spacing={1.5}
                   sx={{ alignItems: "center", ml: { xs: 2, md: 5 }, flexGrow: 1, minWidth: 0 }}
                 >
+                  <GroupSwitcher />
                   <MailCheckAutoStatus />
                   <GoogleSyncStatus />
                 </Stack>

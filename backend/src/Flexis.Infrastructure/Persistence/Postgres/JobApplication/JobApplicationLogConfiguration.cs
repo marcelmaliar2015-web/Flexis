@@ -1,5 +1,5 @@
 using Flexis.Domain.JobApplication;
-using Flexis.Domain.Users;
+using Flexis.Domain.Groups;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -16,7 +16,7 @@ internal sealed class JobApplicationLogConfiguration : IEntityTypeConfiguration<
         builder.Property(item => item.Summary).HasMaxLength(240).IsRequired();
         builder.Property(item => item.Detail).HasMaxLength(2000).IsRequired();
         builder.HasIndex(item => new { item.UserId, item.OccurredAt });
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);

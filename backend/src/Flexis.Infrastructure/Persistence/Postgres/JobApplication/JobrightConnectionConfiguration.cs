@@ -1,5 +1,5 @@
 using Flexis.Domain.JobApplication;
-using Flexis.Domain.Users;
+using Flexis.Domain.Groups;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -24,7 +24,7 @@ internal sealed class JobrightConnectionConfiguration : IEntityTypeConfiguration
         builder.Property(item => item.CarryOverJobs).HasDefaultValue(0);
         builder.Ignore(item => item.HasSession);
         builder.Ignore(item => item.HasTarget);
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);
@@ -39,7 +39,7 @@ internal sealed class JobrightSeenJobConfiguration : IEntityTypeConfiguration<Jo
         builder.HasKey(item => new { item.UserId, item.JobId });
         builder.Property(item => item.JobId).IsRequired().HasMaxLength(100);
         builder.HasIndex(item => new { item.UserId, item.SeenAt });
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);
@@ -57,7 +57,7 @@ internal sealed class JobrightFetchRunConfiguration : IEntityTypeConfiguration<J
         builder.Property(item => item.ReasonsJson).IsRequired().HasColumnType("text").HasDefaultValue("{}");
         builder.Property(item => item.Message).IsRequired().HasMaxLength(4000);
         builder.HasIndex(item => new { item.UserId, item.FinishedAt });
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);

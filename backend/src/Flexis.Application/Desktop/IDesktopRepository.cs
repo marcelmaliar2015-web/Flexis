@@ -30,15 +30,15 @@ public interface IDesktopRepository
 
     /// <summary>Read only. Events after <paramref name="afterSequence"/>, oldest first.</summary>
     Task<IReadOnlyList<DesktopMailEvent>> ListMailEventsAfterAsync(
-        Guid userId,
+        IReadOnlyCollection<Guid> groupIds,
         long afterSequence,
         int take,
         CancellationToken cancellationToken);
 
     /// <summary>Read only. Newest events first.</summary>
-    Task<IReadOnlyList<DesktopMailEvent>> ListRecentMailEventsAsync(Guid userId, int take, CancellationToken cancellationToken);
+    Task<IReadOnlyList<DesktopMailEvent>> ListRecentMailEventsAsync(IReadOnlyCollection<Guid> groupIds, int take, CancellationToken cancellationToken);
 
-    Task<long> GetLatestSequenceAsync(Guid userId, CancellationToken cancellationToken);
+    Task<long> GetLatestSequenceAsync(IReadOnlyCollection<Guid> groupIds, CancellationToken cancellationToken);
 
     Task PruneMailEventsAsync(DateTimeOffset before, CancellationToken cancellationToken);
 

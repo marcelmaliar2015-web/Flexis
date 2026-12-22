@@ -1,5 +1,5 @@
 using Flexis.Domain.JobApplication;
-using Flexis.Domain.Users;
+using Flexis.Domain.Groups;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -12,7 +12,7 @@ internal sealed class JobListingCopyBatchConfiguration : IEntityTypeConfiguratio
         builder.ToTable("job_listing_copy_batches");
         builder.HasKey(item => item.Id);
         builder.HasIndex(item => new { item.UserId, item.ProfileId, item.CopiedAt });
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);
@@ -48,7 +48,7 @@ internal sealed class JobListingStatusStateConfiguration : IEntityTypeConfigurat
         builder.Property(item => item.ListingKey).HasMaxLength(1024);
         builder.Property(item => item.Status).HasMaxLength(64);
         builder.HasIndex(item => new { item.UserId, item.ProfileId, item.ListingKey }).IsUnique();
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);
@@ -69,7 +69,7 @@ internal sealed class JobListingStatusEventConfiguration : IEntityTypeConfigurat
         builder.Property(item => item.Status).HasMaxLength(64);
         builder.HasIndex(item => new { item.UserId, item.OccurredAt });
         builder.HasIndex(item => new { item.UserId, item.ProfileId, item.OccurredAt });
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);

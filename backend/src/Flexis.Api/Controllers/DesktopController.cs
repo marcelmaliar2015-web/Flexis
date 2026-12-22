@@ -1,7 +1,10 @@
 using System.Security.Claims;
 using System.Text.Json;
 using Flexis.Application.Common;
+using Flexis.Api.Access;
 using Flexis.Application.Desktop;
+using Flexis.Application.Groups;
+using Flexis.Domain.Groups;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -13,6 +16,7 @@ namespace Flexis.Api.Controllers;
 /// (approve pairings, list and revoke devices). CI publishes releases with a separate publish token.
 /// </summary>
 [ApiController]
+[UserScoped]
 [Route("api/desktop")]
 public sealed class DesktopController : ControllerBase
 {
@@ -24,11 +28,13 @@ public sealed class DesktopController : ControllerBase
     private const int StreamBacklog = 50;
 
     private readonly DesktopService _desktop;
+    private readonly GroupAccessResolver _access;
     private readonly IConfiguration _configuration;
 
-    public DesktopController(DesktopService desktop, IConfiguration configuration)
+    public DesktopController(DesktopService desktop, GroupAccessResolver access, IConfiguration configuration)
     {
         _desktop = desktop;
+        _access = access;
         _configuration = configuration;
     }
 
@@ -140,9 +146,10 @@ public sealed class DesktopController : ControllerBase
 
     [Authorize(AuthenticationSchemes = DeviceOnly)]
     [HttpGet("recent")]
-    public Task<DesktopRecentDto> Recent([FromQuery] int take, CancellationToken cancellationToken)
+    public async Task<DesktopRecentDto> Recent([FromQuery] int take, CancellationToken cancellationToken)
     {
-        return _desktop.GetRecentAsync(CurrentUserId(), take <= 0 ? 30 : take, BaseUrl, cancellationToken);
+        var groups = await MailGroupsAsync(cancellationToken);
+        return await _desktop.GetRecentAsync(groups, take <= 0 ? 30 : take, BaseUrl, cancellationToken);
     }
 
     /// <summary>Live stream of labelled mail (Server-Sent Events). See ADR 060 for the event names.</summary>
@@ -157,7 +164,8 @@ public sealed class DesktopController : ControllerBase
         Response.Headers.CacheControl = "no-cache, no-transform";
         Response.Headers["X-Accel-Buffering"] = "no"; // nginx: pass events through at once
 
-        var latest = await _desktop.GetLatestSequenceAsync(userId, cancellationToken);
+        var groups = await MailGroupsAsync(cancellationToken);
+        var latest = await _desktop.GetLatestSequenceAsync(groups, cancellationToken);
         var requested = DesktopService.ParseCursor(since ?? Request.Headers["Last-Event-ID"].ToString());
         // Resume after the app's last event, but never replay more than the last few (or anything "from the future").
         var cursor = requested is long from && from <= latest ? Math.Max(from, latest - StreamBacklog) : latest;
@@ -169,7 +177,7 @@ public sealed class DesktopController : ControllerBase
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                foreach (var item in await _desktop.ListEventsAfterAsync(userId, cursor, StreamBacklog, baseUrl, cancellationToken))
+                foreach (var item in await _desktop.ListEventsAfterAsync(groups, cursor, StreamBacklog, baseUrl, cancellationToken))
                 {
                     await WriteEventAsync("mail", item.Cursor, item, cancellationToken);
                     cursor = long.Parse(item.Cursor);
@@ -187,6 +195,8 @@ public sealed class DesktopController : ControllerBase
                     }
 
                     await _desktop.TouchDeviceAsync(userId, deviceId, cancellationToken);
+                    // Memberships and permissions can change while the stream is open.
+                    groups = await MailGroupsAsync(cancellationToken);
                 }
 
                 if (now - lastWrite >= StreamPing)
@@ -213,6 +223,8 @@ public sealed class DesktopController : ControllerBase
         return _desktop.GetPairingRequestAsync(userCode, cancellationToken);
     }
 
+    // A device paired while impersonating would keep the user's mail after the session ends.
+    [NotWhileImpersonating]
     [HttpPost("pair/{userCode}/approve")]
     public Task<DesktopPairingRequestDto> Approve(string userCode, CancellationToken cancellationToken)
     {
@@ -258,6 +270,10 @@ public sealed class DesktopController : ControllerBase
         var value = User.FindFirstValue(ClaimTypes.NameIdentifier);
         return Guid.TryParse(value, out var userId) ? userId : throw new UnauthorizedAccessException();
     }
+
+    /// <summary>The device user's groups where they can view Mail Check (ADR 061): their devices get those mails.</summary>
+    private Task<IReadOnlyList<Guid>> MailGroupsAsync(CancellationToken cancellationToken) =>
+        _access.ListGroupsWithAsync(CurrentUserId(), PermissionArea.MailCheck, AccessLevel.View, cancellationToken);
 
     private Guid CurrentDeviceId()
     {

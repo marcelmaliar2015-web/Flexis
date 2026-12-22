@@ -1,6 +1,6 @@
 using Flexis.Domain.Ai;
 using Flexis.Domain.MailCheck;
-using Flexis.Domain.Users;
+using Flexis.Domain.Groups;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -28,7 +28,7 @@ internal sealed class MailCheckSettingsConfiguration : IEntityTypeConfiguration<
             .WithMany()
             .HasForeignKey(item => item.ApiKeyId)
             .OnDelete(DeleteBehavior.SetNull);
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);

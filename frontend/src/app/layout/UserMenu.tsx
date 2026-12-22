@@ -74,6 +74,7 @@ const EmailLine = styled(Typography)({
 export function UserMenu() {
   const auth = useAuth();
   const user = auth.user;
+  const session = auth.session;
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
 
   if (!user) {
@@ -116,11 +117,21 @@ export function UserMenu() {
               <Typography variant="subtitle2" noWrap>
                 {user.displayName}
               </Typography>
-              <Chip size="small" label={user.role} />
+              <Chip
+                size="small"
+                label={session?.isSuperAdmin ? "Super Admin" : (session?.activeGroup?.role ?? "No group")}
+                color={session?.isSuperAdmin ? "secondary" : "default"}
+              />
             </Stack>
             <EmailLine variant="caption" color="text.secondary">
               {user.email}
             </EmailLine>
+            {session?.activeGroup ? (
+              <EmailLine variant="caption" color="text.secondary">
+                {session.activeGroup.name}
+                {session.isSuperAdmin && session.activeGroup.role ? ` · ${session.activeGroup.role}` : ""}
+              </EmailLine>
+            ) : null}
           </IdentityCopy>
         </Identity>
         <Divider />
@@ -131,14 +142,25 @@ export function UserMenu() {
           Help
         </MenuItem>
         <Divider />
-        <MenuItem
-          onClick={() => {
-            closeMenu();
-            auth.signOut();
-          }}
-        >
-          Sign out
-        </MenuItem>
+        {session?.impersonation ? (
+          <MenuItem
+            onClick={() => {
+              closeMenu();
+              void auth.exitImpersonation();
+            }}
+          >
+            Exit impersonation
+          </MenuItem>
+        ) : (
+          <MenuItem
+            onClick={() => {
+              closeMenu();
+              auth.signOut();
+            }}
+          >
+            Sign out
+          </MenuItem>
+        )}
       </AccountMenu>
     </>
   );

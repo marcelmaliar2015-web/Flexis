@@ -15,7 +15,7 @@ import {
 import { getJobPipelineBoard, jobPipelineQueryKey } from "@/shared/api/pipeline";
 import { jobResumeRunsQueryKey, listJobResumeRuns } from "@/shared/api/resume";
 import { getUsageSummary, usageRootQueryKey } from "@/shared/api/usage";
-import { useAuth } from "@/shared/auth/AuthProvider";
+import { useAuth, usePermissions } from "@/shared/auth/AuthProvider";
 import type { JobApplicationLogQuery } from "@/shared/types/jobApplication";
 import type { UsageQuery } from "@/shared/types/usage";
 
@@ -30,54 +30,75 @@ const usageThisMonth: UsageQuery = { range: "month", key: "", feature: "", purpo
  */
 export function useDashboardData(timeZone: string) {
   const auth = useAuth();
-  const isAdmin = auth.user?.role === "Admin";
+  const permissions = usePermissions();
+  // "Admin" here means: may change the group's Google/Microsoft clients (Settings → Group).
+  const isAdmin = permissions.canEdit("Integrations");
+  // Only ask for what the active group lets this user see (ADR 061); hidden areas would answer 403.
+  const can = {
+    jobApplication: permissions.canView("JobApplication"),
+    applications: permissions.canView("JobApplication") || permissions.canView("Statistics"),
+    mail: permissions.canView("MailCheck"),
+    automation: permissions.canView("Automation"),
+    usage: permissions.canView("Usage"),
+    logs: permissions.canView("Logs"),
+    google:
+      permissions.canView("Integrations") ||
+      permissions.canView("JobApplication") ||
+      permissions.canView("MailCheck") ||
+      permissions.canView("Automation"),
+  };
 
-  const google = useQuery({ queryKey: googleConnectionQueryKey, queryFn: getGoogleConnection });
+  const google = useQuery({ queryKey: googleConnectionQueryKey, queryFn: getGoogleConnection, enabled: can.google });
   const connected = google.data?.connected === true;
 
   const health = useQuery({ queryKey: healthQueryKey, queryFn: getHealthStatus, refetchInterval: 120_000 });
-  const pipeline = useQuery({ queryKey: jobPipelineQueryKey, queryFn: getJobPipelineBoard, enabled: connected });
-  const financial = useQuery({ queryKey: jobFinancialQueryKey, queryFn: getJobFinancialBoard, enabled: connected });
+  const pipeline = useQuery({ queryKey: jobPipelineQueryKey, queryFn: getJobPipelineBoard, enabled: connected && can.jobApplication });
+  const financial = useQuery({ queryKey: jobFinancialQueryKey, queryFn: getJobFinancialBoard, enabled: connected && can.jobApplication });
   const applications = useQuery({
     queryKey: applicationsQueryKey(null),
     queryFn: () => getApplications(null),
-    enabled: connected,
+    enabled: connected && can.applications,
     // Mail matching makes this the heaviest call on the page; a minute-old copy is fine for an overview.
     staleTime: 60_000,
   });
   const jobright = useQuery({
     queryKey: jobrightQueryKey,
     queryFn: getJobright,
+    enabled: can.jobApplication,
     refetchInterval: (query) => (query.state.data?.running ? 2_000 : 60_000),
   });
   const automation = useQuery({
     queryKey: automationPipelinesQueryKey,
     queryFn: getAutomationPipelines,
+    enabled: can.automation,
     refetchInterval: (query) => (query.state.data?.running ? 2_000 : 60_000),
   });
   const resumeRuns = useQuery({
     queryKey: jobResumeRunsQueryKey,
     queryFn: listJobResumeRuns,
-    enabled: connected,
+    enabled: connected && can.jobApplication,
     refetchInterval: (query) => ((query.state.data ?? []).some((run) => run.state === "running") ? 2_500 : 60_000),
   });
-  const mail = useQuery({ queryKey: mailCheckSettingsQueryKey, queryFn: getMailCheckSettings });
-  const needAction = useQuery({ queryKey: mailCheckNeedActionQueryKey, queryFn: getMailCheckNeedAction });
+  const mail = useQuery({ queryKey: mailCheckSettingsQueryKey, queryFn: getMailCheckSettings, enabled: can.mail });
+  const needAction = useQuery({ queryKey: mailCheckNeedActionQueryKey, queryFn: getMailCheckNeedAction, enabled: can.mail });
   const usage = useQuery({
     queryKey: [...usageRootQueryKey, "dashboard", timeZone],
     queryFn: () => getUsageSummary(usageThisMonth, "day", timeZone),
+    enabled: can.usage,
     refetchInterval: 300_000,
   });
   const logs = useQuery({
     queryKey: jobApplicationLogsQueryKey(recentLogsQuery),
     queryFn: () => listJobApplicationLogs(recentLogsQuery),
     select: (page) => page.items,
+    enabled: can.logs,
     refetchInterval: 60_000,
   });
 
   return {
     user: auth.user,
     isAdmin,
+    can,
     connected,
     google,
     health,

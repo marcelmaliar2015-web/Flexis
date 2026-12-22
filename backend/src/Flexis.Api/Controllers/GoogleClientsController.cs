@@ -1,20 +1,22 @@
+using Flexis.Api.Access;
 using Flexis.Application.Google;
-using Microsoft.AspNetCore.Authorization;
+using Flexis.Domain.Groups;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Flexis.Api.Controllers;
 
+/// <summary>The active group's own Google Cloud clients (ADR 061); empty means it uses Flexis's.</summary>
 [ApiController]
-[Authorize(Roles = "Admin")]
+[PermissionArea(PermissionArea.Integrations)]
 [Route("api/google/clients")]
-public sealed class GoogleClientsController : ControllerBase
+public sealed class GoogleClientsController : FlexisControllerBase
 {
     [HttpGet]
     public Task<IReadOnlyList<GoogleClientItemDto>> List(
         [FromServices] IGoogleClientCredentialStore clients,
         CancellationToken cancellationToken)
     {
-        return clients.ListPublicAsync(cancellationToken);
+        return clients.ListPublicAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpPost]
@@ -23,7 +25,7 @@ public sealed class GoogleClientsController : ControllerBase
         [FromServices] IGoogleClientCredentialStore clients,
         CancellationToken cancellationToken)
     {
-        return clients.CreateAsync(request, cancellationToken);
+        return clients.CreateAsync(CurrentGroupId(), request, cancellationToken);
     }
 
     [HttpPut("{id:guid}")]
@@ -33,7 +35,7 @@ public sealed class GoogleClientsController : ControllerBase
         [FromServices] IGoogleClientCredentialStore clients,
         CancellationToken cancellationToken)
     {
-        return clients.UpdateAsync(id, request, cancellationToken);
+        return clients.UpdateAsync(CurrentGroupId(), id, request, cancellationToken);
     }
 
     [HttpDelete("{id:guid}")]
@@ -42,7 +44,7 @@ public sealed class GoogleClientsController : ControllerBase
         [FromServices] IGoogleClientCredentialStore clients,
         CancellationToken cancellationToken)
     {
-        await clients.DeleteAsync(id, cancellationToken);
+        await clients.DeleteAsync(CurrentGroupId(), id, cancellationToken);
         return NoContent();
     }
 
@@ -53,7 +55,7 @@ public sealed class GoogleClientsController : ControllerBase
         [FromServices] IGoogleClientCredentialStore clients,
         CancellationToken cancellationToken)
     {
-        await clients.MoveAsync(id, request.Direction, cancellationToken);
-        return await clients.ListPublicAsync(cancellationToken);
+        await clients.MoveAsync(CurrentGroupId(), id, request.Direction, cancellationToken);
+        return await clients.ListPublicAsync(CurrentGroupId(), cancellationToken);
     }
 }

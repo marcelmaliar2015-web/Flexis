@@ -1,6 +1,6 @@
 using Flexis.Application.Ai;
 using Flexis.Domain.Ai;
-using Flexis.Domain.Users;
+using Flexis.Domain.Groups;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -21,7 +21,7 @@ internal sealed class AiUsageEventConfiguration : IEntityTypeConfiguration<AiUsa
         builder.Property(item => item.Subject).IsRequired().HasMaxLength(AiUsageEvent.MaxSubjectLength);
         builder.Property(item => item.CostUsd).HasPrecision(18, 8);
         builder.HasIndex(item => new { item.UserId, item.OccurredAt });
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);

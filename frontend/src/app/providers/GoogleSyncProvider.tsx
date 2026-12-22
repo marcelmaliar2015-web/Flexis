@@ -13,7 +13,7 @@ import {
   getSheetRefreshSnapshot,
   subscribeSheetRefresh,
 } from "@/shared/api/sheetRefreshCoordinator";
-import { useAuth } from "@/shared/auth/AuthProvider";
+import { useAuth, usePermissions } from "@/shared/auth/AuthProvider";
 
 type GoogleSyncContextValue = {
   lastSyncedAt: number | null;
@@ -31,6 +31,9 @@ type GoogleSyncProviderProps = {
 
 export function GoogleSyncProvider({ children }: GoogleSyncProviderProps) {
   const auth = useAuth();
+  // Sheets sync reads Job Application data of the active group; skip it when that area is hidden (ADR 061).
+  const canSync = usePermissions().canView("JobApplication");
+  const signedIn = Boolean(auth.user) && canSync;
   const queryClient = useQueryClient();
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
@@ -49,7 +52,7 @@ export function GoogleSyncProvider({ children }: GoogleSyncProviderProps) {
   }, []);
 
   const refresh = useCallback(async () => {
-    if (!auth.user) {
+    if (!signedIn) {
       return;
     }
 
@@ -66,10 +69,10 @@ export function GoogleSyncProvider({ children }: GoogleSyncProviderProps) {
       setIsSyncing(false);
       setSyncProgress(0);
     }
-  }, [auth.user, queryClient]);
+  }, [signedIn, queryClient]);
 
   useEffect(() => {
-    if (!auth.user) {
+    if (!signedIn) {
       setLastSyncedAt(null);
       setFailed(false);
       setIsSyncing(false);
@@ -106,7 +109,7 @@ export function GoogleSyncProvider({ children }: GoogleSyncProviderProps) {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [auth.user, queryClient]);
+  }, [signedIn, queryClient]);
 
   const value = useMemo(
     () => ({ lastSyncedAt, failed, isSyncing, syncProgress, refresh }),

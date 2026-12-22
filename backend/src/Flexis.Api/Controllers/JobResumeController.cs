@@ -1,3 +1,5 @@
+using Flexis.Domain.Groups;
+using Flexis.Api.Access;
 using System.Security.Claims;
 using Flexis.Application.Common;
 using Flexis.Application.JobApplication;
@@ -7,15 +9,16 @@ using Microsoft.AspNetCore.Mvc;
 namespace Flexis.Api.Controllers;
 
 [ApiController]
+[PermissionArea(PermissionArea.JobApplication, ReadFrom = [PermissionArea.Automation])]
 [Route("api/job-application/resume")]
-public sealed class JobResumeController : ControllerBase
+public sealed class JobResumeController : FlexisControllerBase
 {
     [HttpGet]
     public Task<JobResumeBoardDto> Get(
         [FromServices] JobResumeService resume,
         CancellationToken cancellationToken)
     {
-        return resume.GetBoardAsync(CurrentUserId(), cancellationToken);
+        return resume.GetBoardAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpPut("owner-options")]
@@ -24,7 +27,7 @@ public sealed class JobResumeController : ControllerBase
         [FromServices] JobResumeService resume,
         CancellationToken cancellationToken)
     {
-        return resume.UpdateOwnerOptionsAsync(CurrentUserId(), request, cancellationToken);
+        return resume.UpdateOwnerOptionsAsync(CurrentGroupId(), request, cancellationToken);
     }
 
     [HttpPut("profiles/{profileId:guid}")]
@@ -34,7 +37,7 @@ public sealed class JobResumeController : ControllerBase
         [FromServices] JobResumeService resume,
         CancellationToken cancellationToken)
     {
-        return resume.UpdateProfileResumeAsync(CurrentUserId(), profileId, request, cancellationToken);
+        return resume.UpdateProfileResumeAsync(CurrentGroupId(), profileId, request, cancellationToken);
     }
 
     [HttpGet("summary")]
@@ -42,7 +45,7 @@ public sealed class JobResumeController : ControllerBase
         [FromServices] JobResumeGenerationService generation,
         CancellationToken cancellationToken)
     {
-        return generation.GetSummaryAsync(CurrentUserId(), cancellationToken);
+        return generation.GetSummaryAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpGet("profiles/{profileId:guid}/listings")]
@@ -51,7 +54,7 @@ public sealed class JobResumeController : ControllerBase
         [FromServices] JobResumeGenerationService generation,
         CancellationToken cancellationToken)
     {
-        return generation.GetListingsAsync(CurrentUserId(), profileId, cancellationToken);
+        return generation.GetListingsAsync(CurrentGroupId(), profileId, cancellationToken);
     }
 
     [HttpGet("profiles/{profileId:guid}/listings/content")]
@@ -61,7 +64,7 @@ public sealed class JobResumeController : ControllerBase
         [FromServices] JobResumeGenerationService generation,
         CancellationToken cancellationToken)
     {
-        return generation.GetContentAsync(CurrentUserId(), profileId, listingKey, cancellationToken);
+        return generation.GetContentAsync(CurrentGroupId(), profileId, listingKey, cancellationToken);
     }
 
     [HttpPost("profiles/{profileId:guid}/generate")]
@@ -71,19 +74,19 @@ public sealed class JobResumeController : ControllerBase
         [FromServices] JobResumeGenerationService generation,
         CancellationToken cancellationToken)
     {
-        return generation.StartAsync(CurrentUserId(), profileId, request, cancellationToken);
+        return generation.StartAsync(CurrentGroupId(), profileId, request, cancellationToken);
     }
 
     [HttpGet("runs")]
     public IReadOnlyList<JobResumeRunDto> ListRuns([FromServices] JobResumeGenerationService generation)
     {
-        return generation.ListRuns(CurrentUserId());
+        return generation.ListRuns(CurrentGroupId());
     }
 
     [HttpPost("runs/{runId:guid}/cancel")]
     public JobResumeRunDto CancelRun(Guid runId, [FromServices] JobResumeGenerationService generation)
     {
-        return generation.Cancel(CurrentUserId(), runId);
+        return generation.Cancel(CurrentGroupId(), runId);
     }
 
     /// <summary>
@@ -96,12 +99,5 @@ public sealed class JobResumeController : ControllerBase
     public IActionResult StylePreview(int styleId, [FromServices] JobResumeGenerationService generation)
     {
         return File(generation.RenderStylePreview(styleId), "image/png");
-    }
-
-    private Guid CurrentUserId()
-    {
-        var subject = User.FindFirstValue(ClaimTypes.NameIdentifier)
-            ?? throw new AuthenticationFailedException("Session is no longer valid.");
-        return Guid.Parse(subject);
     }
 }

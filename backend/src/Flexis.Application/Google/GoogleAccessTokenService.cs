@@ -107,7 +107,7 @@ public sealed class GoogleAccessTokenService
             return null;
         }
 
-        var clients = await _clients.ListAsync(cancellationToken);
+        var clients = await _clients.ListAsync(connection.UserId, cancellationToken);
         foreach (var client in clients)
         {
             var grant = grants.FirstOrDefault(item => item.GoogleClientCredentialId == client.Id);
@@ -159,7 +159,7 @@ public sealed class GoogleAccessTokenService
 
             var grants = await _grants.ListByConnectionIdAsync(connection.Id, cancellationToken);
             var grant = grants.FirstOrDefault(item => item.GoogleClientCredentialId == owner.ClientCredentialId);
-            var clients = await _clients.ListAsync(cancellationToken);
+            var clients = await _clients.ListAsync(connection.UserId, cancellationToken);
             var client = clients.FirstOrDefault(item => item.Id == owner.ClientCredentialId);
             if (grant is null || client is null)
             {
@@ -197,7 +197,7 @@ public sealed class GoogleAccessTokenService
             return cached;
         }
 
-        var client = await _clients.GetForConnectionAsync(connection.GoogleClientCredentialId, cancellationToken)
+        var client = await _clients.GetForConnectionAsync(connection.UserId, connection.GoogleClientCredentialId, cancellationToken)
             ?? throw new ValidationFailedException(
                 "The Google Cloud client this Gmail connection used was removed. Reconnect Gmail on Settings.");
         var refreshToken = _protector.Unprotect(connection.RefreshTokenProtected);

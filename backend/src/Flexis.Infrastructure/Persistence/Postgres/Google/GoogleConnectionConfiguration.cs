@@ -1,5 +1,5 @@
 using Flexis.Domain.Google;
-using Flexis.Domain.Users;
+using Flexis.Domain.Groups;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -25,7 +25,7 @@ internal sealed class GoogleConnectionConfiguration : IEntityTypeConfiguration<G
             .WithMany()
             .HasForeignKey(connection => connection.GoogleClientCredentialId)
             .OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(connection => connection.UserId)
             .OnDelete(DeleteBehavior.Cascade);

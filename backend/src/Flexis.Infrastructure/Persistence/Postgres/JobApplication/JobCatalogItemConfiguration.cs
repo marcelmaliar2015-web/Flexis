@@ -1,6 +1,6 @@
 using Flexis.Application.JobApplication;
 using Flexis.Domain.JobApplication;
-using Flexis.Domain.Users;
+using Flexis.Domain.Groups;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -17,7 +17,7 @@ internal sealed class JobCatalogItemConfiguration : IEntityTypeConfiguration<Job
         builder.Property(item => item.SpreadsheetId).HasMaxLength(128).IsRequired();
         builder.Property(item => item.Kind).HasConversion<string>().HasMaxLength(32);
         builder.HasIndex(item => new { item.UserId, item.Kind, item.Title }).IsUnique();
-        builder.HasOne<User>()
+        builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)
             .OnDelete(DeleteBehavior.Cascade);

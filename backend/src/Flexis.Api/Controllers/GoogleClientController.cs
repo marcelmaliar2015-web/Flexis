@@ -1,19 +1,20 @@
+using Flexis.Api.Access;
 using Flexis.Application.Google;
-using Microsoft.AspNetCore.Authorization;
+using Flexis.Domain.Groups;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Flexis.Api.Controllers;
 
 [ApiController]
-[Authorize(Roles = "Admin")]
+[PermissionArea(PermissionArea.Integrations)]
 [Route("api/google/client")]
-public sealed class GoogleClientController : ControllerBase
+public sealed class GoogleClientController : FlexisControllerBase
 {
     [HttpGet]
     public Task<GoogleClientSettingsDto> Get(
         [FromServices] IGoogleClientCredentialStore clients,
         CancellationToken cancellationToken)
     {
-        return clients.GetPublicAsync(cancellationToken);
+        return clients.GetPublicAsync(CurrentGroupId(), cancellationToken);
     }
 }

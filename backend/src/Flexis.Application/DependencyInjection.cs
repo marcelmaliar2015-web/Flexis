@@ -14,6 +14,10 @@ public static class DependencyInjection
     {
         services.AddScoped<AuthService>();
         services.AddScoped<UserManagementService>();
+        services.AddScoped<Flexis.Application.Groups.GroupAccessResolver>();
+        services.AddScoped<Flexis.Application.Groups.GroupMembersService>();
+        services.AddScoped<Flexis.Application.Groups.AdministrationService>();
+        services.AddScoped<Flexis.Application.Groups.ImpersonationService>();
         services.AddScoped<GoogleConnectionService>();
         services.AddScoped<GoogleAccessTokenService>();
         services.AddSingleton<GoogleAccessTokenRegistry>();

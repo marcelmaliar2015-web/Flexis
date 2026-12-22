@@ -90,7 +90,7 @@ export function HelpMicrosoftTab() {
                 screens; if it says you do not qualify, stay signed in and retry App registrations, or
                 use the last option below.
               </>,
-              "If another Flexis admin already saved the Microsoft client on Settings (Admin), skip steps 1 to 6. Open Settings (Mail Check) and Add Outlook only.",
+              "If your group (or the Flexis group) already has a Microsoft client on Settings (Group), skip steps 1 to 6. Open Settings (Mail Check) and Add Outlook only.",
             ]}
           />
           <Typography variant="subtitle2">Only if Microsoft still blocks New registration</Typography>
@@ -244,11 +244,11 @@ export function HelpMicrosoftTab() {
           <Typography variant="subtitle2">Do this</Typography>
           <StepActions
             items={[
-              "Sign in to Flexis as an admin.",
+              "Sign in to Flexis as an Admin of your group.",
               <>
                 Open{" "}
-                <Link component={RouterLink} to={appPaths.settings}>
-                  Settings
+                <Link component={RouterLink} to={appPaths.settingsGroupTab}>
+                  Settings → Group
                 </Link>
                 .
               </>,

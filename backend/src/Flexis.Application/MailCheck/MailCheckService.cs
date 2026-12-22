@@ -1096,18 +1096,9 @@ public sealed class MailCheckService
         return connections;
     }
 
-    private async Task<MailCheckSettings> GetOrCreateSettingsAsync(Guid userId, CancellationToken cancellationToken)
+    private Task<MailCheckSettings> GetOrCreateSettingsAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var existing = await _settings.GetByUserIdAsync(userId, cancellationToken);
-        if (existing is not null)
-        {
-            return existing;
-        }
-
-        var created = MailCheckSettings.Create(userId);
-        await _settings.AddAsync(created, cancellationToken);
-        await _settings.SaveChangesAsync(cancellationToken);
-        return created;
+        return _settings.GetOrCreateAsync(userId, cancellationToken);
     }
 
     private async Task<MailCheckSettings> GetFreshSettingsAsync(Guid userId, CancellationToken cancellationToken)
@@ -1142,7 +1133,7 @@ public sealed class MailCheckService
         var apiKeyName = settings.ApiKeyId is { } assignedId
             ? (await _aiKeys.ListOptionsAsync(userId, cancellationToken)).FirstOrDefault(key => key.Id == assignedId)?.Name
             : null;
-        var outlookAvailable = await _microsoftOAuth.IsConfiguredAsync(cancellationToken);
+        var outlookAvailable = await _microsoftOAuth.IsConfiguredAsync(userId, cancellationToken);
         var labelRules = MailCheckLabelActionRules.Resolve(settings);
         var needAction = MailCheckNeedActionLabels.Resolve(settings);
         var scanStates = await _scanStates.ListByConnectionIdsAsync(

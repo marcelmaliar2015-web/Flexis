@@ -1,0 +1,114 @@
+using Flexis.Application.Users;
+using Flexis.Domain.Groups;
+
+namespace Flexis.Application.Groups;
+
+public sealed record GroupSummaryDto(Guid Id, string Name, string Slug, GroupRole? Role, bool IsMember);
+
+public sealed record ActiveGroupDto(
+    Guid Id,
+    string Name,
+    string Slug,
+    string TimeZoneId,
+    GroupRole? Role,
+    bool IsGroupAdmin,
+    IReadOnlyDictionary<PermissionArea, AccessLevel> Permissions);
+
+public sealed record ImpersonationInfoDto(
+    Guid SessionId,
+    Guid ImpersonatorId,
+    string ImpersonatorName,
+    DateTimeOffset StartedAt,
+    DateTimeOffset ExpiresAt);
+
+/// <summary>Everything the web app needs to render for the signed-in user (GET /api/auth/me).</summary>
+public sealed record SessionDto(
+    UserDto User,
+    bool IsSuperAdmin,
+    IReadOnlyList<GroupSummaryDto> Groups,
+    ActiveGroupDto? ActiveGroup,
+    ImpersonationInfoDto? Impersonation);
+
+public sealed record MemberDto(
+    Guid UserId,
+    string Email,
+    string DisplayName,
+    bool IsActive,
+    bool IsSuperAdmin,
+    GroupRole Role,
+    IReadOnlyDictionary<PermissionArea, AccessLevel> Overrides,
+    IReadOnlyDictionary<PermissionArea, AccessLevel> Effective,
+    DateTimeOffset JoinedAt);
+
+public sealed record AddMemberRequest(string Email, GroupRole Role);
+
+public sealed record CreateMemberRequest(string Email, string DisplayName, string Password, GroupRole Role);
+
+public sealed record UpdateMemberRequest(GroupRole Role, IReadOnlyDictionary<PermissionArea, AccessLevel>? Overrides);
+
+public sealed record GroupSettingsDto(Guid Id, string Name, string Slug, string TimeZoneId, bool IsFlexis);
+
+public sealed record UpdateGroupSettingsRequest(string Name, string? TimeZoneId);
+
+public sealed record SwitchGroupRequest(Guid GroupId);
+
+// ---- Super Admin --------------------------------------------------------------------------------------------------
+
+public sealed record AdminGroupDto(
+    Guid Id,
+    string Name,
+    string Slug,
+    string TimeZoneId,
+    bool IsFlexis,
+    int MemberCount,
+    DateTimeOffset CreatedAt);
+
+public sealed record CreateGroupRequest(string Name, string? TimeZoneId);
+
+public sealed record AdminMembershipDto(Guid GroupId, string GroupName, GroupRole Role);
+
+public sealed record AdminUserDto(
+    Guid Id,
+    string Email,
+    string DisplayName,
+    bool IsActive,
+    bool IsSuperAdmin,
+    DateTimeOffset CreatedAt,
+    IReadOnlyList<AdminMembershipDto> Memberships);
+
+public sealed record AdminCreateUserRequest(
+    string Email,
+    string DisplayName,
+    string Password,
+    bool IsSuperAdmin,
+    Guid? GroupId,
+    GroupRole? Role);
+
+public sealed record AdminUpdateUserRequest(
+    string DisplayName,
+    bool IsActive,
+    bool IsSuperAdmin,
+    string? Password);
+
+public sealed record AdminSetMembershipRequest(GroupRole Role);
+
+public sealed record StartImpersonationRequest(Guid? GroupId);
+
+public sealed record ImpersonationStartDto(string AccessToken, Guid SessionId, DateTimeOffset ExpiresAt, Guid? GroupId);
+
+public sealed record ImpersonationSessionDto(
+    Guid Id,
+    Guid SuperAdminId,
+    string SuperAdminName,
+    Guid TargetUserId,
+    string TargetName,
+    Guid? GroupId,
+    string GroupName,
+    DateTimeOffset StartedAt,
+    DateTimeOffset ExpiresAt,
+    DateTimeOffset? EndedAt,
+    string Status,
+    string Ip,
+    int RequestCount);
+
+public sealed record ImpersonationEntryDto(string Method, string Path, int StatusCode, DateTimeOffset At);

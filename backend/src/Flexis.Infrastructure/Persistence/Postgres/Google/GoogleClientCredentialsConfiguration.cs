@@ -14,5 +14,10 @@ internal sealed class GoogleClientCredentialsConfiguration : IEntityTypeConfigur
         builder.Property(credentials => credentials.ClientSecretProtected).IsRequired();
         builder.Property(credentials => credentials.Label).HasMaxLength(100).IsRequired();
         builder.HasIndex(credentials => credentials.Priority);
+        builder.HasIndex(credentials => credentials.GroupId);
+        builder.HasOne<Flexis.Domain.Groups.Group>()
+            .WithMany()
+            .HasForeignKey(credentials => credentials.GroupId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

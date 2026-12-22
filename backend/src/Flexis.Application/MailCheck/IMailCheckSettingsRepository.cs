@@ -12,5 +12,8 @@ public interface IMailCheckSettingsRepository
 
     Task AddAsync(MailCheckSettings settings, CancellationToken cancellationToken);
 
+    /// <summary>The group's settings row, created on first use; safe when two requests create it at once.</summary>
+    Task<MailCheckSettings> GetOrCreateAsync(Guid userId, CancellationToken cancellationToken);
+
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }

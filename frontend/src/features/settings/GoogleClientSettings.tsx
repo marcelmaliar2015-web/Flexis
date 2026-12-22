@@ -28,6 +28,7 @@ import {
   moveGoogleClient,
   updateGoogleClient,
 } from "@/shared/api/google";
+import { useAuth, usePermissions } from "@/shared/auth/AuthProvider";
 import type { GoogleClientItem, SaveGoogleClientRequest } from "@/shared/types/google";
 
 const Panel = styled(Box)(({ theme }) => ({
@@ -82,7 +83,9 @@ export function GoogleClientSettings() {
   });
 
   const clients = clientsQuery.data ?? [];
-  const busy = moveMutation.isPending || deleteMutation.isPending;
+  const canEdit = usePermissions().canEdit("Integrations");
+  const busy = !canEdit || moveMutation.isPending || deleteMutation.isPending;
+  const isFlexisGroup = useAuth().session?.activeGroup?.slug === "flexis";
 
   return (
     <Panel>
@@ -99,7 +102,7 @@ export function GoogleClientSettings() {
               Google Sheets API enabled.
             </Typography>
           </Stack>
-          <Button sx={{ flexShrink: 0 }} onClick={() => setEditor({ mode: "create" })}>
+          <Button sx={{ flexShrink: 0 }} disabled={!canEdit} onClick={() => setEditor({ mode: "create" })}>
             Add client
           </Button>
         </Stack>
@@ -110,7 +113,11 @@ export function GoogleClientSettings() {
         ) : null}
         {clientsQuery.isError ? <Alert severity="error">{userFacingError(clientsQuery.error)}</Alert> : null}
         {clientsQuery.isSuccess && clients.length === 0 ? (
-          <Alert severity="info">No Google Cloud client saved yet. Add one to let people connect Gmail.</Alert>
+          <Alert severity="info">
+            {isFlexisGroup
+              ? "No Google Cloud client saved yet. Add one to let people connect Gmail."
+              : "This group uses the Flexis group's Google Cloud clients. Add a client to give this group its own."}
+          </Alert>
         ) : null}
         {clients.length > 0 ? (
           <Table size="small">

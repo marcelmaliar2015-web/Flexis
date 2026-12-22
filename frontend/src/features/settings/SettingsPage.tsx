@@ -12,10 +12,11 @@ import { MailCheckSettingsTab } from "@/features/mailCheck/MailCheckSettingsTab"
 import { ApiKeysSettingsTab } from "@/features/aiKeys/ApiKeysSettingsTab";
 import { AccountProfile } from "@/features/settings/AccountProfile";
 import { DesktopDevicesSettings } from "@/features/desktop/DesktopDevicesSettings";
-import { GoogleClientSettings } from "@/features/settings/GoogleClientSettings";
-import { MicrosoftClientSettings } from "@/features/settings/MicrosoftClientSettings";
-import { UsersManagement } from "@/features/settings/UsersManagement";
-import { useAuth } from "@/shared/auth/AuthProvider";
+import { AdministrationSettings } from "@/features/settings/AdministrationSettings";
+import { GroupSettingsTab } from "@/features/settings/GroupSettingsTab";
+import { MembersSettings } from "@/features/settings/MembersSettings";
+import { useAuth, usePermissions, type PermissionsView } from "@/shared/auth/AuthProvider";
+import { ViewOnlyStrip } from "@/shared/auth/AreaGate";
 
 const AccentRule = styled("span")(({ theme }) => ({
   display: "block",
@@ -25,18 +26,65 @@ const AccentRule = styled("span")(({ theme }) => ({
   backgroundColor: theme.palette.secondary.main,
 }));
 
-export type SettingsTabId = "account" | "api-keys" | "job-application" | "mail-check" | "devices" | "admin";
+export type SettingsTabId =
+  | "account"
+  | "api-keys"
+  | "job-application"
+  | "mail-check"
+  | "devices"
+  | "group"
+  | "members"
+  | "administration";
 
-const settingsTabIds: SettingsTabId[] = ["account", "api-keys", "job-application", "mail-check", "devices", "admin"];
+const settingsTabIds: SettingsTabId[] = [
+  "account",
+  "api-keys",
+  "job-application",
+  "mail-check",
+  "devices",
+  "group",
+  "members",
+  "administration",
+];
 
-function parseSettingsTab(raw: string | null, isAdmin: boolean): SettingsTabId {
-  if (raw && settingsTabIds.includes(raw as SettingsTabId)) {
-    const tab = raw as SettingsTabId;
-    if (tab === "admin" && !isAdmin) {
-      return "account";
-    }
+/** Which Settings tabs the user may open in the active group (ADR 061). */
+function tabAllowed(tab: SettingsTabId, permissions: PermissionsView, hasGroup: boolean): boolean {
+  switch (tab) {
+    case "account":
+    case "devices":
+      return true;
+    case "api-keys":
+      return hasGroup && permissions.canView("Integrations");
+    case "job-application":
+      return hasGroup && permissions.canView("JobApplication");
+    case "mail-check":
+      return hasGroup && permissions.canView("MailCheck");
+    case "group":
+      return hasGroup && permissions.canView("Integrations");
+    case "members":
+      return hasGroup && permissions.isGroupAdmin;
+    case "administration":
+      return permissions.isSuperAdmin && !permissions.isImpersonating;
+  }
+}
 
-    return tab;
+const settingsTabLabels: Record<SettingsTabId, string> = {
+  account: "Account",
+  "api-keys": "API keys",
+  "job-application": "Job Application",
+  "mail-check": "Mail Check",
+  devices: "Devices",
+  group: "Group",
+  members: "Members",
+  administration: "Administration",
+};
+
+function parseSettingsTab(raw: string | null, allowed: (tab: SettingsTabId) => boolean): SettingsTabId {
+  if (raw === "admin") {
+    return allowed("group") ? "group" : "account";
+  }
+  if (raw && settingsTabIds.includes(raw as SettingsTabId) && allowed(raw as SettingsTabId)) {
+    return raw as SettingsTabId;
   }
 
   return "account";
@@ -44,12 +92,14 @@ function parseSettingsTab(raw: string | null, isAdmin: boolean): SettingsTabId {
 
 export function SettingsPage() {
   const auth = useAuth();
-  const isAdmin = auth.user?.role === "Admin";
-  const [searchParams, setSearchParams] = useSearchParams();
-  const tabFromUrl = useMemo(
-    () => parseSettingsTab(searchParams.get("tab"), isAdmin),
-    [searchParams, isAdmin],
+  const permissions = usePermissions();
+  const hasGroup = Boolean(auth.session?.activeGroup);
+  const allowed = useMemo(
+    () => (tab: SettingsTabId) => tabAllowed(tab, permissions, hasGroup),
+    [permissions, hasGroup],
   );
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabFromUrl = useMemo(() => parseSettingsTab(searchParams.get("tab"), allowed), [searchParams, allowed]);
   const [tab, setTab] = useState<SettingsTabId>(tabFromUrl);
   const [visited, setVisited] = useState<Record<SettingsTabId, boolean>>({
     account: true,
@@ -57,7 +107,9 @@ export function SettingsPage() {
     "job-application": false,
     "mail-check": false,
     devices: false,
-    admin: false,
+    group: false,
+    members: false,
+    administration: false,
   });
 
   useEffect(() => {
@@ -66,17 +118,17 @@ export function SettingsPage() {
   }, [tabFromUrl]);
 
   useEffect(() => {
-    if (searchParams.get("google")) {
+    if (searchParams.get("google") && allowed("job-application")) {
       setTab("job-application");
       setVisited((current) => ({ ...current, "job-application": true }));
       return;
     }
 
-    if (searchParams.get("mailbox")) {
+    if (searchParams.get("mailbox") && allowed("mail-check")) {
       setTab("mail-check");
       setVisited((current) => ({ ...current, "mail-check": true }));
     }
-  }, [searchParams]);
+  }, [searchParams, allowed]);
 
   function selectTab(next: SettingsTabId) {
     setTab(next);
@@ -103,8 +155,12 @@ export function SettingsPage() {
             </Typography>
             <AccentRule />
             <Typography variant="body2" color="text.secondary">
-              Account, API keys, Job Application, Mail Check, and Devices (Flexis Desktop) settings live here
-              {isAdmin ? ", with Admin for Google Cloud, Microsoft, and users" : ""}.
+              Your account and Flexis Desktop devices, then the settings of{" "}
+              {auth.session?.activeGroup?.name ?? "your group"} you have access to
+              {permissions.isGroupAdmin ? ", including its members" : ""}.
+              {permissions.isSuperAdmin && !permissions.isImpersonating
+                ? " Administration manages every group and user."
+                : ""}
             </Typography>
           </Stack>
 
@@ -116,29 +172,29 @@ export function SettingsPage() {
             variant="scrollable"
             allowScrollButtonsMobile
           >
-            <Tab label="Account" value="account" />
-            <Tab label="API keys" value="api-keys" />
-            <Tab label="Job Application" value="job-application" />
-            <Tab label="Mail Check" value="mail-check" />
-            <Tab label="Devices" value="devices" />
-            {isAdmin ? <Tab label="Admin" value="admin" /> : null}
+            {settingsTabIds.filter(allowed).map((id) => (
+              <Tab key={id} label={settingsTabLabels[id]} value={id} />
+            ))}
           </Tabs>
 
           <Box role="tabpanel" hidden={tab !== "account"}>
             <AccountProfile />
           </Box>
-          {tab === "api-keys" || visited["api-keys"] ? (
+          {allowed("api-keys") && (tab === "api-keys" || visited["api-keys"]) ? (
             <Box role="tabpanel" hidden={tab !== "api-keys"}>
+              {permissions.canEdit("Integrations") ? null : <ViewOnlyStrip area="Integrations" />}
               <ApiKeysSettingsTab />
             </Box>
           ) : null}
-          {tab === "job-application" || visited["job-application"] ? (
+          {allowed("job-application") && (tab === "job-application" || visited["job-application"]) ? (
             <Box role="tabpanel" hidden={tab !== "job-application"}>
+              {permissions.canEdit("JobApplication") ? null : <ViewOnlyStrip area="JobApplication" />}
               <JobApplicationSettingsTab />
             </Box>
           ) : null}
-          {tab === "mail-check" || visited["mail-check"] ? (
+          {allowed("mail-check") && (tab === "mail-check" || visited["mail-check"]) ? (
             <Box role="tabpanel" hidden={tab !== "mail-check"}>
+              {permissions.canEdit("MailCheck") ? null : <ViewOnlyStrip area="MailCheck" />}
               <MailCheckSettingsTab />
             </Box>
           ) : null}
@@ -147,13 +203,19 @@ export function SettingsPage() {
               <DesktopDevicesSettings />
             </Box>
           ) : null}
-          {isAdmin && (tab === "admin" || visited.admin) ? (
-            <Box role="tabpanel" hidden={tab !== "admin"}>
-              <Stack spacing={4}>
-                <GoogleClientSettings />
-                <MicrosoftClientSettings />
-                <UsersManagement />
-              </Stack>
+          {allowed("group") && (tab === "group" || visited.group) ? (
+            <Box role="tabpanel" hidden={tab !== "group"}>
+              <GroupSettingsTab />
+            </Box>
+          ) : null}
+          {allowed("members") && (tab === "members" || visited.members) ? (
+            <Box role="tabpanel" hidden={tab !== "members"}>
+              <MembersSettings />
+            </Box>
+          ) : null}
+          {allowed("administration") && (tab === "administration" || visited.administration) ? (
+            <Box role="tabpanel" hidden={tab !== "administration"}>
+              <AdministrationSettings />
             </Box>
           ) : null}
         </Stack>

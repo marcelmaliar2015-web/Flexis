@@ -14,6 +14,7 @@ import {
   saveMicrosoftClient,
 } from "@/shared/api/microsoft";
 import { mailCheckMailboxQueryKey } from "@/shared/api/mailCheck";
+import { usePermissions } from "@/shared/auth/AuthProvider";
 
 const Panel = styled(Box)(({ theme }) => ({
   border: `1px solid ${theme.palette.divider}`,
@@ -35,10 +36,14 @@ export function MicrosoftClientSettings() {
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
+  const canEdit = usePermissions().canEdit("Integrations");
+  const inherited = clientQuery.data?.inherited === true;
+  // A group using Flexis's client starts its own from scratch: the secret is never shared.
+  const hasOwnSecret = Boolean(clientQuery.data?.hasSecret) && !inherited;
 
   useEffect(() => {
     if (clientQuery.data) {
-      setClientId(clientQuery.data.clientId);
+      setClientId(clientQuery.data.inherited ? "" : clientQuery.data.clientId);
     }
   }, [clientQuery.data]);
 
@@ -71,11 +76,16 @@ export function MicrosoftClientSettings() {
               Microsoft client
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              One Azure app for Mail Check Outlook connect. Each person still connects their own
-              mailbox on Settings (Mail Check). Create the app with Help, then paste Application ID
+              One Azure app per group for Mail Check Outlook connect. Each person still connects their
+              own mailbox on Settings (Mail Check). Create the app with Help, then paste Application ID
               and client secret here.
             </Typography>
           </Stack>
+          {inherited ? (
+            <Alert severity="info">
+              This group uses the Flexis group&apos;s Microsoft client. Save one here to give this group its own.
+            </Alert>
+          ) : null}
           {formError ? <Alert severity="error">{formError}</Alert> : null}
           {saveMutation.isSuccess ? <Alert severity="success">Microsoft client saved.</Alert> : null}
           <TextField
@@ -83,11 +93,12 @@ export function MicrosoftClientSettings() {
             value={clientId}
             onChange={(event) => setClientId(event.target.value)}
             required
+            disabled={!canEdit}
             fullWidth
           />
           <TextField
             label={
-              clientQuery.data?.hasSecret
+              hasOwnSecret
                 ? "Client secret (leave blank to keep current)"
                 : "Client secret"
             }
@@ -95,11 +106,12 @@ export function MicrosoftClientSettings() {
             autoComplete="new-password"
             value={clientSecret}
             onChange={(event) => setClientSecret(event.target.value)}
-            required={!clientQuery.data?.hasSecret}
+            disabled={!canEdit}
+            required={!hasOwnSecret}
             fullWidth
           />
           <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
-            <Button type="submit" disabled={saveMutation.isPending} loading={saveMutation.isPending}>
+            <Button type="submit" disabled={!canEdit || saveMutation.isPending} loading={saveMutation.isPending}>
               Save
             </Button>
           </Stack>
