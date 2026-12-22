@@ -41,6 +41,7 @@ public sealed class DesktopController : ControllerBase
         var name = _configuration["Desktop:ServerName"];
         return _desktop.GetInfoAsync(
             string.IsNullOrWhiteSpace(name) ? new Uri(BaseUrl).Host : name,
+            _configuration["Desktop:MinimumVersion"],
             cancellationToken);
     }
 
@@ -68,7 +69,8 @@ public sealed class DesktopController : ControllerBase
             return NoContent();
         }
 
-        var update = await _desktop.CheckUpdateAsync(currentVersion, BaseUrl, cancellationToken);
+        var update = await _desktop.CheckUpdateAsync(
+            currentVersion, BaseUrl, _configuration["Desktop:MinimumVersion"], cancellationToken);
         return update is null ? NoContent() : Ok(update);
     }
 
@@ -99,6 +101,7 @@ public sealed class DesktopController : ControllerBase
         [FromForm] string version,
         [FromForm] string? notes,
         [FromForm] string signature,
+        [FromForm] bool? critical,
         IFormFile installer,
         CancellationToken cancellationToken)
     {
@@ -113,7 +116,8 @@ public sealed class DesktopController : ControllerBase
         }
 
         await using var stream = installer.OpenReadStream();
-        await _desktop.PublishAsync(version, notes ?? string.Empty, installer.FileName, stream, signature, cancellationToken);
+        await _desktop.PublishAsync(
+            version, notes ?? string.Empty, installer.FileName, stream, signature, critical ?? false, cancellationToken);
         return NoContent();
     }
 

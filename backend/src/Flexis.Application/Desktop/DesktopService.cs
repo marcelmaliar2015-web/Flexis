@@ -29,10 +29,13 @@ public sealed class DesktopService
         _users = users;
     }
 
-    public async Task<DesktopInfoDto> GetInfoAsync(string serverName, CancellationToken cancellationToken)
+    public async Task<DesktopInfoDto> GetInfoAsync(
+        string serverName,
+        string? minimumVersion,
+        CancellationToken cancellationToken)
     {
-        var latest = (await _releases.ListAsync(cancellationToken)).FirstOrDefault();
-        return new DesktopInfoDto("Flexis", ApiVersion, serverName, latest?.Version);
+        var latest = (await _releases.ListAsync(cancellationToken)).FirstOrDefault(release => release.Channel == "stable");
+        return new DesktopInfoDto("Flexis", ApiVersion, serverName, latest?.Version, CleanMinimum(minimumVersion));
     }
 
     // ---- Pairing -------------------------------------------------------------------------------------------------
@@ -358,32 +361,60 @@ public sealed class DesktopService
                 release.PublishedAt,
                 release.FileName,
                 release.Size,
-                DownloadUrl(baseUrl, release)))
+                DownloadUrl(baseUrl, release),
+                release.Channel,
+                release.Critical))
             .ToList();
     }
 
-    /// <summary>Null when <paramref name="currentVersion"/> is the newest (or newer).</summary>
-    public async Task<DesktopUpdateDto?> CheckUpdateAsync(string currentVersion, string baseUrl, CancellationToken cancellationToken)
+    /// <summary>
+    /// The update to offer, or null. Rules (ADR 060, Versioning): never a downgrade; stable installs only get stable
+    /// releases, a pre-release install (beta channel) gets the newest of either; the update is critical when any
+    /// release newer than the running one is critical, or the running version is below <paramref name="minimumVersion"/>.
+    /// </summary>
+    public async Task<DesktopUpdateDto?> CheckUpdateAsync(
+        string currentVersion,
+        string baseUrl,
+        string? minimumVersion,
+        CancellationToken cancellationToken)
     {
-        var latest = (await _releases.ListAsync(cancellationToken)).FirstOrDefault();
-        if (latest is null
-            || !DesktopVersions.IsValid(currentVersion)
-            || DesktopVersions.Compare(latest.Version, currentVersion) <= 0)
+        if (!DesktopVersions.TryParse(currentVersion, out var running))
         {
             return null;
         }
 
+        var beta = running.Pre.Length > 0;
+        var newer = (await _releases.ListAsync(cancellationToken))
+            .Where(release => (beta || release.Channel == "stable")
+                && DesktopVersions.Compare(release.Version, currentVersion) > 0)
+            .ToList();
+        var latest = newer.FirstOrDefault();
+        if (latest is null)
+        {
+            return null;
+        }
+
+        var minimum = CleanMinimum(minimumVersion);
+        var critical = newer.Any(release => release.Critical)
+            || (minimum is not null && DesktopVersions.Compare(currentVersion, minimum) < 0);
         return new DesktopUpdateDto(
             latest.Version,
             latest.Notes,
             latest.PublishedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ"),
             DownloadUrl(baseUrl, latest),
-            latest.Signature);
+            latest.Signature,
+            critical,
+            latest.Channel,
+            minimum);
     }
 
+    private static string? CleanMinimum(string? minimumVersion) =>
+        DesktopVersions.IsValid(minimumVersion) ? minimumVersion!.Trim().TrimStart('v', 'V') : null;
+
+    /// <summary>The newest stable installer (new installs never get a pre-release).</summary>
     public async Task<string?> LatestDownloadUrlAsync(string baseUrl, CancellationToken cancellationToken)
     {
-        var latest = (await _releases.ListAsync(cancellationToken)).FirstOrDefault();
+        var latest = (await _releases.ListAsync(cancellationToken)).FirstOrDefault(release => release.Channel == "stable");
         return latest is null ? null : DownloadUrl(baseUrl, latest);
     }
 
@@ -393,6 +424,7 @@ public sealed class DesktopService
         string fileName,
         Stream installer,
         string signature,
+        bool critical,
         CancellationToken cancellationToken)
     {
         if (!DesktopVersions.IsValid(version))
@@ -410,7 +442,15 @@ public sealed class DesktopService
             throw new ValidationFailedException("The installer must be the Windows setup .exe.");
         }
 
-        await _releases.SaveAsync(version.TrimStart('v', 'V'), notes, fileName, installer, signature.Trim(), cancellationToken);
+        var clean = version.Trim().TrimStart('v', 'V');
+        var existing = (await _releases.ListAsync(cancellationToken)).FirstOrDefault(release => release.Version == clean);
+        if (existing is not null && existing.Signature != signature.Trim())
+        {
+            // A version number is published once; a different build needs a new number.
+            throw new ValidationFailedException($"Version {clean} is already published with a different build. Release a new version instead.");
+        }
+
+        await _releases.SaveAsync(clean, notes, fileName, installer, signature.Trim(), critical, cancellationToken);
     }
 
     public Stream? OpenInstaller(string version, string fileName) => _releases.OpenInstaller(version, fileName);

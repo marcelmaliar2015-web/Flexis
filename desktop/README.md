@@ -78,30 +78,58 @@ For a local Flexis API, enter `http://localhost:<port>` on the Connect screen.
 To change the icon, edit `app-icon.svg`, export a 1024×1024 PNG to `app-icon.png`, and run
 `npx tauri icon app-icon.png -o src-tauri/icons` (then delete the generated `android/` and `ios/` folders).
 
+## Versioning
+
+Flexis Desktop uses [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH[-beta.N]`.
+
+| Change | Bump | Example | What users see |
+| --- | --- | --- | --- |
+| Bug fixes, polish | `patch` | 1.2.3 → 1.2.4 | "Bug fixes" update |
+| New features, same server | `minor` | 1.2.3 → 1.3.0 | "New features" update |
+| Breaking: needs a newer server, settings removed, big redesign | `major` | 1.2.3 → 2.0.0 | "Major update" |
+| Test build | `minor --beta`, then `beta` | 1.3.0-beta.1, -beta.2 | Only apps already on a beta |
+| Security fix / server can't support old apps | add `--critical` | any | Installs at once, even with auto-update off |
+
+Rules the server enforces (ADR 060, Versioning):
+
+- Never offers a downgrade. A published version number can't be replaced with a different build: release a new one.
+- Stable apps only get stable versions. Beta apps get the newest of beta or stable, so a beta naturally ends on the
+  final release. The web download button always gives the newest stable.
+- An update is critical when any version between the running one and the newest is marked critical (so skipping
+  versions can't skip a security fix), or when the running version is below `Desktop:MinimumVersion` in the server
+  config (set that when a server change breaks old apps).
+
+The version lives in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and
+`Cargo.lock`. Don't edit them by hand: `npm run release` keeps them in sync.
+
 ## Releasing
 
-Releases are built on GitHub Actions (`.github/workflows/desktop-release.yml`, Windows runner) and uploaded
-to the Flexis server, which then offers them to installed apps.
-
-1. Push a tag. The tag message becomes the release notes shown in the app:
+1. Write what changed under `## [Unreleased]` in `CHANGELOG.md` as you work (Added / Changed / Fixed / Security).
+2. Cut the release (from `desktop/`, with a clean tree):
 
    ```bash
-   git tag -a desktop-v0.2.0 -m "• Quiet hours
-   • Faster reconnects after sleep"
-   git push origin desktop-v0.2.0
+   npm run release -- patch            # or minor | major | minor --beta | beta | stable | 2.0.0
+   npm run release -- patch --critical # security fix
+   npm run release -- minor --dry-run  # preview only
    ```
 
-   Or run the workflow manually (Actions → Desktop release → Run workflow) with a version and notes.
+   It bumps all version files, turns Unreleased into `## [X.Y.Z] - date`, commits `[RELEASE]: Flexis Desktop vX.Y.Z`
+   and creates the annotated tag `desktop-vX.Y.Z` whose message is the release notes. It never pushes.
 
-2. The workflow sets the version in `tauri.conf.json` and `Cargo.toml`, builds
-   `Flexis_<version>_x64-setup.exe` plus its `.sig`, keeps both as a workflow artifact, and posts them to
-   `POST {FLEXIS_SERVER_URL}/api/desktop/releases` with `Authorization: Publish <token>`.
+3. Build and publish, either way:
 
-3. Installed apps check `GET /api/desktop/updates/{target}/{arch}/{currentVersion}` on start and every
-   6 hours, and offer the update (or install it automatically if the user turned that on in About).
+   - **GitHub Actions:** `git push origin HEAD desktop-vX.Y.Z`. The workflow (`.github/workflows/desktop-release.yml`,
+     Windows runner) builds `Flexis_<version>_x64-setup.exe` plus its `.sig`, keeps both as a workflow artifact,
+     and posts them to `POST {FLEXIS_SERVER_URL}/api/desktop/releases` (`Authorization: Publish <token>`).
+   - **This server:** `FLEXIS_SERVER_URL=https://… npm run publish:local` cross-compiles with mingw + NSIS and
+     uploads the same way. Needs the signing key and publish token in `~/.tauri/`.
 
-The first install: download the installer from the Flexis web app, or from
-`{server}/api/desktop/download`, or from the workflow artifact.
+4. Installed apps check `GET /api/desktop/updates/{target}/{arch}/{currentVersion}` about 20 seconds after start and
+   every 6 hours. About shows the update with its type and notes; it installs automatically if the user turned that
+   on, or if it is critical.
+
+First install: the **Download** card at the bottom of the Flexis web app's left menu, Settings → Devices, or
+`{server}/api/desktop/download` (newest stable).
 
 ### Required GitHub secrets
 

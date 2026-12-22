@@ -9,7 +9,9 @@ rust-version = "1.80"
 [lib]
 # The `_lib` suffix avoids a name clash with the binary on Windows (cargo issue #8519).
 name = "flexis_desktop_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+# Desktop only: a plain library. (The template's cdylib/staticlib are for mobile, and a MinGW cdylib
+# exceeds the 65535-export limit when cross-compiling for Windows.)
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

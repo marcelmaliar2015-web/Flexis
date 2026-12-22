@@ -30,6 +30,8 @@ export type DesktopRelease = {
   fileName: string;
   size: number;
   downloadUrl: string;
+  channel: "stable" | "beta";
+  critical: boolean;
 };
 
 export const desktopDevicesQueryKey = ["desktop", "devices"] as const;

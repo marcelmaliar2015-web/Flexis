@@ -57,6 +57,7 @@ internal sealed class FileDesktopReleaseStore : IDesktopReleaseStore
         string fileName,
         Stream installer,
         string signature,
+        bool critical,
         CancellationToken cancellationToken)
     {
         var safeName = SafeFileName(fileName) ?? throw new ArgumentException("Invalid installer file name.", nameof(fileName));
@@ -78,7 +79,8 @@ internal sealed class FileDesktopReleaseStore : IDesktopReleaseStore
             DateTimeOffset.UtcNow,
             safeName,
             new FileInfo(installerPath).Length,
-            signature);
+            signature,
+            critical);
         var manifest = Path.Combine(directory, "release.json");
         await File.WriteAllTextAsync(manifest + ".partial", JsonSerializer.Serialize(release, Json), cancellationToken);
         File.Move(manifest + ".partial", manifest, overwrite: true);

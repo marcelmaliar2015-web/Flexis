@@ -63,8 +63,15 @@ jobs:
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::Invalid version '$VERSION' (expected X.Y.Z)"; exit 1
           fi
+          # `npm run release -- ... --critical` puts a [CRITICAL] first line in the tag message.
+          CRITICAL=false
+          if [ "$(printf '%s\n' "$NOTES" | head -n1)" = "[CRITICAL]" ]; then
+            CRITICAL=true
+            NOTES="$(printf '%s\n' "$NOTES" | tail -n +2)"
+          fi
           [ -n "$NOTES" ] || NOTES="Flexis Desktop $VERSION"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "critical=$CRITICAL" >> "$GITHUB_OUTPUT"
           {
             echo "notes<<FLEXIS_NOTES_EOF"
             echo "$NOTES"
@@ -139,6 +146,7 @@ jobs:
           FLEXIS_PUBLISH_TOKEN: ${{ secrets.FLEXIS_PUBLISH_TOKEN }}
           VERSION: ${{ steps.meta.outputs.version }}
           NOTES: ${{ steps.meta.outputs.notes }}
+          CRITICAL: ${{ steps.meta.outputs.critical }}
           EXE: ${{ steps.files.outputs.exe }}
           SIG: ${{ steps.files.outputs.sig }}
         run: |
@@ -155,6 +163,7 @@ jobs:
             -H "Authorization: Publish ${FLEXIS_PUBLISH_TOKEN}" \
             --form-string "version=${VERSION}" \
             --form-string "notes=${NOTES}" \
+            --form-string "critical=${CRITICAL}" \
             -F "installer=@${EXE};type=application/octet-stream" \
             --form-string "signature=$(cat "${SIG}")"
           echo "Published Flexis Desktop ${VERSION} to ${FLEXIS_SERVER_URL%/}"

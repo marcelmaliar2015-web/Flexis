@@ -67,6 +67,10 @@ export interface UpdateUi {
   total?: number | null;
   message?: string | null;
   lastChecked?: number | null;
+  /** major | minor | patch | prerelease: size of the offered update (semantic versioning). */
+  kind?: "major" | "minor" | "patch" | "prerelease" | null;
+  /** Server-marked critical update: installs even with automatic updates off. */
+  critical?: boolean;
 }
 
 export interface Bootstrap {

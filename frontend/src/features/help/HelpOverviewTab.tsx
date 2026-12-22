@@ -215,7 +215,7 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
             <ListItem disableGutters>
               <ListItemText
                 primary="Flexis Desktop (Windows app)"
-                secondary="Download it from Settings → Devices. It shows a Windows notification when Mail Check labels a new mail Schedule or Availability (pick other labels in the app's Settings), keeps a list of them, and opens a mail in Flexis with one click. To sign in, enter this server's https address in the app; it shows a code, and you approve that code on the device sign-in page here (it never asks for your password). A device can only receive notifications; sign it out in Settings → Devices at any time. The app updates itself from this server when a new version is published."
+                secondary="Download it from the card at the bottom of the left menu (or Settings → Devices); once a computer is signed in, the card shrinks to a Connected status. It shows a Windows notification when Mail Check labels a new mail Schedule or Availability (pick other labels in the app's Settings), keeps a list of them, and opens a mail in Flexis with one click. To sign in, enter this server's https address in the app; it shows a code, and you approve that code on the device sign-in page here (it never asks for your password). A device can only receive notifications; sign it out in Settings → Devices at any time. The app updates itself from this server when a new version is published: About shows whether it is a bug-fix, feature or major update, and critical (security) updates install right away."
               />
             </ListItem>
             <ListItem disableGutters>

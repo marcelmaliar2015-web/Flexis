@@ -1,6 +1,12 @@
 namespace Flexis.Application.Desktop;
 
-public sealed record DesktopInfoDto(string Product, int ApiVersion, string ServerName, string? LatestVersion);
+/// <param name="MinimumVersion">Oldest app version this server supports; older apps must update first.</param>
+public sealed record DesktopInfoDto(
+    string Product,
+    int ApiVersion,
+    string ServerName,
+    string? LatestVersion,
+    string? MinimumVersion = null);
 
 public sealed record DesktopPairStartRequest(string? DeviceName, string? Platform, string? AppVersion);
 
@@ -67,7 +73,26 @@ public sealed record DesktopMailEventDto(
 
 public sealed record DesktopRecentDto(IReadOnlyList<DesktopMailEventDto> Items, string Cursor);
 
-/// <summary>Tauri updater "dynamic server" response.</summary>
-public sealed record DesktopUpdateDto(string Version, string Notes, string Pub_date, string Url, string Signature);
+/// <summary>Tauri updater "dynamic server" response, plus Flexis fields the app reads from the raw JSON.</summary>
+/// <param name="Critical">Install without asking: the release is marked critical, or the running version is below
+/// the server's minimum supported version.</param>
+/// <param name="Channel">stable or beta.</param>
+public sealed record DesktopUpdateDto(
+    string Version,
+    string Notes,
+    string Pub_date,
+    string Url,
+    string Signature,
+    bool Critical,
+    string Channel,
+    string? MinimumVersion);
 
-public sealed record DesktopReleaseDto(string Version, string Notes, DateTimeOffset PublishedAt, string FileName, long Size, string DownloadUrl);
+public sealed record DesktopReleaseDto(
+    string Version,
+    string Notes,
+    DateTimeOffset PublishedAt,
+    string FileName,
+    long Size,
+    string DownloadUrl,
+    string Channel,
+    bool Critical);

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Badge,
   Body1,
   Button,
   Caption1,
@@ -87,6 +88,13 @@ export function AboutPage() {
     </Button>
   );
 
+  const badge =
+    update.status === "available" || working ? (
+      <Badge appearance="tint" color={update.critical ? "danger" : update.kind === "major" ? "important" : "brand"} size="small">
+        {update.critical ? "Critical" : update.kind ? kindLabel[update.kind] : "Update"}
+      </Badge>
+    ) : null;
+
   if (update.status === "upToDate" && !busy) {
     icon = <CheckmarkCircle20Filled className={s.ok} />;
     title = "You're up to date";
@@ -97,7 +105,9 @@ export function AboutPage() {
   } else if (update.status === "available") {
     icon = <ArrowCircleUp20Filled className={s.brand} />;
     title = `Update available: Flexis ${update.version}`;
-    description = "Flexis restarts to finish installing. It takes a few seconds.";
+    description = update.critical
+      ? "Important update: it installs now and Flexis restarts in a few seconds."
+      : `${updateKindText(update.kind)} Flexis restarts to finish installing. It takes a few seconds.`;
     control = (
       <Button appearance="primary" icon={<ArrowDownload20Regular />} onClick={install}>
         Install and restart
@@ -122,7 +132,10 @@ export function AboutPage() {
           <BrandMark size={56} />
           <div className={s.heroText}>
             <Text className={s.appName}>Flexis Desktop</Text>
-            <Body1 className={s.muted}>Version {state.appVersion}</Body1>
+            <Body1 className={s.muted}>
+              Version {state.appVersion}
+              {state.appVersion.includes("-") ? " (beta channel)" : ""}
+            </Body1>
             <Caption1 className={s.muted}>Notifications for Flexis Mail Check</Caption1>
           </div>
         </div>
@@ -143,7 +156,7 @@ export function AboutPage() {
           )}
           {(update.status === "available" || working) && update.notes && (
             <div className={s.progress}>
-              <Subtitle2>What's new</Subtitle2>
+              <Subtitle2>What's new {badge}</Subtitle2>
               <pre className={s.notes}>{update.notes}</pre>
             </div>
           )}
@@ -183,4 +196,21 @@ export function AboutPage() {
       <Caption1 className={s.footer}>© {new Date().getFullYear()} Flexis. Updates are signed and verified before they are installed.</Caption1>
     </Page>
   );
+}
+
+const kindLabel = { major: "Major update", minor: "New features", patch: "Bug fixes", prerelease: "Beta" } as const;
+
+function updateKindText(kind: "major" | "minor" | "patch" | "prerelease" | null | undefined): string {
+  switch (kind) {
+    case "major":
+      return "A major version with bigger changes.";
+    case "minor":
+      return "New features and improvements.";
+    case "patch":
+      return "Bug fixes and small improvements.";
+    case "prerelease":
+      return "A beta build.";
+    default:
+      return "";
+  }
 }

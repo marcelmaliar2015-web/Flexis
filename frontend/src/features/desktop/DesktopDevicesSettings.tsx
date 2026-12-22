@@ -36,7 +36,7 @@ export function DesktopDevicesSettings() {
     mutationFn: revokeDesktopDevice,
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: desktopDevicesQueryKey }),
   });
-  const latest = releasesQuery.data?.[0];
+  const latest = releasesQuery.data?.find((release) => release.channel !== "beta");
   const devices = devicesQuery.data ?? [];
 
   return (

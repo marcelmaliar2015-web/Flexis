@@ -90,6 +90,23 @@ User (JWT, the web app):
 CI (`Authorization: Publish <token>`): `POST releases` multipart `version`, `notes`, `installer` (file),
 `signature` (text). Files are stored under `Desktop:ReleasesPath`.
 
+### Versioning
+
+- Semantic Versioning `MAJOR.MINOR.PATCH[-pre]`: MAJOR for breaking changes (a newer server API, removed settings),
+  MINOR for features, PATCH for fixes. Pre-releases (`-beta.N`) sort below their release.
+- One release flow: `desktop/CHANGELOG.md` (Keep a Changelog) → `npm run release` (bumps every version file, dates
+  the changelog section, commits and tags `desktop-vX.Y.Z` with the notes as the tag message) → CI or
+  `npm run publish:local` uploads installer + minisign signature.
+- Server rules (`DesktopService.CheckUpdateAsync`): no downgrades; a version number is immutable once published (a
+  different signature for the same number is rejected); stable installs see only stable releases, pre-release
+  installs see both; the web download serves the newest stable.
+- `critical` (publish form field, stored in `release.json`): the update response says `critical: true` when any
+  release newer than the running version is critical, or the running version is below `Desktop:MinimumVersion`.
+  The app then installs without waiting for the user, even with automatic updates off. The response also returns
+  `channel` and `minimumVersion`; the app shows the bump type (major / minor / patch / beta) next to the notes.
+- The web app advertises the download in a card at the bottom of the left menu; once a device is paired, the card
+  shrinks to a "Connected" status row.
+
 ## Consequences
 
 - Windows only for now (the app code is cross-platform; macOS/Linux need their own signing and CI jobs later).

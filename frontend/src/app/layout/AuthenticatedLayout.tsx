@@ -13,6 +13,7 @@ import { jobPipelineRunMutationKey } from "@/shared/api/pipeline";
 import { appPaths } from "@/shared/config/paths";
 import { useAutomationRun } from "@/features/automation/useAutomationRun";
 import { BusyLabel } from "@/shared/ui/BusyLabel";
+import { DesktopAppPromo } from "@/features/desktop/DesktopAppPromo";
 
 const AuthenticatedRoot = styled(Box)({
   flex: 1,
@@ -28,6 +29,8 @@ const SidePanel = styled("nav")(({ theme }) => ({
   borderRight: `1px solid ${theme.palette.divider}`,
   backgroundColor: theme.palette.background.paper,
   overflowY: "auto",
+  display: "flex",
+  flexDirection: "column",
 }));
 
 const MainPane = styled("section")({
@@ -124,6 +127,9 @@ function AuthenticatedShell() {
             </ListItem>
           ))}
         </List>
+        <Box sx={{ mt: "auto", pt: 2, pb: 0.5 }}>
+          <DesktopAppPromo />
+        </Box>
       </SidePanel>
       <MainPane>
         <Outlet />

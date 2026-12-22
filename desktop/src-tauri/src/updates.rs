@@ -25,6 +25,35 @@ pub struct UpdateUi {
     pub message: Option<String>,
     /// Unix ms of the last completed check.
     pub last_checked: Option<i64>,
+    /// major | minor | patch | prerelease: how big the offered update is (semantic versioning).
+    pub kind: Option<String>,
+    /// The server marked it critical (security fix, or this version is below the supported minimum):
+    /// installed right away even when automatic updates are off.
+    pub critical: bool,
+}
+
+/// Which part of `major.minor.patch[-pre]` changed between the running and the offered version.
+fn update_kind(current: &str, next: &str) -> &'static str {
+    fn parts(v: &str) -> (Vec<u64>, bool) {
+        let v = v.trim().trim_start_matches(['v', 'V']);
+        let (core, pre) = v.split_once('-').map_or((v, false), |(c, _)| (c, true));
+        let core = core.split_once('+').map_or(core, |(c, _)| c);
+        (core.split('.').map(|n| n.parse().unwrap_or(0)).collect(), pre)
+    }
+    let (a, _) = parts(current);
+    let (b, pre) = parts(next);
+    let at = |v: &Vec<u64>, i: usize| v.get(i).copied().unwrap_or(0);
+    if at(&b, 0) != at(&a, 0) {
+        "major"
+    } else if at(&b, 1) != at(&a, 1) {
+        "minor"
+    } else if at(&b, 2) != at(&a, 2) {
+        "patch"
+    } else if pre {
+        "prerelease"
+    } else {
+        "patch"
+    }
 }
 
 fn set(app: &AppHandle, f: impl FnOnce(&mut UpdateUi)) -> UpdateUi {
@@ -105,9 +134,16 @@ pub async fn check(app: &AppHandle, automatic: bool) -> AppResult<UpdateUi> {
                 u.notes = update.body.clone().filter(|b| !b.trim().is_empty());
                 u.date = update.date.map(|d| d.to_string());
                 u.last_checked = Some(now_ms());
+                u.kind = Some(update_kind(&update.current_version, &update.version).into());
+                u.critical = update
+                    .raw_json
+                    .get("critical")
+                    .and_then(|c| c.as_bool())
+                    .unwrap_or(false);
             });
             *lock(&state.pending_update) = Some(update);
-            if automatic && state.settings().auto_install_updates {
+            // Critical updates install even when the user turned automatic updates off.
+            if ui.critical || (automatic && state.settings().auto_install_updates) {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
                     if let Err(e) = install(&app).await {
@@ -123,6 +159,8 @@ pub async fn check(app: &AppHandle, automatic: bool) -> AppResult<UpdateUi> {
             u.status = "upToDate".into();
             u.version = None;
             u.notes = None;
+            u.kind = None;
+            u.critical = false;
             u.last_checked = Some(now_ms());
         })),
         Err(e) => {
@@ -241,3 +279,17 @@ pub async fn install(_app: &AppHandle) -> AppResult<()> {
 
 #[cfg(not(desktop))]
 pub fn spawn_background_checks(_app: &AppHandle) {}
+
+#[cfg(test)]
+mod kind_tests {
+    use super::update_kind;
+
+    #[test]
+    fn classifies_semver_steps() {
+        assert_eq!(update_kind("1.2.3", "2.0.0"), "major");
+        assert_eq!(update_kind("1.2.3", "1.3.0"), "minor");
+        assert_eq!(update_kind("1.2.3", "1.2.4"), "patch");
+        assert_eq!(update_kind("1.3.0-beta.1", "1.3.0-beta.2"), "prerelease");
+        assert_eq!(update_kind("1.3.0-beta.2", "1.3.0"), "patch");
+    }
+}
