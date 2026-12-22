@@ -1,9 +1,6 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Card from "@mui/material/Card";
-import CardContent from "@mui/material/CardContent";
-import Chip from "@mui/material/Chip";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
@@ -16,13 +13,13 @@ import Switch from "@mui/material/Switch";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import TextField from "@mui/material/TextField";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Play, Workflow } from "lucide-react";
 import { useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import {
@@ -37,7 +34,12 @@ import { formatDateTime } from "@/shared/time/formatTime";
 import { useTimeZone } from "@/shared/time/useTimeZone";
 import { usePermissions } from "@/shared/auth/AuthProvider";
 import type { AutomationRun, PipelineAutomation, PipelineAutomationWrite } from "@/shared/types/automation";
+import { Inset, Note } from "@/features/automation/automationUi";
 import { useAutomationRun } from "@/features/automation/useAutomationRun";
+import { DataTableFrame, EmptyState, ErrorState, PrimaryCell, SectionCard, StatusChip, TableEmptyRow, TableSkeleton } from "@/ui/page";
+import type { StatusTone } from "@/ui/status";
+
+const visuallyHidden = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" } as const;
 
 type PendingChange = {
   pipeline: PipelineAutomation;
@@ -133,103 +135,103 @@ export function PipelineAutomationCard() {
   const lastRun = data?.lastRun ?? null;
 
   return (
-    <Card>
-      <CardContent>
-        <Stack spacing={2}>
-          <Stack
-            direction={{ xs: "column", md: "row" }}
-            spacing={1.5}
-            sx={{ justifyContent: "space-between", alignItems: { md: "flex-start" } }}
+    <SectionCard
+      title="Pipelines"
+      icon={<Workflow size={18} />}
+      description={
+        <>
+          Each run copies new rows from the source tab onto the profile&apos;s main tab (the same as Update), then
+          queues resumes for rows that have no resume yet. Locked rows and rows whose last attempt failed are skipped.
+          Generated resumes appear on{" "}
+          <Link component={RouterLink} to={appPaths.jobApplication}>
+            Job Application → Pipeline
+          </Link>
+          .
+        </>
+      }
+      actions={
+        <>
+          <StatusChip status={`${enabledCount} of ${pipelines.length} automatic`} tone={enabledCount > 0 ? "green" : "gray"} />
+          <Button
+            startIcon={<Play size={15} />}
+            disabled={busy || pipelines.length === 0}
+            loading={runMutation.isPending}
+            onClick={() => askRun(pipelines, true, "every pipeline")}
           >
-            <Stack spacing={0.5}>
-              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                <Typography variant="h6" component="h2">
-                  Pipelines
-                </Typography>
-                <Chip
-                  size="small"
-                  color={enabledCount > 0 ? "success" : "default"}
-                  variant={enabledCount > 0 ? "filled" : "outlined"}
-                  label={`${enabledCount} of ${pipelines.length} automatic`}
-                />
-              </Stack>
-              <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 820 }}>
-                Each run copies new rows from the source tab onto the profile&apos;s main tab (the same as Update), then
-                queues resumes for rows that have no resume yet. Locked rows and rows whose last attempt failed are
-                skipped. Runs happen on the server, so they continue when Flexis is closed. Generated resumes appear
-                on <Link component={RouterLink} to={appPaths.jobApplication}>Job Application → Operations</Link>.
-              </Typography>
-            </Stack>
-            <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
-              <Button
-                disabled={busy || pipelines.length === 0}
-                onClick={() => askRun(pipelines, true, "every pipeline")}
-              >
-                Run all now
+            Run all now
+          </Button>
+        </>
+      }
+    >
+      <Box sx={{ display: "grid", gap: 2 }}>
+        {error ? (
+          <Alert severity="error" onClose={() => setError(null)}>
+            {error}
+          </Alert>
+        ) : null}
+
+        {running ? <RunProgress run={running} /> : null}
+
+        {!running && lastRun ? (
+          <Alert
+            severity={lastRun.outcome === "failed" ? "error" : lastRun.outcome === "warning" ? "warning" : "success"}
+            action={
+              <Button color="inherit" size="small" variant="text" onClick={() => setShowLastDetails((open) => !open)}>
+                {showLastDetails ? "Hide details" : "Details"}
               </Button>
-            </Stack>
-          </Stack>
+            }
+          >
+            <Typography variant="body2">
+              {lastRun.finishedAt ? `${formatDateTime(lastRun.finishedAt, timeZone)} · ` : ""}
+              {lastRun.message}
+            </Typography>
+            {showLastDetails ? <RunItems run={lastRun} /> : null}
+          </Alert>
+        ) : null}
 
-          {error ? (
-            <Alert severity="error" onClose={() => setError(null)}>
-              {error}
-            </Alert>
-          ) : null}
-          {query.isError ? <Alert severity="error">Could not load pipeline automation.</Alert> : null}
-
-          {running ? <RunProgress run={running} /> : null}
-
-          {!running && lastRun ? (
-            <Alert
-              severity={lastRun.outcome === "failed" ? "error" : lastRun.outcome === "warning" ? "warning" : "success"}
-              action={
-                <Button color="inherit" size="small" variant="text" onClick={() => setShowLastDetails((open) => !open)}>
-                  {showLastDetails ? "Hide details" : "Details"}
-                </Button>
-              }
-            >
-              <Typography variant="body2">
-                {lastRun.finishedAt ? `${formatDateTime(lastRun.finishedAt, timeZone)} · ` : ""}
-                {lastRun.message}
-              </Typography>
-              {showLastDetails ? <RunItems run={lastRun} /> : null}
-            </Alert>
-          ) : null}
-
-          <TableContainer sx={{ border: 1, borderColor: "divider", borderRadius: 1 }}>
-            <Table size="small">
+        {query.isError ? (
+          <DataTableFrame>
+            <ErrorState compact message="Could not load pipeline automation." onRetry={() => void query.refetch()} retrying={query.isFetching} />
+          </DataTableFrame>
+        ) : query.isPending ? (
+          <DataTableFrame>
+            <TableSkeleton rows={3} columns={5} />
+          </DataTableFrame>
+        ) : (
+          <DataTableFrame>
+            <Table size="small" sx={{ minWidth: 900 }}>
               <TableHead>
                 <TableRow>
-                  <TableCell>Pipeline</TableCell>
-                  <TableCell>Automatic</TableCell>
-                  <TableCell>How often</TableCell>
-                  <TableCell>What to do</TableCell>
-                  <TableCell>Next run</TableCell>
-                  <TableCell>Last run</TableCell>
-                  <TableCell align="right" />
+                  <TableCell align="left">Pipeline</TableCell>
+                  <TableCell align="left">Automatic</TableCell>
+                  <TableCell align="left">How often</TableCell>
+                  <TableCell align="left">What to do</TableCell>
+                  <TableCell align="left">Last run</TableCell>
+                  <TableCell align="right">
+                    <Box component="span" sx={visuallyHidden}>
+                      Actions
+                    </Box>
+                  </TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
-                {query.isPending ? (
-                  <TableRow>
-                    <TableCell colSpan={7}>
-                      <Typography variant="body2" color="text.secondary">
-                        Loading…
-                      </Typography>
-                    </TableCell>
-                  </TableRow>
-                ) : pipelines.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={7}>
-                      <Typography variant="body2" color="text.secondary">
-                        No pipeline rows yet. Create one on{" "}
-                        <Link component={RouterLink} to={appPaths.jobApplication}>
-                          Job Application → Operations
-                        </Link>
-                        .
-                      </Typography>
-                    </TableCell>
-                  </TableRow>
+                {pipelines.length === 0 ? (
+                  <TableEmptyRow colSpan={6}>
+                    <EmptyState
+                      compact
+                      icon={Workflow}
+                      title="No pipelines yet"
+                      description={
+                        <>
+                          Create one on{" "}
+                          <Link component={RouterLink} to={appPaths.jobApplication}>
+                            Job Application → Pipeline
+                          </Link>
+                          .
+                        </>
+                      }
+                    />
+                  </TableEmptyRow>
                 ) : (
                   pipelines.map((pipeline) => {
                     const saving =
@@ -237,15 +239,13 @@ export function PipelineAutomationCard() {
                     const inRun = running?.items.find((item) => item.pipelineId === pipeline.pipelineId);
                     return (
                       <TableRow key={pipeline.pipelineId} hover>
-                        <TableCell sx={{ minWidth: 220 }}>
-                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                            {pipeline.profileTitle}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary">
-                            from {pipeline.sourceTitle} · {pipeline.locationName}
-                          </Typography>
-                        </TableCell>
-                        <TableCell>
+                        <PrimaryCell
+                          sx={{ width: 190, maxWidth: 190 }}
+                          secondary={`from ${pipeline.sourceTitle} · ${pipeline.locationName}`}
+                        >
+                          {pipeline.profileTitle}
+                        </PrimaryCell>
+                        <TableCell align="left">
                           <Switch
                             checked={pipeline.enabled}
                             disabled={saving}
@@ -253,14 +253,15 @@ export function PipelineAutomationCard() {
                             slotProps={{ input: { "aria-label": `Automatic runs for ${pipeline.profileTitle}` } }}
                           />
                         </TableCell>
-                        <TableCell>
+                        <TableCell align="left">
                           <TextField
                             select
                             size="small"
                             value={pipeline.intervalHours}
                             disabled={saving}
                             onChange={(event) => change(pipeline, { intervalHours: Number(event.target.value) })}
-                            sx={{ minWidth: 150 }}
+                            sx={{ minWidth: 140 }}
+                            slotProps={{ htmlInput: { "aria-label": `How often for ${pipeline.profileTitle}` } }}
                           >
                             {(data?.intervalOptions ?? []).map((hours) => (
                               <MenuItem key={hours} value={hours}>
@@ -268,8 +269,21 @@ export function PipelineAutomationCard() {
                               </MenuItem>
                             ))}
                           </TextField>
+                          <Box sx={{ mt: 0.5, minHeight: 18, display: "flex", alignItems: "center" }}>
+                            {inRun ? (
+                              <StatusChip status="Running now" tone="sky" />
+                            ) : pipeline.enabled && pipeline.nextRunAt ? (
+                              <Typography variant="caption" sx={{ color: "text.secondary", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                                Next {formatDateTime(pipeline.nextRunAt, timeZone)}
+                              </Typography>
+                            ) : (
+                              <Typography variant="caption" sx={{ color: "text.secondary" }}>
+                                Off
+                              </Typography>
+                            )}
+                          </Box>
                         </TableCell>
-                        <TableCell>
+                        <TableCell align="left">
                           <TextField
                             select
                             size="small"
@@ -278,34 +292,23 @@ export function PipelineAutomationCard() {
                             onChange={(event) =>
                               change(pipeline, { generateResumes: event.target.value === "generate" })
                             }
-                            sx={{ minWidth: 230 }}
+                            sx={{ minWidth: 200 }}
+                            slotProps={{ htmlInput: { "aria-label": `What to do for ${pipeline.profileTitle}` } }}
                           >
                             <MenuItem value="generate">Update + generate resumes</MenuItem>
                             <MenuItem value="update">Update only</MenuItem>
                           </TextField>
                         </TableCell>
-                        <TableCell sx={{ whiteSpace: "nowrap" }}>
-                          {inRun ? (
-                            <Chip size="small" color="info" label="Running now" />
-                          ) : pipeline.enabled && pipeline.nextRunAt ? (
-                            <Typography variant="body2">{formatDateTime(pipeline.nextRunAt, timeZone)}</Typography>
-                          ) : (
-                            <Typography variant="body2" color="text.secondary">
-                              Off
-                            </Typography>
-                          )}
-                        </TableCell>
-                        <TableCell sx={{ maxWidth: 320 }}>
+                        <TableCell align="left" sx={{ width: 210, maxWidth: 210 }}>
                           <LastRunCell pipeline={pipeline} timeZone={timeZone} />
                         </TableCell>
                         <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                           <Button
                             size="small"
                             variant="outlined"
+                            startIcon={<Play size={14} />}
                             disabled={busy}
-                            onClick={() =>
-                              askRun([pipeline], pipeline.generateResumes, pipeline.profileTitle)
-                            }
+                            onClick={() => askRun([pipeline], pipeline.generateResumes, pipeline.profileTitle)}
                           >
                             Run now
                           </Button>
@@ -316,19 +319,19 @@ export function PipelineAutomationCard() {
                 )}
               </TableBody>
             </Table>
-          </TableContainer>
-          <Typography variant="caption" color="text.secondary">
-            Changes save as soon as you make them. Turning a schedule on (or changing how often) starts the countdown
-            from now; use Run now to run right away. At most {data?.maxResumesPerRun ?? 200} resumes per profile are
-            queued in one run; the rest follow on the next run.
-          </Typography>
-        </Stack>
-      </CardContent>
+          </DataTableFrame>
+        )}
+        <Note>
+          {scheduleSentence(pipelines)} Changes save as soon as you make them. Turning a schedule on (or changing how
+          often) starts the countdown from now; use Run now to run right away. At most {data?.maxResumesPerRun ?? 200}{" "}
+          resumes per profile are queued in one run; the rest follow on the next run.
+        </Note>
+      </Box>
 
       <Dialog open={pendingChange !== null} onClose={() => setPendingChange(null)} fullWidth maxWidth="xs">
         <DialogTitle>Generate resumes automatically?</DialogTitle>
         <DialogContent>
-          <Typography variant="body2">
+          <Typography variant="body2" color="textSecondary">
             {pendingChange
               ? `${pendingChange.pipeline.profileTitle} already has ${pendingChange.waiting} row(s) without a resume. The first automatic run will queue resumes for them too (up to ${data?.maxResumesPerRun ?? 200}), which uses your AI key.`
               : ""}
@@ -358,8 +361,27 @@ export function PipelineAutomationCard() {
         onCancel={() => setRunConfirm(null)}
         onStart={startRun}
       />
-    </Card>
+    </SectionCard>
   );
+}
+
+/** "Runs every 6 hours (2 pipelines) and every 12 hours (1 pipeline)." — a readable summary of the schedules. */
+function scheduleSentence(pipelines: PipelineAutomation[]): string {
+  const enabled = pipelines.filter((item) => item.enabled);
+  if (pipelines.length === 0) return "";
+  if (enabled.length === 0) return "No pipeline runs on its own yet.";
+  const byInterval = new Map<number, number>();
+  for (const item of enabled) byInterval.set(item.intervalHours, (byInterval.get(item.intervalHours) ?? 0) + 1);
+  const parts = [...byInterval.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([hours, count]) => {
+      const every = intervalLabel(hours).toLowerCase();
+      return byInterval.size === 1 && count === enabled.length && enabled.length === pipelines.length
+        ? every
+        : `${every} (${count} pipeline${count === 1 ? "" : "s"})`;
+    });
+  const joined = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+  return `Runs ${joined}.`;
 }
 
 export function RunConfirmDialog({
@@ -380,7 +402,7 @@ export function RunConfirmDialog({
       <DialogTitle>{confirm?.generateResumes ? "Update and generate" : "Update"}</DialogTitle>
       <DialogContent>
         <Stack spacing={1.5}>
-          <Typography variant="body2">
+          <Typography variant="body2" color="textSecondary">
             {confirm
               ? `Copies new source rows onto the main tab for ${confirm.label}${
                   confirm.generateResumes
@@ -390,13 +412,13 @@ export function RunConfirmDialog({
               : ""}
           </Typography>
           {confirm?.generateResumes ? (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               {confirm.waiting > 0
                 ? `${confirm.waiting} row(s) are waiting now, plus any new rows this update adds. Up to ${maxResumes} per profile in one run.`
                 : `New rows this update adds get a resume. Up to ${maxResumes} per profile in one run.`}
             </Typography>
           ) : null}
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             It runs on the server; you can leave this page.
           </Typography>
         </Stack>
@@ -405,8 +427,8 @@ export function RunConfirmDialog({
         <Button variant="text" onClick={onCancel} disabled={starting}>
           Cancel
         </Button>
-        <Button loading={starting} disabled={starting} onClick={() => confirm && onStart(confirm)}>
-          Start
+        <Button loading={starting} disabled={starting} startIcon={<Play size={15} />} onClick={() => confirm && onStart(confirm)}>
+          Start run
         </Button>
       </DialogActions>
     </Dialog>
@@ -418,31 +440,31 @@ export type { RunConfirm };
 function LastRunCell({ pipeline, timeZone }: { pipeline: PipelineAutomation; timeZone: string }) {
   if (!pipeline.lastRunAt) {
     return (
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" color="textSecondary">
         Never
       </Typography>
     );
   }
 
-  const color = pipeline.lastStatus === "failed" ? "error" : pipeline.lastStatus === "warning" ? "warning" : "success";
+  const tone = pipeline.lastStatus === "failed" ? "red" : pipeline.lastStatus === "warning" ? "amber" : "green";
   const label = pipeline.lastStatus === "failed" ? "Failed" : pipeline.lastStatus === "warning" ? "Check" : "OK";
   return (
     <Tooltip title={pipeline.lastMessage || ""}>
-      <Stack spacing={0.25}>
-        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-          <Chip size="small" color={color} label={label} />
-          <Typography variant="caption" color="text.secondary">
+      <Box sx={{ display: "grid", gap: "2px", minWidth: 0 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <StatusChip status={label} tone={tone} />
+          <Typography variant="caption" color="textSecondary" sx={{ fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
             {formatDateTime(pipeline.lastRunAt, timeZone)}
           </Typography>
-        </Stack>
+        </Box>
         <Typography
           variant="caption"
-          color="text.secondary"
+          color="textSecondary"
           sx={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}
         >
           {pipeline.lastMessage}
         </Typography>
-      </Stack>
+      </Box>
     </Tooltip>
   );
 }
@@ -450,60 +472,49 @@ function LastRunCell({ pipeline, timeZone }: { pipeline: PipelineAutomation; tim
 export function RunProgress({ run }: { run: AutomationRun }) {
   const finished = run.items.filter((item) => item.state !== "pending" && item.state !== "updating").length;
   return (
-    <Box sx={{ border: 1, borderColor: "info.light", borderRadius: 1, p: 1.5 }}>
-      <Stack spacing={1}>
-        <Typography variant="body2" sx={{ fontWeight: 600 }}>
-          {run.trigger === "schedule" ? "Scheduled run" : "Run"} in progress · {finished} of {run.items.length}{" "}
-          pipeline(s) updated
+    <Inset tone="info">
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+        <StatusChip status={run.trigger === "schedule" ? "Scheduled run" : "Run"} tone="sky" />
+        <Typography variant="body2" sx={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
+          In progress · {finished} of {run.items.length} pipeline(s) updated
         </Typography>
-        <LinearProgress
-          variant={run.state === "queued" ? "indeterminate" : "determinate"}
-          value={run.items.length === 0 ? 0 : (finished / run.items.length) * 100}
-        />
-        <Typography variant="body2" color="text.secondary">
-          {run.message}
-        </Typography>
-        <RunItems run={run} />
-      </Stack>
-    </Box>
+      </Box>
+      <LinearProgress
+        aria-label="Run progress"
+        variant={run.state === "queued" ? "indeterminate" : "determinate"}
+        value={run.items.length === 0 ? 0 : (finished / run.items.length) * 100}
+      />
+      <Typography variant="body2" color="textSecondary">
+        {run.message}
+      </Typography>
+      <RunItems run={run} />
+    </Inset>
   );
 }
 
+const runItemStates: Record<string, { label: string; tone: StatusTone }> = {
+  updating: { label: "Updating", tone: "sky" },
+  pending: { label: "Waiting", tone: "gray" },
+  failed: { label: "Failed", tone: "red" },
+  warning: { label: "Check", tone: "amber" },
+  done: { label: "Done", tone: "green" },
+};
+
 function RunItems({ run }: { run: AutomationRun }) {
   return (
-    <Stack spacing={0.5} sx={{ mt: 0.5 }}>
-      {run.items.map((item) => (
-        <Stack key={item.pipelineId} direction="row" spacing={1} sx={{ alignItems: "baseline" }}>
-          <Chip
-            size="small"
-            variant="outlined"
-            color={
-              item.state === "failed"
-                ? "error"
-                : item.state === "warning"
-                  ? "warning"
-                  : item.state === "done"
-                    ? "success"
-                    : "default"
-            }
-            label={
-              item.state === "updating"
-                ? "Updating"
-                : item.state === "pending"
-                  ? "Waiting"
-                  : item.state === "failed"
-                    ? "Failed"
-                    : item.state === "warning"
-                      ? "Check"
-                      : "Done"
-            }
-          />
-          <Typography variant="body2">
-            <strong>{item.label}</strong>
-            {item.message ? ` · ${item.message}` : ""}
-          </Typography>
-        </Stack>
-      ))}
-    </Stack>
+    <Box sx={{ display: "grid", gap: 0.75, mt: 0.5 }}>
+      {run.items.map((item) => {
+        const state = runItemStates[item.state] ?? runItemStates.done;
+        return (
+          <Box key={item.pipelineId} sx={{ display: "flex", alignItems: "baseline", gap: 1 }}>
+            <StatusChip status={state.label} tone={state.tone} />
+            <Typography variant="body2">
+              <strong>{item.label}</strong>
+              {item.message ? ` · ${item.message}` : ""}
+            </Typography>
+          </Box>
+        );
+      })}
+    </Box>
   );
 }

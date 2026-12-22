@@ -1,19 +1,15 @@
 import Alert from "@mui/material/Alert";
-import Avatar from "@mui/material/Avatar";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
-import DialogTitle from "@mui/material/DialogTitle";
 import MenuItem from "@mui/material/MenuItem";
 import Stack from "@mui/material/Stack";
 import Tab from "@mui/material/Tab";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Tabs from "@mui/material/Tabs";
@@ -21,8 +17,9 @@ import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
+import { useTheme } from "@mui/material/styles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { LogOut, MonitorSmartphone, ShieldCheck, UserMinus, UserPlus, Users } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { userFacingError } from "@/shared/api/errors";
 import {
@@ -51,22 +48,8 @@ import {
   type MemberDto,
   type PermissionArea,
 } from "@/shared/types/groups";
-
-const Panel = styled(Box)(({ theme }) => ({
-  border: `1px solid ${theme.palette.divider}`,
-  backgroundColor: theme.palette.background.paper,
-  borderRadius: theme.shape.borderRadius,
-  overflow: "hidden",
-}));
-
-const MemberAvatar = styled(Avatar)(({ theme }) => ({
-  width: 34,
-  height: 34,
-  fontSize: "0.82rem",
-  fontWeight: 600,
-  backgroundColor: theme.palette.primary.light,
-  color: theme.palette.primary.contrastText,
-}));
+import { ConfirmDialog, DialogHeading, MutedText, PersonCell, accessTones, roleTones, useAccessToggleSx } from "@/features/settings/adminUi";
+import { DataTableFrame, EmptyState, ErrorState, Field, LabeledControl, RowActionsMenu, SectionCard, StatusChip, TableEmptyRow, TableSkeleton } from "@/ui/page";
 
 export const roleDescriptions: Record<GroupRole, string> = {
   Admin: "Everything in the group, including members and permissions.",
@@ -74,40 +57,20 @@ export const roleDescriptions: Record<GroupRole, string> = {
   Viewer: "Looks at everything except Integrations; cannot change anything.",
 };
 
-const levelColors: Record<AccessLevel, "default" | "primary" | "success"> = {
-  Hidden: "default",
-  View: "primary",
-  Edit: "success",
-};
-
 function AccessSummary({ member }: { member: MemberDto }) {
   const changed = permissionAreas.filter((area) => member.overrides[area] !== undefined);
   if (member.role === "Admin") {
-    return (
-      <Typography variant="caption" color="text.secondary">
-        Full access
-      </Typography>
-    );
+    return <MutedText>Full access</MutedText>;
   }
   if (changed.length === 0) {
-    return (
-      <Typography variant="caption" color="text.secondary">
-        {member.role} defaults
-      </Typography>
-    );
+    return <MutedText>{member.role} defaults</MutedText>;
   }
   return (
-    <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
+    <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
       {changed.map((area) => (
-        <Chip
-          key={area}
-          size="small"
-          variant="outlined"
-          color={levelColors[member.effective[area]]}
-          label={`${permissionAreaLabels[area]}: ${member.effective[area]}`}
-        />
+        <StatusChip key={area} tone={accessTones[member.effective[area]]} status={`${permissionAreaLabels[area]}: ${member.effective[area]}`} />
       ))}
-    </Stack>
+    </Box>
   );
 }
 
@@ -136,164 +99,131 @@ export function MembersSettings() {
   const members = membersQuery.data ?? [];
 
   return (
-    <Stack spacing={2}>
-      <Stack direction="row" spacing={2} sx={{ alignItems: "flex-start", justifyContent: "space-between" }}>
-        <Stack spacing={0.5}>
-          <Typography variant="h6" component="h2">
-            Members of {groupName}
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Each member has a role (Admin, User, Viewer). Change single areas with Permissions: Hidden removes
-            the page, View lets them look, Edit lets them change things.
-          </Typography>
-        </Stack>
-        <Button sx={{ flexShrink: 0 }} disabled={readOnly} onClick={() => setAdding(true)}>
-          Add member
-        </Button>
-      </Stack>
-      {readOnly ? (
-        <Alert severity="info">Members cannot be changed while you are viewing as someone else.</Alert>
-      ) : null}
-      {membersQuery.isError ? <Alert severity="error">Members could not be loaded.</Alert> : null}
-      <Panel>
-        <TableContainer>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell align="left">Member</TableCell>
-                <TableCell align="left">Role</TableCell>
-                <TableCell align="left">Access</TableCell>
-                <TableCell align="left">Joined</TableCell>
-                <TableCell align="right">Actions</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {membersQuery.isPending ? (
+    <Box sx={{ display: "grid", gap: 2 }}>
+      <SectionCard
+        flush
+        icon={<Users size={18} />}
+        title={`Members of ${groupName}`}
+        description="Each member has a role (Admin, User, Viewer). Change single areas with Permissions: Hidden removes the page, View lets them look, Edit lets them change things."
+        actions={
+          <Button startIcon={<UserPlus size={16} />} disabled={readOnly} onClick={() => setAdding(true)}>
+            Add member
+          </Button>
+        }
+      >
+        {readOnly ? (
+          <Box sx={{ px: 2.5, pt: 2 }}>
+            <Alert severity="info">Members cannot be changed while you are viewing as someone else.</Alert>
+          </Box>
+        ) : null}
+        {membersQuery.isError ? (
+          <ErrorState compact title="Members could not be loaded" message="Check your connection and try again." onRetry={() => void membersQuery.refetch()} retrying={membersQuery.isFetching} />
+        ) : membersQuery.isPending ? (
+          <TableSkeleton rows={4} columns={5} />
+        ) : (
+          <Box sx={{ overflowX: "auto" }}>
+            <Table size="small" sx={{ minWidth: 720 }}>
+              <TableHead>
                 <TableRow>
-                  <TableCell align="left" colSpan={5}>
-                    <Typography variant="body2" color="text.secondary">
-                      Loading members…
-                    </Typography>
+                  <TableCell align="left">Member</TableCell>
+                  <TableCell align="left">Role</TableCell>
+                  <TableCell align="left">Access</TableCell>
+                  <TableCell align="left">Joined</TableCell>
+                  <TableCell align="right" sx={{ width: 56 }}>
+                    <Box component="span" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>
+                      Actions
+                    </Box>
                   </TableCell>
                 </TableRow>
-              ) : null}
-              {members.map((member) => {
-                const isSelf = member.userId === session?.user.id;
-                return (
-                  <TableRow key={member.userId} hover>
-                    <TableCell align="left">
-                      <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
-                        <MemberAvatar>{userInitials(member)}</MemberAvatar>
-                        <Stack spacing={0} sx={{ minWidth: 0 }}>
-                          <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
-                            {member.displayName}
-                            {isSelf ? " (you)" : ""}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary" noWrap>
-                            {member.email}
-                          </Typography>
-                        </Stack>
-                      </Stack>
-                    </TableCell>
-                    <TableCell align="left">
-                      <Stack direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
-                        <Chip
-                          size="small"
-                          label={member.role}
-                          color={member.role === "Admin" ? "primary" : "default"}
-                          variant={member.role === "Admin" ? "filled" : "outlined"}
+              </TableHead>
+              <TableBody>
+                {members.length === 0 ? (
+                  <TableEmptyRow colSpan={5}>
+                    <EmptyState compact animated={false} icon={Users} title="No members yet" description="Add someone who already signs in to Flexis, or create a new account." />
+                  </TableEmptyRow>
+                ) : null}
+                {members.map((member) => {
+                  const isSelf = member.userId === session?.user.id;
+                  const pinnedToFlexis = member.isSuperAdmin && session?.activeGroup?.slug === "flexis";
+                  return (
+                    <TableRow key={member.userId} hover>
+                      <TableCell align="left" sx={{ maxWidth: 280 }}>
+                        <PersonCell initials={userInitials(member)} name={`${member.displayName}${isSelf ? " (you)" : ""}`} secondary={member.email} />
+                      </TableCell>
+                      <TableCell align="left">
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, flexWrap: "wrap" }}>
+                          <StatusChip status={member.role} tone={roleTones[member.role]} />
+                          {member.isSuperAdmin ? <StatusChip status="Super Admin" tone="violet" /> : null}
+                          {!member.isActive ? <StatusChip status="Inactive" tone="amber" /> : null}
+                        </Box>
+                      </TableCell>
+                      <TableCell align="left">
+                        <AccessSummary member={member} />
+                      </TableCell>
+                      <TableCell align="left">
+                        <MutedText>{formatDateMedium(member.joinedAt, timeZone)}</MutedText>
+                      </TableCell>
+                      <TableCell align="right">
+                        <RowActionsMenu
+                          label={`Actions for ${member.displayName}`}
+                          actions={[
+                            { id: "permissions", label: "Permissions", icon: ShieldCheck, disabled: readOnly, onSelect: () => setEditing(member) },
+                            { id: "devices", label: "Devices", icon: MonitorSmartphone, onSelect: () => setDevicesOf(member) },
+                            {
+                              id: "remove",
+                              label: pinnedToFlexis ? "Remove (Super Admins always stay in Flexis)" : "Remove from group",
+                              icon: UserMinus,
+                              danger: true,
+                              disabled: readOnly || isSelf || pinnedToFlexis,
+                              onSelect: () => setRemoving(member),
+                            },
+                          ]}
                         />
-                        {member.isSuperAdmin ? <Chip size="small" color="secondary" label="Super Admin" /> : null}
-                        {!member.isActive ? <Chip size="small" color="warning" label="Inactive" /> : null}
-                      </Stack>
-                    </TableCell>
-                    <TableCell align="left">
-                      <AccessSummary member={member} />
-                    </TableCell>
-                    <TableCell align="left">
-                      <Typography variant="caption" color="text.secondary">
-                        {formatDateMedium(member.joinedAt, timeZone)}
-                      </Typography>
-                    </TableCell>
-                    <TableCell align="right">
-                      <Stack direction="row" spacing={0.5} sx={{ justifyContent: "flex-end" }}>
-                        <Button size="small" variant="text" disabled={readOnly} onClick={() => setEditing(member)}>
-                          Permissions
-                        </Button>
-                        <Button size="small" variant="text" onClick={() => setDevicesOf(member)}>
-                          Devices
-                        </Button>
-                        <Button
-                          size="small"
-                          variant="text"
-                          color="error"
-                          disabled={readOnly || isSelf || (member.isSuperAdmin && session?.activeGroup?.slug === "flexis")}
-                          title={
-                            member.isSuperAdmin && session?.activeGroup?.slug === "flexis"
-                              ? "Super Admins always stay in Flexis"
-                              : undefined
-                          }
-                          onClick={() => setRemoving(member)}
-                        >
-                          Remove
-                        </Button>
-                      </Stack>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Panel>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </Box>
+        )}
+      </SectionCard>
 
       {adding ? <AddMemberDialog onClose={() => setAdding(false)} /> : null}
       {editing ? <PermissionEditorDialog member={editing} onClose={() => setEditing(null)} /> : null}
       {devicesOf ? <MemberDevicesDialog member={devicesOf} onClose={() => setDevicesOf(null)} /> : null}
       {removing ? (
-        <Dialog open onClose={() => !removeMutation.isPending && setRemoving(null)} fullWidth maxWidth="xs">
-          <DialogTitle>Remove {removing.displayName}?</DialogTitle>
-          <DialogContent>
-            <Typography variant="body2">
-              They lose access to {groupName}. Their account and the group&apos;s data stay; you can add them again
-              later.
-            </Typography>
-          </DialogContent>
-          <DialogActions>
-            <Button variant="text" disabled={removeMutation.isPending} onClick={() => setRemoving(null)}>
-              Cancel
-            </Button>
-            <Button
-              color="error"
-              loading={removeMutation.isPending}
-              disabled={removeMutation.isPending}
-              onClick={() => removeMutation.mutate(removing.userId)}
-            >
-              Remove
-            </Button>
-          </DialogActions>
-        </Dialog>
+        <ConfirmDialog
+          title={`Remove ${removing.displayName}?`}
+          confirmLabel="Remove member"
+          pending={removeMutation.isPending}
+          onClose={() => setRemoving(null)}
+          onConfirm={() => removeMutation.mutate(removing.userId)}
+        >
+          They lose access to {groupName}. Their account and the group&apos;s data stay; you can add them again later.
+        </ConfirmDialog>
       ) : null}
-    </Stack>
+    </Box>
   );
 }
 
 function RoleSelect({ value, onChange }: { value: GroupRole; onChange: (role: GroupRole) => void }) {
   return (
-    <TextField
-      select
-      label="Role"
-      value={value}
-      onChange={(event) => onChange(event.target.value as GroupRole)}
-      helperText={roleDescriptions[value]}
-      fullWidth
-    >
-      {groupRoles.map((role) => (
-        <MenuItem key={role} value={role}>
-          {role}
-        </MenuItem>
-      ))}
-    </TextField>
+    <LabeledControl label="Role" helper={roleDescriptions[value]}>
+      <TextField
+        select
+        value={value}
+        onChange={(event) => onChange(event.target.value as GroupRole)}
+        slotProps={{ htmlInput: { "aria-label": "Role" } }}
+        fullWidth
+      >
+        {groupRoles.map((role) => (
+          <MenuItem key={role} value={role}>
+            {role}
+          </MenuItem>
+        ))}
+      </TextField>
+    </LabeledControl>
   );
 }
 
@@ -327,45 +257,33 @@ function AddMemberDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog open onClose={() => !mutation.isPending && onClose()} fullWidth maxWidth="sm">
       <Box component="form" onSubmit={submit}>
-        <DialogTitle>Add member</DialogTitle>
+        <DialogHeading
+          title="Add member"
+          description={
+            mode === "existing"
+              ? "Add someone who already signs in to Flexis. They will see this group in their group switcher."
+              : "Create a sign-in for a new person. Share the password with them; they can change it in Account."
+          }
+        />
         <DialogContent>
-          <Stack spacing={2} sx={{ pt: 0.5 }}>
-            <Tabs value={mode} onChange={(_event, next: "existing" | "new") => setMode(next)}>
+          <Stack spacing={2.5}>
+            <Tabs value={mode} onChange={(_event, next: "existing" | "new") => setMode(next)} aria-label="Account type">
               <Tab value="existing" label="Existing account" />
               <Tab value="new" label="New account" />
             </Tabs>
-            <Typography variant="body2" color="text.secondary">
-              {mode === "existing"
-                ? "Add someone who already signs in to Flexis. They will see this group in their group switcher."
-                : "Create a sign-in for a new person. Share the password with them; they can change it in Account."}
-            </Typography>
             {error ? <Alert severity="error">{error}</Alert> : null}
-            <TextField
-              label="Email"
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              required
-              fullWidth
-            />
+            <Field label="Email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoFocus />
             {mode === "new" ? (
               <>
-                <TextField
-                  label="Display name"
-                  value={displayName}
-                  onChange={(event) => setDisplayName(event.target.value)}
-                  required
-                  fullWidth
-                />
-                <TextField
+                <Field label="Display name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} required />
+                <Field
                   label="Password"
                   type="password"
                   autoComplete="new-password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  helperText="8 or more characters, with a letter and a digit."
+                  helper="8 or more characters, with a letter and a digit."
                   required
-                  fullWidth
                 />
               </>
             ) : null}
@@ -377,7 +295,7 @@ function AddMemberDialog({ onClose }: { onClose: () => void }) {
             Cancel
           </Button>
           <Button type="submit" loading={mutation.isPending} disabled={mutation.isPending}>
-            {mode === "existing" ? "Add" : "Create and add"}
+            {mode === "existing" ? "Add member" : "Create and add"}
           </Button>
         </DialogActions>
       </Box>
@@ -385,33 +303,9 @@ function AddMemberDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-const toggleTones: Record<AccessLevel, { bg: string; fg: string }> = {
-  Hidden: { bg: "#5C6672", fg: "#FFFFFF" },
-  View: { bg: "#1C3F66", fg: "#FFFFFF" },
-  Edit: { bg: "#2E7D32", fg: "#FFFFFF" },
-};
-
-function toggleSx(level: AccessLevel) {
-  const tone = toggleTones[level];
-  return {
-    px: 1.5,
-    minWidth: 68,
-    "&.Mui-selected, &.Mui-selected:hover": { backgroundColor: tone.bg, color: tone.fg },
-    "&.Mui-selected.Mui-disabled": { opacity: 0.6, color: tone.fg },
-  };
-}
-
-const AreaRow = styled(Box)(({ theme }) => ({
-  display: "grid",
-  gridTemplateColumns: "minmax(0, 1fr) auto",
-  alignItems: "center",
-  gap: theme.spacing(2),
-  padding: theme.spacing(1.25, 0),
-  borderBottom: `1px solid ${theme.palette.divider}`,
-  "&:last-of-type": { borderBottom: 0 },
-}));
-
 export function PermissionEditorDialog({ member, onClose }: { member: MemberDto; onClose: () => void }) {
+  const theme = useTheme();
+  const toggleSx = useAccessToggleSx();
   const queryClient = useQueryClient();
   const [role, setRole] = useState<GroupRole>(member.role);
   const [levels, setLevels] = useState<Record<PermissionArea, AccessLevel>>(() => ({ ...member.effective }));
@@ -448,36 +342,37 @@ export function PermissionEditorDialog({ member, onClose }: { member: MemberDto;
 
   return (
     <Dialog open onClose={() => !mutation.isPending && onClose()} fullWidth maxWidth="sm">
-      <DialogTitle>
-        Permissions for {member.displayName}
-        <Typography variant="body2" color="text.secondary">
-          {member.email}
-        </Typography>
-      </DialogTitle>
+      <DialogHeading title={`Permissions for ${member.displayName}`} description={member.email} />
       <DialogContent>
-        <Stack spacing={2} sx={{ pt: 1 }}>
+        <Stack spacing={2.5}>
           {error ? <Alert severity="error">{error}</Alert> : null}
           <RoleSelect value={role} onChange={changeRole} />
           {isAdminRole ? (
             <Alert severity="info">Admins have Edit access to every area; per-area changes do not apply.</Alert>
           ) : null}
-          <Box data-testid="permission-editor">
-            {permissionAreas.map((area) => {
+          <Box data-testid="permission-editor" sx={{ border: `1px solid ${theme.palette.divider}`, borderRadius: "12px", px: 2 }}>
+            {permissionAreas.map((area, index) => {
               const level = isAdminRole ? "Edit" : levels[area];
               const isDefault = level === defaultAccess(role, area);
               return (
-                <AreaRow key={area}>
-                  <Stack spacing={0.25} sx={{ minWidth: 0 }}>
-                    <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {permissionAreaLabels[area]}
-                      </Typography>
-                      {isDefault ? null : <Chip size="small" color="secondary" variant="outlined" label="Changed" />}
-                    </Stack>
-                    <Typography variant="caption" color="text.secondary">
-                      {permissionAreaHints[area]}
-                    </Typography>
-                  </Stack>
+                <Box
+                  key={area}
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: { xs: "1fr", sm: "minmax(0, 1fr) auto" },
+                    alignItems: "center",
+                    gap: { xs: 1, sm: 2 },
+                    py: 1.5,
+                    borderTop: index === 0 ? 0 : `1px solid ${theme.palette.divider}`,
+                  }}
+                >
+                  <Box sx={{ minWidth: 0 }}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                      <Typography sx={{ fontSize: 13.5, fontWeight: 600 }}>{permissionAreaLabels[area]}</Typography>
+                      {isDefault ? null : <StatusChip status="Changed" tone="violet" plain />}
+                    </Box>
+                    <Typography sx={{ fontSize: 12.5, color: "text.secondary", mt: "2px" }}>{permissionAreaHints[area]}</Typography>
+                  </Box>
                   <ToggleButtonGroup
                     size="small"
                     exclusive
@@ -500,7 +395,7 @@ export function PermissionEditorDialog({ member, onClose }: { member: MemberDto;
                       Edit
                     </ToggleButton>
                   </ToggleButtonGroup>
-                </AreaRow>
+                </Box>
               );
             })}
           </Box>
@@ -516,7 +411,7 @@ export function PermissionEditorDialog({ member, onClose }: { member: MemberDto;
           Cancel
         </Button>
         <Button loading={mutation.isPending} disabled={mutation.isPending} onClick={() => mutation.mutate()}>
-          Save
+          Save permissions
         </Button>
       </DialogActions>
     </Dialog>
@@ -541,66 +436,71 @@ function MemberDevicesDialog({ member, onClose }: { member: MemberDto; onClose: 
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="md">
-      <DialogTitle>Flexis Desktop devices of {member.displayName}</DialogTitle>
+      <DialogHeading
+        title={`Flexis Desktop devices of ${member.displayName}`}
+        description="Signing a device out stops its notifications right away. They can pair it again from Settings → Devices."
+      />
       <DialogContent>
-        <Stack spacing={2}>
-          <Typography variant="body2" color="text.secondary">
-            Signing a device out stops its notifications right away. They can pair it again from Settings → Devices.
-          </Typography>
-          {devicesQuery.isSuccess && devices.length === 0 ? (
-            <Alert severity="info">No paired devices.</Alert>
-          ) : null}
-          {devices.length > 0 ? (
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell align="left">Device</TableCell>
-                  <TableCell align="left">Status</TableCell>
-                  <TableCell align="left">Last seen</TableCell>
-                  <TableCell align="right">Actions</TableCell>
+        <DataTableFrame>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell align="left">Device</TableCell>
+                <TableCell align="left">Status</TableCell>
+                <TableCell align="left">Last seen</TableCell>
+                <TableCell align="right">Actions</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {devicesQuery.isPending ? (
+                <TableEmptyRow colSpan={4}>
+                  <Typography sx={{ fontSize: 13, color: "text.secondary", py: 2 }}>Loading devices…</Typography>
+                </TableEmptyRow>
+              ) : null}
+              {devicesQuery.isError ? (
+                <TableEmptyRow colSpan={4}>
+                  <ErrorState compact title="Devices could not be loaded" message="Try again in a moment." onRetry={() => void devicesQuery.refetch()} />
+                </TableEmptyRow>
+              ) : null}
+              {devicesQuery.isSuccess && devices.length === 0 ? (
+                <TableEmptyRow colSpan={4}>
+                  <EmptyState compact animated={false} icon={MonitorSmartphone} title="No paired devices" description="Devices appear here once Flexis Desktop is paired." />
+                </TableEmptyRow>
+              ) : null}
+              {devices.map((device) => (
+                <TableRow key={device.id} hover>
+                  <TableCell align="left">
+                    <Typography sx={{ fontSize: 13.5, fontWeight: 600 }}>{device.name}</Typography>
+                    <Typography sx={{ fontSize: 12, color: "text.secondary" }}>
+                      {device.platform} · v{device.appVersion}
+                    </Typography>
+                  </TableCell>
+                  <TableCell align="left">
+                    <StatusChip status={device.online ? "Online" : "Offline"} tone={device.online ? "green" : "gray"} />
+                  </TableCell>
+                  <TableCell align="left">
+                    <MutedText>{device.lastSeenAt ? formatDateTime(device.lastSeenAt, timeZone) : "Never"}</MutedText>
+                  </TableCell>
+                  <TableCell align="right">
+                    <Button
+                      size="small"
+                      variant="text"
+                      color="error"
+                      startIcon={<LogOut size={14} />}
+                      disabled={readOnly || revokeMutation.isPending}
+                      onClick={() => revokeMutation.mutate(device.id)}
+                    >
+                      Sign out
+                    </Button>
+                  </TableCell>
                 </TableRow>
-              </TableHead>
-              <TableBody>
-                {devices.map((device) => (
-                  <TableRow key={device.id}>
-                    <TableCell align="left">
-                      <Typography variant="body2">{device.name}</Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {device.platform} · v{device.appVersion}
-                      </Typography>
-                    </TableCell>
-                    <TableCell align="left">
-                      <Chip
-                        size="small"
-                        color={device.online ? "success" : "default"}
-                        label={device.online ? "Online" : "Offline"}
-                      />
-                    </TableCell>
-                    <TableCell align="left">
-                      <Typography variant="caption" color="text.secondary">
-                        {device.lastSeenAt ? formatDateTime(device.lastSeenAt, timeZone) : "Never"}
-                      </Typography>
-                    </TableCell>
-                    <TableCell align="right">
-                      <Button
-                        size="small"
-                        variant="text"
-                        color="error"
-                        disabled={readOnly || revokeMutation.isPending}
-                        onClick={() => revokeMutation.mutate(device.id)}
-                      >
-                        Sign out
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          ) : null}
-        </Stack>
+              ))}
+            </TableBody>
+          </Table>
+        </DataTableFrame>
       </DialogContent>
       <DialogActions>
-        <Button variant="text" onClick={onClose}>
+        <Button variant="outlined" onClick={onClose}>
           Close
         </Button>
       </DialogActions>

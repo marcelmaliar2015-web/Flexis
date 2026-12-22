@@ -1,16 +1,14 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
-import Stack from "@mui/material/Stack";
-import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
+import { useTheme } from "@mui/material/styles";
+import { Copy, Inbox, Mail, Plus, Unplug } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Panel } from "@/features/mailCheck/mailCheckLayout";
 import { formatMailboxScanStatus, providerLabel } from "@/features/mailCheck/mailCheckUi";
 import { copyText } from "@/features/help/helpUi";
+import { ConfirmDialog } from "@/features/jobApplication/jobApplicationUi";
 import {
   disconnectMailCheckMailbox,
   getMailCheckMailbox,
@@ -23,23 +21,7 @@ import { appPaths } from "@/shared/config/paths";
 import { formatDateTimeMedium } from "@/shared/time/formatTime";
 import { useTimeZone } from "@/shared/time/useTimeZone";
 import type { MailCheckMailboxItem } from "@/shared/types/mailCheck";
-
-const ProviderCard = styled(Box)(({ theme }) => ({
-  border: `1px solid ${theme.palette.divider}`,
-  borderRadius: theme.shape.borderRadius,
-  padding: theme.spacing(2),
-}));
-
-const MailboxRow = styled(Box)(({ theme }) => ({
-  border: `1px solid ${theme.palette.divider}`,
-  borderRadius: theme.shape.borderRadius,
-  padding: theme.spacing(1.5, 2),
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: theme.spacing(2),
-  flexWrap: "wrap",
-}));
+import { Bone, SectionCard, StatusChip } from "@/ui/page";
 
 function mailboxNotice(
   result: string | null,
@@ -61,12 +43,14 @@ function mailboxNotice(
 }
 
 export function MailCheckMailboxCard() {
+  const theme = useTheme();
   const timeZone = useTimeZone();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [notice, setNotice] = useState<ReturnType<typeof mailboxNotice>>(null);
   const [disconnectingId, setDisconnectingId] = useState<string | null>(null);
+  const [confirmDisconnect, setConfirmDisconnect] = useState<{ id: string; label: string } | null>(null);
 
   const mailboxQuery = useQuery({
     queryKey: mailCheckMailboxQueryKey,
@@ -139,110 +123,97 @@ export function MailCheckMailboxCard() {
   const mailboxes = mailboxQuery.data?.mailboxes ?? [];
   const outlookAvailable = mailboxQuery.data?.outlookAvailable === true;
 
+  const providerCard = { border: `1px solid ${theme.palette.divider}`, borderRadius: "10px", p: 2, display: "grid", gap: 1.25, alignContent: "start", flex: 1, minWidth: 0 } as const;
+
   return (
-    <Panel>
-      <Stack spacing={2}>
-        <Stack
-          direction="row"
-          spacing={2}
-          sx={{ alignItems: "flex-start", justifyContent: "space-between" }}
-        >
-          <Stack spacing={0.5}>
-            <Typography variant="h6" component="h2">
-              Mailboxes
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Connect any number of Gmail and Outlook accounts. Check all and Inbox use every
-              connected mailbox. Job Application Gmail stays separate for sheets and pipeline.
-            </Typography>
-          </Stack>
-          {mailboxes.length > 0 ? (
-            <Chip color="success" label={`${mailboxes.length} connected`} />
-          ) : (
-            <Chip label="None connected" />
-          )}
-        </Stack>
-        {notice ? <Alert severity={notice.severity}>{notice.text}</Alert> : null}
-        {mailboxes.length > 0 ? (
-          <Stack spacing={1}>
-            {mailboxes.map((mailbox: MailCheckMailboxItem) => (
-              <MailboxRow key={mailbox.id}>
-                <Stack spacing={0.25} sx={{ minWidth: 0 }}>
-                  <Typography variant="body2">
-                    {providerLabel(mailbox.provider)} · {mailbox.email}
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    Connected {formatDateTimeMedium(mailbox.connectedAt, timeZone)} ·{" "}
-                    {formatMailboxScanStatus(mailbox, timeZone)}
-                  </Typography>
-                </Stack>
-                <Button
-                  variant="outlined"
-                  disabled={disconnectMutation.isPending}
-                  loading={disconnectingId === mailbox.id}
-                  onClick={() => disconnectMutation.mutate(mailbox.id)}
-                >
-                  Disconnect
-                </Button>
-              </MailboxRow>
-            ))}
-          </Stack>
-        ) : null}
-        <Stack direction={{ xs: "column", md: "row" }} spacing={2}>
-          <ProviderCard sx={{ flex: 1 }}>
-            <Stack spacing={1.5}>
-              <Typography variant="subtitle1">Gmail</Typography>
-              <Typography variant="body2" color="text.secondary">
-                Uses Gmail labels and stars. Add another Gmail account any time.
-              </Typography>
-              <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }}>
-                <Button
-                  disabled={connectGmailMutation.isPending}
-                  loading={connectGmailMutation.isPending}
-                  onClick={() => connectGmailMutation.mutate()}
-                >
+    <>
+      <SectionCard
+        icon={<Inbox size={17} />}
+        title="Mailboxes"
+        description="Connect any number of Gmail and Outlook accounts. Check all and Pinned use every connected mailbox; Job Application Gmail stays separate."
+        actions={mailboxes.length > 0 ? <StatusChip status={`${mailboxes.length} connected`} tone="green" /> : mailboxQuery.isPending ? null : <StatusChip status="None connected" tone="gray" />}
+      >
+        <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 2 }}>
+          {notice ? <Alert severity={notice.severity} onClose={() => setNotice(null)}>{notice.text}</Alert> : null}
+          {mailboxQuery.isPending ? (
+            <Bone height={56} radius={10} />
+          ) : mailboxes.length > 0 ? (
+            <Box component="ul" aria-label="Connected mailboxes" sx={{ listStyle: "none", m: 0, p: 0, border: `1px solid ${theme.palette.divider}`, borderRadius: "10px", "& > li + li": { borderTop: `1px solid ${theme.palette.divider}` } }}>
+              {mailboxes.map((mailbox: MailCheckMailboxItem) => (
+                <Box component="li" key={mailbox.id} sx={{ display: "flex", alignItems: "center", gap: 1.5, px: 2, py: 1.5, flexWrap: "wrap" }}>
+                  <Box aria-hidden sx={{ width: 32, height: 32, borderRadius: "8px", display: "grid", placeItems: "center", bgcolor: theme.palette.surface.subtle, color: "text.secondary", flexShrink: 0 }}>
+                    <Mail size={16} />
+                  </Box>
+                  <Box sx={{ minWidth: 0, flex: { xs: "1 1 calc(100% - 48px)", sm: 1 } }}>
+                    <Box sx={{ fontSize: 14, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                      {providerLabel(mailbox.provider)} · {mailbox.email}
+                    </Box>
+                    <Box sx={{ fontSize: 12.5, color: "text.secondary" }}>
+                      Connected {formatDateTimeMedium(mailbox.connectedAt, timeZone)} · {formatMailboxScanStatus(mailbox, timeZone)}
+                    </Box>
+                  </Box>
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    color="error"
+                    startIcon={<Unplug size={14} />}
+                    disabled={disconnectMutation.isPending}
+                    loading={disconnectingId === mailbox.id}
+                    onClick={() => setConfirmDisconnect({ id: mailbox.id, label: `${providerLabel(mailbox.provider)} · ${mailbox.email}` })}
+                  >
+                    Disconnect
+                  </Button>
+                </Box>
+              ))}
+            </Box>
+          ) : null}
+          <Box sx={{ display: "flex", flexDirection: { xs: "column", md: "row" }, gap: 1.5 }}>
+            <Box sx={providerCard}>
+              <Box sx={{ fontSize: 14, fontWeight: 650 }}>Gmail</Box>
+              <Box sx={{ fontSize: 13, color: "text.secondary" }}>Uses Gmail labels and stars. Add another Gmail account any time.</Box>
+              <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+                <Button size="small" startIcon={<Plus size={15} />} disabled={connectGmailMutation.isPending} loading={connectGmailMutation.isPending} onClick={() => connectGmailMutation.mutate()}>
                   Add Gmail
                 </Button>
-                <Button
-                  variant="outlined"
-                  disabled={copyGmailUrlMutation.isPending}
-                  loading={copyGmailUrlMutation.isPending}
-                  onClick={() => copyGmailUrlMutation.mutate()}
-                >
+                <Button size="small" variant="outlined" startIcon={<Copy size={14} />} disabled={copyGmailUrlMutation.isPending} loading={copyGmailUrlMutation.isPending} onClick={() => copyGmailUrlMutation.mutate()}>
                   Copy URL
                 </Button>
-              </Stack>
-            </Stack>
-          </ProviderCard>
-          <ProviderCard sx={{ flex: 1, opacity: outlookAvailable ? 1 : 0.72 }}>
-            <Stack spacing={1.5}>
-              <Typography variant="subtitle1">Outlook</Typography>
-              <Typography variant="body2" color="text.secondary">
+              </Box>
+            </Box>
+            <Box sx={{ ...providerCard, opacity: outlookAvailable ? 1 : 0.75 }}>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                <Box sx={{ fontSize: 14, fontWeight: 650 }}>Outlook</Box>
+                {!outlookAvailable ? <StatusChip status="Setup needed" tone="gray" /> : null}
+              </Box>
+              <Box sx={{ fontSize: 13, color: "text.secondary" }}>
                 {outlookAvailable
                   ? "Uses Outlook categories and inbox pin. Add Microsoft 365 or Outlook.com accounts."
                   : "An admin must save the Microsoft client on Settings before Add Outlook is available."}
-              </Typography>
-              <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap" }}>
-                <Button
-                  disabled={!outlookAvailable || connectOutlookMutation.isPending}
-                  loading={connectOutlookMutation.isPending}
-                  onClick={() => connectOutlookMutation.mutate()}
-                >
+              </Box>
+              <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+                <Button size="small" startIcon={<Plus size={15} />} disabled={!outlookAvailable || connectOutlookMutation.isPending} loading={connectOutlookMutation.isPending} onClick={() => connectOutlookMutation.mutate()}>
                   Add Outlook
                 </Button>
-                <Button
-                  variant="outlined"
-                  disabled={!outlookAvailable || copyOutlookUrlMutation.isPending}
-                  loading={copyOutlookUrlMutation.isPending}
-                  onClick={() => copyOutlookUrlMutation.mutate()}
-                >
+                <Button size="small" variant="outlined" startIcon={<Copy size={14} />} disabled={!outlookAvailable || copyOutlookUrlMutation.isPending} loading={copyOutlookUrlMutation.isPending} onClick={() => copyOutlookUrlMutation.mutate()}>
                   Copy URL
                 </Button>
-              </Stack>
-            </Stack>
-          </ProviderCard>
-        </Stack>
-      </Stack>
-    </Panel>
+              </Box>
+            </Box>
+          </Box>
+        </Box>
+      </SectionCard>
+      <ConfirmDialog
+        open={confirmDisconnect !== null}
+        title="Disconnect mailbox?"
+        description={confirmDisconnect ? `${confirmDisconnect.label} stops being checked. Mail already in it is not changed, and you can connect it again any time.` : undefined}
+        confirmLabel="Disconnect"
+        pending={disconnectMutation.isPending}
+        onClose={() => setConfirmDisconnect(null)}
+        onConfirm={() => {
+          if (!confirmDisconnect) return;
+          disconnectMutation.mutate(confirmDisconnect.id, { onSettled: () => setConfirmDisconnect(null) });
+        }}
+      />
+    </>
   );
 }

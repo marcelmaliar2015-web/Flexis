@@ -24,11 +24,10 @@ import TableHead from "@mui/material/TableHead";
 
 import TableRow from "@mui/material/TableRow";
 
-import Typography from "@mui/material/Typography";
 
 import { Link as RouterLink } from "react-router-dom";
 
-import { Panel } from "@/features/help/helpUi";
+import { ArticleIntro, HelpArticle, HelpSection } from "@/features/help/helpUi";
 
 import type { HelpTabValue } from "@/features/help/helpTabs";
 
@@ -47,18 +46,9 @@ type HelpMailCheckTabProps = {
 export function HelpMailCheckTab({ onOpenTab }: HelpMailCheckTabProps) {
 
   return (
+    <HelpArticle id="mailCheck">
 
-    <Stack spacing={2}>
-
-      <Stack spacing={0.5}>
-
-        <Typography variant="h6" component="h2">
-
-          Mail Check
-
-        </Typography>
-
-        <Typography variant="body2" color="text.secondary">
+      <ArticleIntro title="Mail Check">
 
           Auto-triage Gmail or Outlook for interview work. Connect any number of mailboxes on Settings (Mail Check).
 
@@ -66,19 +56,9 @@ export function HelpMailCheckTab({ onOpenTab }: HelpMailCheckTabProps) {
 
           Classification uses the OpenAI or Claude API key assigned to Mail Check on Settings → API keys.
 
-        </Typography>
+        </ArticleIntro>
 
-      </Stack>
-
-      <Panel>
-
-        <Stack spacing={1.5}>
-
-          <Typography variant="h6" component="h2">
-
-            Before you start
-
-          </Typography>
+      <HelpSection title="Before you start">
 
           <List disablePadding>
 
@@ -140,19 +120,9 @@ export function HelpMailCheckTab({ onOpenTab }: HelpMailCheckTabProps) {
 
           ) : null}
 
-        </Stack>
+        </HelpSection>
 
-      </Panel>
-
-      <Panel>
-
-        <Stack spacing={1.5}>
-
-          <Typography variant="h6" component="h2">
-
-            Tabs
-
-          </Typography>
+      <HelpSection title="Tabs">
 
           <TableContainer>
 
@@ -254,19 +224,9 @@ export function HelpMailCheckTab({ onOpenTab }: HelpMailCheckTabProps) {
 
           </TableContainer>
 
-        </Stack>
+        </HelpSection>
 
-      </Panel>
-
-      <Panel>
-
-        <Stack spacing={1.5}>
-
-          <Typography variant="h6" component="h2">
-
-            What Flexis does
-
-          </Typography>
+      <HelpSection title="What Flexis does">
 
           <List disablePadding>
 
@@ -339,19 +299,9 @@ export function HelpMailCheckTab({ onOpenTab }: HelpMailCheckTabProps) {
 
           </List>
 
-        </Stack>
+        </HelpSection>
 
-      </Panel>
-
-      <Panel>
-
-        <Stack spacing={1.5}>
-
-          <Typography variant="h6" component="h2">
-
-            Connect flow
-
-          </Typography>
+      <HelpSection title="Connect flow">
 
           <List disablePadding>
 
@@ -405,11 +355,9 @@ export function HelpMailCheckTab({ onOpenTab }: HelpMailCheckTabProps) {
 
           </Alert>
 
-        </Stack>
+        </HelpSection>
 
-      </Panel>
-
-    </Stack>
+    </HelpArticle>
 
   );
 

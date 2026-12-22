@@ -3,11 +3,10 @@ import Link from "@mui/material/Link";
 import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
 import ListItemText from "@mui/material/ListItemText";
-import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import type { ReactNode } from "react";
 import { Link as RouterLink } from "react-router-dom";
-import { ExternalLink, Panel, RedirectUriBlock, outlookRedirectUri } from "@/features/help/helpUi";
+import { ArticleIntro, ExternalLink, HelpArticle, HelpSection, HelpSubheading, outlookRedirectUri, RedirectUriBlock } from "@/features/help/helpUi";
 import { appPaths } from "@/shared/config/paths";
 
 const permissionNames = [
@@ -40,16 +39,11 @@ function StepActions({ items }: { items: ReactNode[] }) {
 
 export function HelpMicrosoftTab() {
   return (
-    <Stack spacing={2}>
-      <Stack spacing={0.5}>
-        <Typography variant="h6" component="h2">
-          Microsoft setup
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
+    <HelpArticle id="microsoft">
+      <ArticleIntro title="Microsoft setup">
           Follow steps 1 to 8 in order. Do not skip ahead. Steps 1 to 5 are in Azure. Step 6 is
           Flexis Settings. Step 8 connects your Outlook mailbox in Mail Check.
-        </Typography>
-      </Stack>
+        </ArticleIntro>
       <Alert severity="info">
         Microsoft Graph Outlook mail is not a paid or metered mail API. Flexis does not ask you to
         buy a Microsoft Graph plan. You only register a free app, sign in with OAuth, and use your
@@ -59,16 +53,12 @@ export function HelpMicrosoftTab() {
         Goal: unlock Connect Outlook. Steps 1 to 5 are free Azure app setup. Step 6 pastes Application
         ID and secret into Flexis Settings. Step 8 connects your Outlook mailbox on Mail Check.
       </Alert>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            1. Open a directory in Azure Portal
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
+      <HelpSection title="1. Open a directory in Azure Portal">
+          <Typography variant="body2" color="textSecondary">
             Goal: App registrations must run inside a directory. This is free account setup with
             Microsoft, not a Graph payment plan. Skip this tab if you use Gmail only.
           </Typography>
-          <Typography variant="subtitle2">Do this first (no payment setup)</Typography>
+          <HelpSubheading>Do this first (no payment setup)</HelpSubheading>
           <StepActions
             items={[
               <>
@@ -93,8 +83,8 @@ export function HelpMicrosoftTab() {
               "If your group (or the Flexis group) already has a Microsoft client on Settings (Group), skip steps 1 to 6. Open Settings (Mail Check) and Add Outlook only.",
             ]}
           />
-          <Typography variant="subtitle2">Only if Microsoft still blocks New registration</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <HelpSubheading>Only if Microsoft still blocks New registration</HelpSubheading>
+          <Typography variant="body2" color="textSecondary">
             Some personal accounts must create an Azure directory through Microsoft’s free Azure
             signup. That is still not a Graph API purchase. If Microsoft’s own form asks for a card,
             that is Microsoft account verification. Flexis does not require it and does not charge
@@ -119,17 +109,12 @@ export function HelpMicrosoftTab() {
             Done when: Azure Portal top bar shows a directory, or New registration opens. Then go to
             step 2.
           </Typography>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            2. Register an app
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
+        </HelpSection>
+      <HelpSection title="2. Register an app">
+          <Typography variant="body2" color="textSecondary">
             Goal: create one Azure app named flexis-local and copy its Application (client) ID.
           </Typography>
-          <Typography variant="subtitle2">Do this</Typography>
+          <HelpSubheading>Do this</HelpSubheading>
           <StepActions
             items={[
               <>
@@ -151,17 +136,12 @@ export function HelpMicrosoftTab() {
           <Typography variant="body2">
             Done when: you have an Application (client) ID and the app Overview page is open.
           </Typography>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            3. Create a client secret
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
+        </HelpSection>
+      <HelpSection title="3. Create a client secret">
+          <Typography variant="body2" color="textSecondary">
             Goal: create a secret Value for that same app. Azure shows the Value only once.
           </Typography>
-          <Typography variant="subtitle2">Do this</Typography>
+          <HelpSubheading>Do this</HelpSubheading>
           <StepActions
             items={[
               "Stay on the same app from step 2.",
@@ -175,17 +155,12 @@ export function HelpMicrosoftTab() {
           <Typography variant="body2">
             Done when: you have both Application (client) ID and the secret Value.
           </Typography>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            4. Add the redirect URI
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
+        </HelpSection>
+      <HelpSection title="4. Add the redirect URI">
+          <Typography variant="body2" color="textSecondary">
             Goal: tell Azure where to send the browser after Outlook sign-in.
           </Typography>
-          <Typography variant="subtitle2">Do this</Typography>
+          <HelpSubheading>Do this</HelpSubheading>
           <StepActions
             items={[
               "Stay on the same app from step 2.",
@@ -204,17 +179,12 @@ export function HelpMicrosoftTab() {
           <Typography variant="body2">
             Done when: Authentication shows that Web redirect URI.
           </Typography>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            5. Add API permissions
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
+        </HelpSection>
+      <HelpSection title="5. Add API permissions">
+          <Typography variant="body2" color="textSecondary">
             Goal: allow this app to read and organize mail for the signed-in user.
           </Typography>
-          <Typography variant="subtitle2">Do this</Typography>
+          <HelpSubheading>Do this</HelpSubheading>
           <StepActions
             items={[
               "Stay on the same app from step 2.",
@@ -231,17 +201,12 @@ export function HelpMicrosoftTab() {
           <Typography variant="body2">
             Done when: API permissions lists those Microsoft Graph delegated permissions.
           </Typography>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            6. Paste credentials into Flexis
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
+        </HelpSection>
+      <HelpSection title="6. Paste credentials into Flexis">
+          <Typography variant="body2" color="textSecondary">
             Goal: save Application ID and secret in Flexis Settings so Connect Outlook can turn on.
           </Typography>
-          <Typography variant="subtitle2">Do this</Typography>
+          <HelpSubheading>Do this</HelpSubheading>
           <StepActions
             items={[
               "Sign in to Flexis as an Admin of your group.",
@@ -261,17 +226,12 @@ export function HelpMicrosoftTab() {
           <Typography variant="body2">
             Done when: Settings shows the Microsoft client saved. This is not your mailbox yet.
           </Typography>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            7. Confirm Flexis is running
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
+        </HelpSection>
+      <HelpSection title="7. Confirm Flexis is running">
+          <Typography variant="body2" color="textSecondary">
             Goal: API and frontend are up before you connect Outlook.
           </Typography>
-          <Typography variant="subtitle2">Do this</Typography>
+          <HelpSubheading>Do this</HelpSubheading>
           <StepActions
             items={[
               <>
@@ -291,17 +251,12 @@ export function HelpMicrosoftTab() {
           <Typography variant="body2">
             Done when: health is Healthy and the app loads.
           </Typography>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            8. Connect your Outlook mailbox
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
+        </HelpSection>
+      <HelpSection title="8. Connect your Outlook mailbox">
+          <Typography variant="body2" color="textSecondary">
             Goal: link the mailbox Flexis should organize. This is the real mail connection.
           </Typography>
-          <Typography variant="subtitle2">Do this</Typography>
+          <HelpSubheading>Do this</HelpSubheading>
           <StepActions
             items={[
               <>
@@ -323,8 +278,7 @@ export function HelpMicrosoftTab() {
             Done when: mailbox chip is Connected and an OpenAI or Claude key is saved. Flexis can then create
             categories and run Mail Check.
           </Typography>
-        </Stack>
-      </Panel>
-    </Stack>
+        </HelpSection>
+    </HelpArticle>
   );
 }

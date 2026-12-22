@@ -4,20 +4,19 @@ import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
-import DialogTitle from "@mui/material/DialogTitle";
 import Stack from "@mui/material/Stack";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
-import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
+import { useTheme } from "@mui/material/styles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { MapPin, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { SheetUrl } from "@/features/jobApplication/CatalogItemsPanel";
+import { ConfirmDialog, DialogHeading } from "@/features/jobApplication/jobApplicationUi";
 import { userFacingError } from "@/shared/api/errors";
 import { isQueryLoading } from "@/shared/api/queryState";
 import {
@@ -32,20 +31,21 @@ import {
 import { jobPipelineQueryKey } from "@/shared/api/pipeline";
 import type { JobCatalogItem, SourceLocation } from "@/shared/types/jobCatalog";
 import { refreshJobApplicationWorkspace } from "@/features/jobApplication/refreshWorkspace";
+import {
+  DataTableFrame,
+  EmptyState,
+  ErrorState,
+  Field,
+  NumericCell,
+  PrimaryCell,
+  RowActionsMenu,
+  SectionCard,
+  StatusChip,
+  TableEmptyRow,
+  TableSkeleton,
+} from "@/ui/page";
 
-const Panel = styled(Box)(({ theme }) => ({
-  border: `1px solid ${theme.palette.divider}`,
-  backgroundColor: theme.palette.background.paper,
-  borderRadius: theme.shape.borderRadius,
-  overflow: "hidden",
-}));
-
-const Card = styled(Box)(({ theme }) => ({
-  border: `1px solid ${theme.palette.divider}`,
-  backgroundColor: theme.palette.background.paper,
-  borderRadius: theme.shape.borderRadius,
-  padding: theme.spacing(2.5),
-}));
+const visuallyHidden = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" } as const;
 
 function errorMessage(error: unknown): string | null {
   return userFacingError(error);
@@ -61,36 +61,43 @@ export function SourceLocationsPanel({ actionsEnabled }: { actionsEnabled: boole
   const sourcesLoading = isQueryLoading(sourcesQuery.data, sourcesQuery.isPending);
 
   return (
-    <Stack spacing={2}>
-      <Typography variant="h6" component="h2">
-        Locations
-      </Typography>
+    <SectionCard
+      flush
+      icon={<MapPin size={17} />}
+      title="Locations"
+      description="Each location is a tab in the source workbook. New sources start with a US tab."
+    >
       {sourcesLoading ? (
-        <Typography variant="body2" color="text.secondary">
-          Loading…
-        </Typography>
+        <TableSkeleton rows={3} columns={4} />
       ) : sources.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
-          Create a source first. Each source workbook starts with a US tab. Add more locations here.
-        </Typography>
+        <EmptyState
+          compact
+          animated={false}
+          icon={MapPin}
+          title="No sources yet"
+          description="Create a source first. Each source workbook starts with a US tab; add more locations here."
+        />
       ) : (
-        <Stack spacing={2}>
-          {sources.map((item) => (
-            <SourceLocationCard key={item.id} item={item} actionsEnabled={actionsEnabled} />
+        <Box>
+          {sources.map((item, index) => (
+            <SourceLocationCard key={item.id} item={item} actionsEnabled={actionsEnabled} first={index === 0} />
           ))}
-        </Stack>
+        </Box>
       )}
-    </Stack>
+    </SectionCard>
   );
 }
 
 function SourceLocationCard({
   item,
   actionsEnabled,
+  first,
 }: {
   item: JobCatalogItem;
   actionsEnabled: boolean;
+  first: boolean;
 }) {
+  const theme = useTheme();
   const queryClient = useQueryClient();
   const locationsQuery = useQuery({
     queryKey: sourceLocationsQueryKey(item.id),
@@ -136,91 +143,125 @@ function SourceLocationCard({
     },
   });
 
+  const hasSheet = item.spreadsheetId.length > 0;
+  const locations = locationsQuery.data ?? [];
+  const saving = createMutation.isPending || updateMutation.isPending;
+
   return (
-    <Card>
-      <Stack spacing={2}>
-        <Stack
-          direction="row"
-          spacing={2}
-          sx={{ alignItems: "flex-start", justifyContent: "space-between" }}
-        >
-          <Stack spacing={0.5} sx={{ minWidth: 0 }}>
-            <Typography variant="subtitle1">{item.title}</Typography>
-            {item.url ? <SheetUrl url={item.url} /> : null}
-          </Stack>
-          <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
-            {item.spreadsheetId.length > 0 ? (
-              <Button
-                disabled={!actionsEnabled}
-                onClick={() => {
-                  setFormError(null);
-                  setEditor({ mode: "create" });
-                }}
-              >
-                New location
-              </Button>
-            ) : null}
-          </Stack>
-        </Stack>
-        {item.spreadsheetId.length > 0 && !actionsEnabled ? (
-          <Typography variant="body2" color="text.secondary">
+    <Box component="section" aria-label={item.title} sx={{ borderTop: first ? 0 : `1px solid ${theme.palette.divider}` }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, px: 2.5, py: 1.75, flexWrap: "wrap" }}>
+        <Box sx={{ flex: "1 1 240px", minWidth: 0 }}>
+          <Typography sx={{ fontSize: 14, fontWeight: 650, lineHeight: "20px" }} noWrap>
+            {item.title}
+          </Typography>
+          {item.url ? <SheetUrl url={item.url} /> : null}
+        </Box>
+        {hasSheet ? (
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<Plus size={15} />}
+            disabled={!actionsEnabled}
+            onClick={() => {
+              setFormError(null);
+              setEditor({ mode: "create" });
+            }}
+          >
+            New location
+          </Button>
+        ) : null}
+      </Box>
+      <Box sx={{ px: 2.5, pb: 2.5 }}>
+        {hasSheet && !actionsEnabled ? (
+          <Typography variant="body2" sx={{ color: "text.secondary" }}>
             Connect Gmail to load locations.
           </Typography>
-        ) : item.spreadsheetId.length > 0 ? (
-          <Panel>
-            <TableContainer>
-              <Table size="small">
+        ) : hasSheet ? (
+          <DataTableFrame>
+            {isQueryLoading(locationsQuery.data, locationsQuery.isPending) ? (
+              <TableSkeleton rows={2} columns={4} />
+            ) : locationsQuery.isError && locations.length === 0 ? (
+              <ErrorState
+                compact
+                title="Could not load locations"
+                message={errorMessage(locationsQuery.error) ?? "The source workbook could not be read. Try again in a moment."}
+                onRetry={() => void locationsQuery.refetch()}
+                retrying={locationsQuery.isFetching}
+              />
+            ) : (
+              <Table size="small" sx={{ minWidth: 520 }}>
                 <TableHead>
                   <TableRow>
-                    <TableCell>Location</TableCell>
-                    <TableCell>Rows</TableCell>
-                    <TableCell>Last added</TableCell>
-                    <TableCell>Actions</TableCell>
+                    <TableCell align="left">Location</TableCell>
+                    <TableCell align="right">Rows</TableCell>
+                    <TableCell align="left">Last added</TableCell>
+                    <TableCell align="right" sx={{ width: 56 }}>
+                      <Box component="span" sx={visuallyHidden}>
+                        Actions
+                      </Box>
+                    </TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {(locationsQuery.data ?? []).map((location) => (
-                    <TableRow key={location.sheetId} hover>
-                      <TableCell>{location.name}</TableCell>
-                      <TableCell>{location.rows ?? "—"}</TableCell>
-                      <TableCell>
-                        {location.addedColumn === false
-                          ? "Column E is in use; Added not tracked"
-                          : location.lastAdded ?? "—"}
-                      </TableCell>
-                      <TableCell>
-                        <Stack direction="row" spacing={0.5} sx={{ justifyContent: "center" }}>
-                          <Button
-                            variant="text"
-                            disabled={!actionsEnabled}
-                            onClick={() => {
-                              setFormError(null);
-                              setEditor({ mode: "edit", location });
-                            }}
-                          >
-                            Rename
-                          </Button>
-                          <Button
-                            variant="text"
-                            disabled={!actionsEnabled}
-                            onClick={() => setToDelete(location)}
-                          >
-                            Delete
-                          </Button>
-                        </Stack>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {locations.length === 0 ? (
+                    <TableEmptyRow colSpan={4}>
+                      <Typography variant="body2" sx={{ color: "text.secondary", py: 1.5 }}>
+                        {locationsQuery.isError ? errorMessage(locationsQuery.error) ?? "Could not load locations." : "No location tabs yet."}
+                      </Typography>
+                    </TableEmptyRow>
+                  ) : (
+                    locations.map((location) => (
+                      <TableRow key={location.sheetId} hover>
+                        <PrimaryCell>{location.name}</PrimaryCell>
+                        <NumericCell>{location.rows ?? "—"}</NumericCell>
+                        <TableCell align="left" sx={{ color: "text.secondary", whiteSpace: "nowrap" }}>
+                          {location.addedColumn === false ? (
+                            <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75 }}>
+                              <StatusChip status="Not tracked" tone="amber" />
+                              <Box component="span" sx={{ fontSize: 12.5 }}>Column E is in use</Box>
+                            </Box>
+                          ) : (
+                            location.lastAdded ?? "—"
+                          )}
+                        </TableCell>
+                        <TableCell align="right">
+                          <RowActionsMenu
+                            label={`Actions for ${location.name}`}
+                            actions={[
+                              {
+                                id: "rename",
+                                label: "Rename location",
+                                icon: Pencil,
+                                disabled: !actionsEnabled,
+                                onSelect: () => {
+                                  setFormError(null);
+                                  setEditor({ mode: "edit", location });
+                                },
+                              },
+                              {
+                                id: "delete",
+                                label: "Delete location",
+                                icon: Trash2,
+                                danger: true,
+                                disabled: !actionsEnabled,
+                                onSelect: () => setToDelete(location),
+                              },
+                            ]}
+                          />
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
                 </TableBody>
               </Table>
-            </TableContainer>
-          </Panel>
+            )}
+          </DataTableFrame>
         ) : (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{ color: "text.secondary" }}>
             No Google Sheet
           </Typography>
         )}
-      </Stack>
+      </Box>
       {editor ? (
         <Dialog open onClose={() => setEditor(null)} fullWidth maxWidth="xs">
           <Box
@@ -236,59 +277,50 @@ function SourceLocationCard({
               updateMutation.mutate({ sheetId: editor.location.sheetId, name });
             }}
           >
-            <DialogTitle>{editor.mode === "create" ? "New location" : "Rename location"}</DialogTitle>
+            <DialogHeading
+              icon={editor.mode === "create" ? MapPin : Pencil}
+              title={editor.mode === "create" ? "New location" : "Rename location"}
+              description={editor.mode === "create" ? `Adds a tab to ${item.title}.` : `Renames the tab in ${item.title}.`}
+              onClose={() => setEditor(null)}
+              closeDisabled={saving}
+            />
             <DialogContent>
-              <Stack spacing={2} sx={{ pt: 1 }}>
+              <Stack spacing={2}>
                 {formError ? <Alert severity="error">{formError}</Alert> : null}
-                <TextField
+                <Field
                   name="name"
                   label="Location"
+                  placeholder="e.g. Canada"
                   defaultValue={editor.mode === "edit" ? editor.location.name : ""}
                   required
-                  fullWidth
                   autoFocus
                 />
               </Stack>
             </DialogContent>
             <DialogActions>
-              <Button
-                variant="text"
-                onClick={() => setEditor(null)}
-                disabled={createMutation.isPending || updateMutation.isPending}
-              >
+              <Button variant="text" color="inherit" onClick={() => setEditor(null)} disabled={saving}>
                 Cancel
               </Button>
-              <Button
-                type="submit"
-                disabled={createMutation.isPending || updateMutation.isPending}
-                loading={createMutation.isPending || updateMutation.isPending}
-              >
-                Save
+              <Button type="submit" disabled={saving} loading={saving}>
+                {editor.mode === "create" ? "Add location" : "Save"}
               </Button>
             </DialogActions>
           </Box>
         </Dialog>
       ) : null}
-      {toDelete ? (
-        <Dialog open onClose={() => setToDelete(null)} fullWidth maxWidth="xs">
-          <DialogTitle>Delete location</DialogTitle>
-          <DialogContent>
-            <Typography variant="body2">{`Delete ${toDelete.name}? This cannot be undone.`}</Typography>
-          </DialogContent>
-          <DialogActions>
-            <Button variant="text" onClick={() => setToDelete(null)} disabled={deleteMutation.isPending}>
-              Cancel
-            </Button>
-            <Button
-              disabled={deleteMutation.isPending}
-              loading={deleteMutation.isPending}
-              onClick={() => deleteMutation.mutate(toDelete.sheetId)}
-            >
-              Delete
-            </Button>
-          </DialogActions>
-        </Dialog>
-      ) : null}
-    </Card>
+      <ConfirmDialog
+        open={toDelete !== null}
+        title="Delete location?"
+        description={toDelete ? `The ${toDelete.name} tab will be deleted from ${item.title}. This cannot be undone.` : undefined}
+        confirmLabel="Delete location"
+        pending={deleteMutation.isPending}
+        onClose={() => setToDelete(null)}
+        onConfirm={() => {
+          if (toDelete) {
+            deleteMutation.mutate(toDelete.sheetId);
+          }
+        }}
+      />
+    </Box>
   );
 }

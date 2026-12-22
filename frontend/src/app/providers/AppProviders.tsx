@@ -1,14 +1,13 @@
-import CssBaseline from "@mui/material/CssBaseline";
-import { ThemeProvider } from "@mui/material/styles";
 import { QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { queryClient } from "@/app/providers/queryClient";
-import { theme } from "@/app/providers/theme";
+import { ColorModeProvider } from "@/app/providers/ColorModeProvider";
 import { ErrorBoundary } from "@/app/providers/ErrorBoundary";
 import { GoogleSyncProvider } from "@/app/providers/GoogleSyncProvider";
 import { NotificationProvider } from "@/app/providers/NotificationProvider";
 import { SessionLifecycle } from "@/app/providers/SessionLifecycle";
 import { AuthProvider } from "@/shared/auth/AuthProvider";
+import { IssueLogDrawer } from "@/shared/notifications/IssueLogDrawer";
 
 type AppProvidersProps = {
   children: ReactNode;
@@ -17,17 +16,17 @@ type AppProvidersProps = {
 export function AppProviders({ children }: AppProvidersProps) {
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider theme={theme}>
-        <CssBaseline />
+      <ColorModeProvider>
         <NotificationProvider>
           <ErrorBoundary>
             <AuthProvider>
               <SessionLifecycle />
               <GoogleSyncProvider>{children}</GoogleSyncProvider>
+              <IssueLogDrawer />
             </AuthProvider>
           </ErrorBoundary>
         </NotificationProvider>
-      </ThemeProvider>
+      </ColorModeProvider>
     </QueryClientProvider>
   );
 }

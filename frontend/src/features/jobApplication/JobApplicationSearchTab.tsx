@@ -1,25 +1,22 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
 import FormControl from "@mui/material/FormControl";
-import InputLabel from "@mui/material/InputLabel";
+import FormLabel from "@mui/material/FormLabel";
 import Link from "@mui/material/Link";
 import LinearProgress from "@mui/material/LinearProgress";
 import MenuItem from "@mui/material/MenuItem";
 import Select from "@mui/material/Select";
-import Stack from "@mui/material/Stack";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
-import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
+import Tooltip from "@mui/material/Tooltip";
+import { alpha, useTheme } from "@mui/material/styles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState, type FormEvent } from "react";
+import { CircleCheck, ExternalLink, FileText, RefreshCw, Search, SearchX, X } from "lucide-react";
+import { useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { userFacingError } from "@/shared/api/errors";
 import { getGoogleConnection, googleConnectionQueryKey } from "@/shared/api/google";
 import {
@@ -34,25 +31,8 @@ import {
 } from "@/shared/api/jobSearch";
 import { isQueryLoading } from "@/shared/api/queryState";
 import type { JobSearchHit, JobSearchRequest } from "@/shared/types/jobSearch";
-
-const Panel = styled(Box)(({ theme }) => ({
-  border: `1px solid ${theme.palette.divider}`,
-  backgroundColor: theme.palette.background.paper,
-  borderRadius: theme.shape.borderRadius,
-  padding: theme.spacing(2.5),
-}));
-
-const ScoreBar = styled(LinearProgress)(({ theme }) => ({
-  height: 8,
-  borderRadius: 999,
-  backgroundColor: theme.palette.action.hover,
-}));
-
-const RankCell = styled(TableCell)({
-  fontVariantNumeric: "tabular-nums",
-  fontWeight: 600,
-  width: 56,
-});
+import { DataTableFrame, EmptyState, Field, SectionCard, StatusChip } from "@/ui/page";
+import { statusColors } from "@/ui/status";
 
 function blankToNull(value: string): string | null {
   const trimmed = value.trim();
@@ -79,41 +59,94 @@ function sourceLabel(source: string): string {
   return source;
 }
 
-function scoreTone(score: number): "success" | "warning" | "error" | "inherit" {
+function scoreTone(score: number): "green" | "amber" | "red" | "gray" {
   if (score >= 80) {
-    return "success";
+    return "green";
   }
   if (score >= 55) {
-    return "warning";
+    return "amber";
   }
   if (score >= 28) {
-    return "error";
+    return "red";
   }
-  return "inherit";
+  return "gray";
+}
+
+function ScoreCell({ score }: { score: number }) {
+  const theme = useTheme();
+  const colors = statusColors(scoreTone(score), theme.palette.mode);
+  const value = Math.min(100, Math.max(0, score));
+  return (
+    <Box sx={{ display: "grid", gap: "6px", minWidth: 96 }}>
+      <Box component="span" sx={{ fontSize: 13, fontWeight: 650, fontVariantNumeric: "tabular-nums", color: colors.fg }}>
+        {score.toFixed(1)}%
+      </Box>
+      <Box role="meter" aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100} aria-label="Similarity" sx={{ height: 6, borderRadius: 99, bgcolor: alpha(colors.solid, 0.16), overflow: "hidden" }}>
+        <Box sx={{ width: `${value}%`, height: "100%", borderRadius: 99, bgcolor: colors.solid }} />
+      </Box>
+    </Box>
+  );
+}
+
+function TruncatedText({ value, width }: { value: string; width: number }) {
+  if (!value) {
+    return <Box component="span" sx={{ color: "text.secondary" }}>—</Box>;
+  }
+  return (
+    <Tooltip title={value} placement="top-start" enterDelay={400}>
+      <Box component="span" sx={{ display: "block", maxWidth: width, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+        {value}
+      </Box>
+    </Tooltip>
+  );
 }
 
 function JdPreview({ value }: { value: string }) {
   if (!value.trim()) {
-    return (
-      <Typography variant="body2" color="text.secondary">
-        —
-      </Typography>
-    );
+    return <Box component="span" sx={{ color: "text.secondary" }}>—</Box>;
   }
 
   return (
-    <Typography
-      variant="body2"
-      sx={{
-        maxWidth: 280,
-        display: "-webkit-box",
-        WebkitLineClamp: 3,
-        WebkitBoxOrient: "vertical",
-        overflow: "hidden",
-      }}
+    <Tooltip
+      title={<Box sx={{ maxHeight: 280, overflow: "auto", whiteSpace: "pre-wrap" }}>{value.length > 1200 ? `${value.slice(0, 1200)}…` : value}</Box>}
+      placement="left"
+      enterDelay={400}
     >
-      {value}
-    </Typography>
+      <Box
+        sx={{
+          maxWidth: 280,
+          fontSize: 13,
+          color: "text.secondary",
+          display: "-webkit-box",
+          WebkitLineClamp: 2,
+          WebkitBoxOrient: "vertical",
+          overflow: "hidden",
+        }}
+      >
+        {value}
+      </Box>
+    </Tooltip>
+  );
+}
+
+function SelectField({ label, value, onChange, children }: { label: string; value: string; onChange: (value: string) => void; children: ReactNode }) {
+  const id = useId();
+  return (
+    <FormControl fullWidth size="small" sx={{ display: "grid", gap: "6px" }}>
+      <FormLabel id={id}>{label}</FormLabel>
+      <Select labelId={id} value={value} displayEmpty onChange={(event) => onChange(event.target.value)}>
+        {children}
+      </Select>
+    </FormControl>
+  );
+}
+
+function ExternalCellLink({ href, label, icon }: { href: string; label: string; icon: ReactNode }) {
+  return (
+    <Link href={href} target="_blank" rel="noopener noreferrer" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, fontWeight: 550, whiteSpace: "nowrap" }}>
+      {icon}
+      {label}
+    </Link>
   );
 }
 
@@ -217,227 +250,155 @@ export function JobApplicationSearchTab() {
   }
 
   return (
-    <Stack spacing={2.5}>
+    <Box sx={{ display: "grid", gap: 3 }}>
       {!connected ? (
         <Alert severity="info">Connect Gmail on Settings (Job Application) to search listings.</Alert>
       ) : null}
-      <Panel>
-        <Stack spacing={2} component="form" onSubmit={handleSubmit}>
-          <Stack spacing={0.5}>
-            <Typography variant="h6" component="h2">
-              Listing search
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Searches the Postgres listing projection built from every profile main and archive
-              sheet plus the shared search-base workbook. ID, Profile and Status are exact filters.
-              Company, Position, Link, and JD use weighted fuzzy ranking. Every job with a resume and
-              a link has a permanent ID (for example FX-00123), also shown in the profile sheet's ID
-              column. Use Reindex after editing sheets outside Flexis.
-            </Typography>
-            {meta?.searchBaseUrl ? (
-              <Typography variant="body2" color="text.secondary">
-                Search base sheet:{" "}
-                <Link href={meta.searchBaseUrl} target="_blank" rel="noopener noreferrer">
-                  Open in Google Sheets
-                </Link>
-              </Typography>
-            ) : null}
-          </Stack>
-          {metaLoading ? <LinearProgress /> : null}
-          {reindexNotice ? <Alert severity="success">{reindexNotice}</Alert> : null}
-          <Stack
-            direction={{ xs: "column", md: "row" }}
-            spacing={2}
-            sx={{ flexWrap: "wrap", alignItems: "stretch" }}
-          >
-            <TextField
-              label="ID"
-              placeholder="FX-00123"
-              value={listingId}
-              onChange={(event) => setListingId(event.target.value)}
-              size="small"
-              sx={{ minWidth: 160, flex: 1 }}
-              slotProps={{ htmlInput: { "aria-label": "Job ID", spellCheck: false } }}
-            />
-            <FormControl sx={{ minWidth: 200, flex: 1 }} size="small">
-              <InputLabel id="job-search-profile-label">Profile</InputLabel>
-              <Select
-                labelId="job-search-profile-label"
-                label="Profile"
-                value={profile}
-                onChange={(event) => setProfile(event.target.value)}
+      <Box component="form" onSubmit={handleSubmit} noValidate>
+        <SectionCard
+          icon={<Search size={17} />}
+          title="Listing search"
+          description="ID, Profile and Status are exact filters; Company, Position, Link and JD use weighted fuzzy ranking. Every job with a resume and a link has a permanent ID (e.g. FX-00123), also in the profile sheet's ID column."
+          actions={
+            meta?.searchBaseUrl ? (
+              <Button variant="text" size="small" component="a" href={meta.searchBaseUrl} target="_blank" rel="noopener noreferrer" endIcon={<ExternalLink size={14} />}>
+                Search base sheet
+              </Button>
+            ) : undefined
+          }
+          footer={
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+              <Tooltip title="Rebuild the listing index after editing sheets outside Flexis">
+                <span>
+                  <Button
+                    type="button"
+                    variant="text"
+                    color="inherit"
+                    startIcon={<RefreshCw size={15} />}
+                    onClick={() => reindexMutation.mutate()}
+                    disabled={!connected || reindexMutation.isPending || searchMutation.isPending}
+                    loading={reindexMutation.isPending}
+                  >
+                    Reindex from Sheets
+                  </Button>
+                </span>
+              </Tooltip>
+              <Box sx={{ flex: 1 }} />
+              <Button type="button" variant="outlined" startIcon={<X size={15} />} onClick={handleClear} disabled={searchMutation.isPending}>
+                Clear
+              </Button>
+              <Button
+                type="submit"
+                startIcon={<Search size={15} />}
+                disabled={!connected || searchMutation.isPending}
+                loading={searchMutation.isPending}
               >
+                {hasQuery ? "Search" : "Browse all"}
+              </Button>
+            </Box>
+          }
+        >
+          <Box sx={{ display: "grid", gap: 2 }}>
+            {metaLoading && connected ? <LinearProgress aria-label="Loading search filters" /> : null}
+            {reindexNotice ? (
+              <Alert severity="success" icon={<CircleCheck size={18} />}>
+                {reindexNotice}
+              </Alert>
+            ) : null}
+            <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr))" } }}>
+              <Field
+                label="Job ID"
+                placeholder="FX-00123"
+                value={listingId}
+                onChange={(event) => setListingId(event.target.value)}
+                size="small"
+                inputProps={{ spellCheck: false }}
+              />
+              <SelectField label="Profile" value={profile} onChange={setProfile}>
                 <MenuItem value="">All profiles</MenuItem>
                 {profiles.map((item) => (
                   <MenuItem key={`${item.profileId ?? "name"}:${item.title}`} value={item.title}>
                     {item.title}
                   </MenuItem>
                 ))}
-              </Select>
-            </FormControl>
-            <FormControl sx={{ minWidth: 160, flex: 1 }} size="small">
-              <InputLabel id="job-search-status-label">Status</InputLabel>
-              <Select
-                labelId="job-search-status-label"
-                label="Status"
-                value={status}
-                onChange={(event) => setStatus(event.target.value)}
-              >
+              </SelectField>
+              <SelectField label="Status" value={status} onChange={setStatus}>
                 <MenuItem value="">Any status</MenuItem>
                 {statuses.map((item) => (
                   <MenuItem key={item} value={item}>
                     {item}
                   </MenuItem>
                 ))}
-              </Select>
-            </FormControl>
-          </Stack>
-          <Stack direction={{ xs: "column", md: "row" }} spacing={2}>
-            <TextField
-              label="Company Name"
-              value={companyName}
-              onChange={(event) => setCompanyName(event.target.value)}
-              fullWidth
-              size="small"
-            />
-            <TextField
-              label="Position"
-              value={position}
-              onChange={(event) => setPosition(event.target.value)}
-              fullWidth
-              size="small"
-            />
-          </Stack>
-          <Stack direction={{ xs: "column", md: "row" }} spacing={2}>
-            <TextField
-              label="Link"
-              value={link}
-              onChange={(event) => setLink(event.target.value)}
-              fullWidth
-              size="small"
-            />
-            <TextField
-              label="JD"
-              value={jd}
-              onChange={(event) => setJd(event.target.value)}
-              fullWidth
-              size="small"
-              multiline
-              minRows={2}
-            />
-          </Stack>
-          {resultError ? <Alert severity="error">{resultError}</Alert> : null}
-          <Stack direction="row" spacing={1.5} sx={{ justifyContent: "flex-end" }}>
-            <Button
-              type="button"
-              variant="text"
-              onClick={() => reindexMutation.mutate()}
-              disabled={!connected || reindexMutation.isPending || searchMutation.isPending}
-              loading={reindexMutation.isPending}
-            >
-              Reindex from Sheets
-            </Button>
-            <Button type="button" variant="text" onClick={handleClear} disabled={searchMutation.isPending}>
-              Clear
-            </Button>
-            <Button
-              type="submit"
-              disabled={!connected || searchMutation.isPending}
-              loading={searchMutation.isPending}
-            >
-              {hasQuery ? "Search" : "Browse all"}
-            </Button>
-          </Stack>
-        </Stack>
-      </Panel>
+              </SelectField>
+            </Box>
+            <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "repeat(2, minmax(0, 1fr))" }, alignItems: "start" }}>
+              <Field label="Company name" value={companyName} onChange={(event) => setCompanyName(event.target.value)} size="small" />
+              <Field label="Position" value={position} onChange={(event) => setPosition(event.target.value)} size="small" />
+              <Field label="Link" value={link} onChange={(event) => setLink(event.target.value)} size="small" inputProps={{ spellCheck: false }} />
+              <Field label="JD" helper="Paste a few lines of the job description." value={jd} onChange={(event) => setJd(event.target.value)} size="small" multiline minRows={2} />
+            </Box>
+            {resultError ? <Alert severity="error">{resultError}</Alert> : null}
+          </Box>
+        </SectionCard>
+      </Box>
 
       {hits ? (
-        <Panel>
-          <Stack spacing={2}>
-            <Stack
-              direction={{ xs: "column", sm: "row" }}
-              spacing={1}
-              sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}
-            >
-              <Typography variant="h6" component="h2">
-                Results
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                {hits.length} match{hits.length === 1 ? "" : "es"} · scanned {scanned} listing
-                {scanned === 1 ? "" : "s"}
-              </Typography>
-            </Stack>
-            {hits.length === 0 ? (
-              <Typography variant="body2" color="text.secondary">
-                No listings matched. Broaden text fields or clear Profile / Status filters.
-              </Typography>
-            ) : (
-              <TableContainer>
-                <Table size="small">
+        <SectionCard
+          title="Results"
+          description={`${hits.length} match${hits.length === 1 ? "" : "es"} · scanned ${scanned} listing${scanned === 1 ? "" : "s"}`}
+          flush
+        >
+          {hits.length === 0 ? (
+            <EmptyState compact animated={false} icon={SearchX} title="No listings matched" description="Broaden the text fields or clear the Profile / Status filters." />
+          ) : (
+            <Box sx={{ p: { xs: 1.5, md: 2 } }}>
+              <DataTableFrame maxHeight={640}>
+                <Table stickyHeader size="small" sx={{ minWidth: 1240 }}>
                   <TableHead>
                     <TableRow>
-                      <TableCell align="left">Rank</TableCell>
+                      <TableCell align="right" sx={{ width: 56 }}>Rank</TableCell>
                       <TableCell align="left">ID</TableCell>
                       <TableCell align="left">Similarity</TableCell>
-                      <TableCell align="left">Profile</TableCell>
                       <TableCell align="left">Company</TableCell>
                       <TableCell align="left">Position</TableCell>
+                      <TableCell align="left">Profile</TableCell>
                       <TableCell align="left">Status</TableCell>
                       <TableCell align="left">Source</TableCell>
-                      <TableCell align="left">Link</TableCell>
-                      <TableCell align="left">Resume</TableCell>
+                      <TableCell align="left">Links</TableCell>
                       <TableCell align="left">JD</TableCell>
                     </TableRow>
                   </TableHead>
                   <TableBody>
                     {hits.map((hit) => (
-                      <TableRow key={`${hit.source}:${hit.rank}:${hit.profile}:${hit.link}:${hit.companyName}`}>
-                        <RankCell align="left">#{hit.rank}</RankCell>
-                        <TableCell align="left" sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>
+                      <TableRow hover key={`${hit.source}:${hit.rank}:${hit.profile}:${hit.link}:${hit.companyName}`}>
+                        <TableCell align="right" sx={{ fontVariantNumeric: "tabular-nums", color: "text.secondary", fontWeight: 600 }}>
+                          {hit.rank}
+                        </TableCell>
+                        <TableCell align="left" sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", fontWeight: 650 }}>
                           {hit.listingId || "—"}
                         </TableCell>
-                        <TableCell align="left" sx={{ minWidth: 140 }}>
-                          <Stack spacing={0.75}>
-                            <Typography
-                              variant="body2"
-                              color={`${scoreTone(hit.score)}.main`}
-                              sx={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}
-                            >
-                              {hit.score.toFixed(1)}%
-                            </Typography>
-                            <ScoreBar
-                              variant="determinate"
-                              value={Math.min(100, Math.max(0, hit.score))}
-                              color={scoreTone(hit.score) === "inherit" ? "primary" : scoreTone(hit.score)}
-                            />
-                          </Stack>
-                        </TableCell>
-                        <TableCell align="left">{hit.profile || "—"}</TableCell>
-                        <TableCell align="left">{hit.companyName || "—"}</TableCell>
-                        <TableCell align="left">{hit.position || "—"}</TableCell>
                         <TableCell align="left">
-                          {hit.status ? <Chip size="small" label={hit.status} /> : "—"}
+                          <ScoreCell score={hit.score} />
+                        </TableCell>
+                        <TableCell align="left" sx={{ fontWeight: 600 }}>
+                          <TruncatedText value={hit.companyName} width={200} />
                         </TableCell>
                         <TableCell align="left">
-                          <Chip size="small" variant="outlined" label={sourceLabel(hit.source)} />
+                          <TruncatedText value={hit.position} width={240} />
+                        </TableCell>
+                        <TableCell align="left" sx={{ color: "text.secondary" }}>
+                          <TruncatedText value={hit.profile} width={160} />
+                        </TableCell>
+                        <TableCell align="left">{hit.status ? <StatusChip status={hit.status} /> : <Box component="span" sx={{ color: "text.secondary" }}>—</Box>}</TableCell>
+                        <TableCell align="left">
+                          <SourceTag label={sourceLabel(hit.source)} />
                         </TableCell>
                         <TableCell align="left">
-                          {hit.link ? (
-                            <Link href={hit.link} target="_blank" rel="noopener noreferrer">
-                              Open
-                            </Link>
-                          ) : (
-                            "—"
-                          )}
-                        </TableCell>
-                        <TableCell align="left">
-                          {hit.resumeUrl ? (
-                            <Link href={hit.resumeUrl} target="_blank" rel="noopener noreferrer">
-                              Resume
-                            </Link>
-                          ) : (
-                            "—"
-                          )}
+                          <Box sx={{ display: "flex", gap: 1.5 }}>
+                            {hit.link ? <ExternalCellLink href={hit.link} label="Posting" icon={<ExternalLink size={13} />} /> : null}
+                            {hit.resumeUrl ? <ExternalCellLink href={hit.resumeUrl} label="Resume" icon={<FileText size={13} />} /> : null}
+                            {!hit.link && !hit.resumeUrl ? <Box component="span" sx={{ color: "text.secondary" }}>—</Box> : null}
+                          </Box>
                         </TableCell>
                         <TableCell align="left">
                           <JdPreview value={hit.jd} />
@@ -446,11 +407,20 @@ export function JobApplicationSearchTab() {
                     ))}
                   </TableBody>
                 </Table>
-              </TableContainer>
-            )}
-          </Stack>
-        </Panel>
+              </DataTableFrame>
+            </Box>
+          )}
+        </SectionCard>
       ) : null}
-    </Stack>
+    </Box>
+  );
+}
+
+function SourceTag({ label }: { label: string }) {
+  const theme = useTheme();
+  return (
+    <Box component="span" sx={{ display: "inline-flex", alignItems: "center", height: 22, px: 1, borderRadius: "6px", fontSize: 12, fontWeight: 550, whiteSpace: "nowrap", color: "text.secondary", border: `1px solid ${theme.palette.divider}` }}>
+      {label}
+    </Box>
   );
 }

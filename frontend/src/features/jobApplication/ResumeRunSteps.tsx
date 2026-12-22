@@ -2,6 +2,8 @@ import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
+import { useTheme } from "@mui/material/styles";
+import { Check, Minus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { JobResumeRunItem, JobResumeRunStep } from "@/shared/types/resume";
 
@@ -39,74 +41,131 @@ export function currentStepText(item: JobResumeRunItem): string | null {
   return `${index + 1}/${item.steps.length} ${item.steps[index].label}`;
 }
 
-const stepMarks: Record<Exclude<JobResumeRunStep["state"], "running">, { mark: string; color: string }> = {
-  done: { mark: "✓", color: "success.main" },
-  failed: { mark: "✕", color: "error.main" },
-  skipped: { mark: "–", color: "text.disabled" },
-  pending: { mark: "○", color: "text.disabled" },
+const stepTone: Record<JobResumeRunStep["state"], string> = {
+  done: "success.main",
+  failed: "error.main",
+  skipped: "text.disabled",
+  pending: "text.disabled",
+  running: "primary.main",
 };
 
 function StepIcon({ step }: { step: JobResumeRunStep }) {
+  const theme = useTheme();
+  const base = {
+    width: 20,
+    height: 20,
+    borderRadius: "50%",
+    display: "grid",
+    placeItems: "center",
+    flexShrink: 0,
+    position: "relative" as const,
+    zIndex: 1,
+  };
   if (step.state === "running") {
-    return <CircularProgress size={14} />;
+    return (
+      <Box sx={{ ...base, bgcolor: "background.paper" }}>
+        <CircularProgress size={16} thickness={5} aria-label="Running" />
+      </Box>
+    );
   }
 
-  const { mark, color } = stepMarks[step.state];
+  if (step.state === "done") {
+    return (
+      <Box sx={{ ...base, color: "#fff", bgcolor: "success.main" }} aria-label="Done">
+        <Check size={12} strokeWidth={3} />
+      </Box>
+    );
+  }
+
+  if (step.state === "failed") {
+    return (
+      <Box sx={{ ...base, color: "#fff", bgcolor: "error.main" }} aria-label="Failed">
+        <X size={12} strokeWidth={3} />
+      </Box>
+    );
+  }
+
   return (
-    <Typography component="span" variant="body2" sx={{ color, fontWeight: 700, lineHeight: 1.4 }}>
-      {mark}
-    </Typography>
+    <Box
+      sx={{ ...base, color: "text.disabled", bgcolor: "background.paper", border: `1.5px solid ${theme.palette.surface.strongDivider}` }}
+      aria-label={step.state === "skipped" ? "Skipped" : "Pending"}
+    >
+      {step.state === "skipped" ? <Minus size={11} strokeWidth={2.5} /> : null}
+    </Box>
   );
 }
 
 /** Step list of one listing: what is done (with time and details), what runs now, and what is left. */
 export function ResumeRunSteps({ item }: { item: JobResumeRunItem }) {
+  const theme = useTheme();
   const running = item.state === "running";
   const now = useNow(running);
   if (item.steps.length === 0) {
     return (
-      <Typography variant="body2" color="text.secondary">
-        Preparing…
-      </Typography>
+      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+        <CircularProgress size={14} />
+        <Typography variant="body2" sx={{ color: "text.secondary" }}>
+          Preparing…
+        </Typography>
+      </Stack>
     );
   }
 
   return (
-    <Stack spacing={0.75}>
-      {item.steps.map((step) => (
-        <Stack key={step.key} direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
-          <Box sx={{ width: 20, display: "flex", justifyContent: "center", pt: 0.25 }}>
+    <Box component="ol" sx={{ listStyle: "none", m: 0, p: 0 }}>
+      {item.steps.map((step, index) => {
+        const last = index === item.steps.length - 1;
+        return (
+          <Box component="li" key={step.key} sx={{ display: "flex", gap: 1.25, position: "relative", pb: last ? 0 : 1.25 }}>
+            {last ? null : (
+              <Box
+                aria-hidden
+                sx={{
+                  position: "absolute",
+                  left: 9.25,
+                  top: 22,
+                  bottom: 2,
+                  width: 1.5,
+                  borderRadius: 1,
+                  bgcolor: step.state === "done" ? "success.main" : theme.palette.divider,
+                  opacity: step.state === "done" ? 0.45 : 1,
+                }}
+              />
+            )}
             <StepIcon step={step} />
-          </Box>
-          <Stack sx={{ minWidth: 0 }}>
-            <Typography
-              variant="body2"
-              color={step.state === "pending" || step.state === "skipped" ? "text.secondary" : "text.primary"}
-              sx={{ fontWeight: step.state === "running" ? 600 : 400 }}
-            >
-              {step.label}
-              {step.startedAt ? (
-                <Box component="span" sx={{ color: "text.secondary", fontWeight: 400 }}>
-                  {` · ${formatElapsed(step.startedAt, step.finishedAt, now)}`}
-                </Box>
-              ) : null}
-            </Typography>
-            {step.detail ? (
+            <Box sx={{ minWidth: 0, flex: 1, pt: "1px" }}>
               <Typography
-                variant="caption"
-                color={step.state === "failed" ? "error" : "text.secondary"}
-                sx={{ wordBreak: "break-word" }}
+                variant="body2"
+                sx={{
+                  color: step.state === "pending" || step.state === "skipped" ? "text.secondary" : "text.primary",
+                  fontWeight: step.state === "running" ? 600 : 450,
+                  lineHeight: "18px",
+                }}
               >
-                {step.detail}
+                {step.label}
+                {step.startedAt ? (
+                  <Box component="span" sx={{ color: "text.secondary", fontWeight: 400, fontVariantNumeric: "tabular-nums" }}>
+                    {` · ${formatElapsed(step.startedAt, step.finishedAt, now)}`}
+                  </Box>
+                ) : null}
               </Typography>
-            ) : step.state === "running" && (step.key === "ai" || step.key === "career" || step.key === "resume") ? (
-              <Typography variant="caption" color="text.secondary">
-                Waiting for the AI reply. The model thinks before it writes, so this is usually the longest step.
-              </Typography>
-            ) : null}
-          </Stack>
-        </Stack>
-      ))}
-    </Stack>
+              {step.detail ? (
+                <Typography
+                  variant="caption"
+                  component="div"
+                  sx={{ color: step.state === "failed" ? stepTone.failed : "text.secondary", wordBreak: "break-word", mt: "2px" }}
+                >
+                  {step.detail}
+                </Typography>
+              ) : step.state === "running" && (step.key === "ai" || step.key === "career" || step.key === "resume") ? (
+                <Typography variant="caption" component="div" sx={{ color: "text.secondary", mt: "2px" }}>
+                  Waiting for the AI reply. The model thinks before it writes, so this is usually the longest step.
+                </Typography>
+              ) : null}
+            </Box>
+          </Box>
+        );
+      })}
+    </Box>
   );
 }

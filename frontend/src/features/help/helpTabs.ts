@@ -16,7 +16,7 @@ export const helpTabItems = [
   },
   {
     value: "operations",
-    label: "Operations",
+    label: "Pipeline",
     summary: "Pipeline rows, Update, Forward, banned companies, and sheet lock.",
   },
   {

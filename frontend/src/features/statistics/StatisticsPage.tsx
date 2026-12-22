@@ -1,13 +1,7 @@
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
-import Container from "@mui/material/Container";
-import Stack from "@mui/material/Stack";
-import Tab from "@mui/material/Tab";
-import Tabs from "@mui/material/Tabs";
-import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BarChart3, Briefcase, LineChart, Mail, RotateCw, Zap } from "lucide-react";
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { StatisticsApplicationsTab } from "@/features/statistics/StatisticsApplicationsTab";
@@ -17,25 +11,18 @@ import { StatisticsOverviewTab } from "@/features/statistics/StatisticsOverviewT
 import { StatisticsTrendsTab } from "@/features/statistics/StatisticsTrendsTab";
 import { getJobStatisticsBoard, jobStatisticsQueryKey } from "@/shared/api/financial";
 import { jobrightStatisticsQueryKey } from "@/shared/api/jobrightStatistics";
+import { PageContainer, PageHeader, PageStagger, PageTabs, SegmentedControl, TabPanels, type PageTab } from "@/ui/page";
 
 const applicationsRootQueryKey = ["job-applications"] as const;
 
-const AccentRule = styled("span")(({ theme }) => ({
-  display: "block",
-  width: 40,
-  height: 2,
-  marginTop: theme.spacing(1.5),
-  backgroundColor: theme.palette.secondary.main,
-}));
-
 type StatisticsTab = "overview" | "trends" | "applications" | "jobright" | "mail-check";
 
-const tabs: { value: StatisticsTab; label: string }[] = [
-  { value: "overview", label: "Overview" },
-  { value: "trends", label: "Trends" },
-  { value: "applications", label: "Applications" },
-  { value: "jobright", label: "jobright" },
-  { value: "mail-check", label: "Mail Check" },
+const tabs: PageTab<StatisticsTab>[] = [
+  { value: "overview", label: "Overview", icon: <BarChart3 size={16} /> },
+  { value: "trends", label: "Trends", icon: <LineChart size={16} /> },
+  { value: "applications", label: "Applications", icon: <Briefcase size={16} /> },
+  { value: "jobright", label: "jobright", icon: <Zap size={16} /> },
+  { value: "mail-check", label: "Mail Check", icon: <Mail size={16} /> },
 ];
 
 function parseTab(raw: string | null): StatisticsTab {
@@ -63,81 +50,58 @@ export function StatisticsPage() {
     void queryClient.invalidateQueries({ queryKey: ["mail-check", "messages"] });
   }
 
+  function selectTab(value: StatisticsTab) {
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value === "overview") {
+          next.delete("tab");
+        } else {
+          next.set("tab", value);
+        }
+        return next;
+      },
+      { replace: true },
+    );
+  }
+
   return (
-    <Box sx={{ py: { xs: 4, md: 6 } }}>
-      <Container maxWidth="xl">
-        <Stack spacing={3}>
-          <Stack direction="row" spacing={2} sx={{ justifyContent: "space-between", alignItems: "flex-end" }}>
-            <Stack spacing={1}>
-              <Typography variant="overline" color="secondary">
-                Insights
-              </Typography>
-              <Typography variant="h4" component="h1">
-                Statistics
-              </Typography>
-              <AccentRule />
-            </Stack>
-            <Button variant="outlined" size="small" onClick={refresh} disabled={fetching > 0}>
-              {fetching > 0 ? "Refreshing…" : "Refresh"}
+    <PageContainer>
+      <PageStagger id="statistics">
+        <PageHeader
+          overline="Insights"
+          title="Statistics"
+          description="Today's numbers, trends over time, mail confirmations and jobright fetches."
+          actions={
+            <Button variant="outlined" size="small" onClick={refresh} loading={fetching > 0} loadingPosition="start" startIcon={<RotateCw size={15} />}>
+              Refresh
             </Button>
-          </Stack>
-
-          <Box sx={{ borderBottom: 1, borderColor: "divider" }}>
-            <Tabs
-              value={tab}
-              onChange={(_event, value: StatisticsTab) =>
-                setSearchParams(
-                  (current) => {
-                    const next = new URLSearchParams(current);
-                    if (value === "overview") {
-                      next.delete("tab");
-                    } else {
-                      next.set("tab", value);
-                    }
-                    return next;
-                  },
-                  { replace: true },
-                )
-              }
-            >
-              {tabs.map((item) => (
-                <Tab key={item.value} value={item.value} label={item.label} />
-              ))}
-            </Tabs>
-          </Box>
-
+          }
+        />
+        <Box>
+          <PageTabs tabs={tabs} value={tab} onChange={selectTab} aria-label="Statistics sections" />
           {profiles.length > 1 && tab !== "mail-check" ? (
-            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
-              <Typography variant="body2" color="text.secondary" sx={{ mr: 0.5 }}>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap", mt: -1, mb: 3 }}>
+              <Box component="span" sx={{ fontSize: 13, fontWeight: 600, color: "text.secondary" }}>
                 Profile
-              </Typography>
-              <Chip
-                label="All profiles"
-                size="small"
-                color={profileId === "all" ? "primary" : "default"}
-                variant={profileId === "all" ? "filled" : "outlined"}
-                onClick={() => setProfileId("all")}
+              </Box>
+              <SegmentedControl
+                aria-label="Profile"
+                value={profileId}
+                onChange={setProfileId}
+                options={[{ value: "all", label: "All profiles" }, ...profiles.map((profile) => ({ value: profile.profileId, label: profile.profileTitle }))]}
               />
-              {profiles.map((profile) => (
-                <Chip
-                  key={profile.profileId}
-                  size="small"
-                  label={profile.profileTitle}
-                  color={profileId === profile.profileId ? "primary" : "default"}
-                  variant={profileId === profile.profileId ? "filled" : "outlined"}
-                  onClick={() => setProfileId(profile.profileId)}
-                />
-              ))}
-            </Stack>
+            </Box>
           ) : null}
-
-          {tab === "overview" ? <StatisticsOverviewTab board={boardQuery} profileId={profileId} /> : null}
-          {tab === "trends" ? <StatisticsTrendsTab board={boardQuery} profileId={profileId} /> : null}
-          {tab === "applications" ? <StatisticsApplicationsTab profileId={profileId} /> : null}
-          {tab === "jobright" ? <StatisticsJobrightTab profileId={profileId} /> : null}
-          {tab === "mail-check" ? <StatisticsMailCheckTab /> : null}
-        </Stack>
-      </Container>
-    </Box>
+          <TabPanels value={tab}>
+            {tab === "overview" ? <StatisticsOverviewTab board={boardQuery} profileId={profileId} /> : null}
+            {tab === "trends" ? <StatisticsTrendsTab board={boardQuery} profileId={profileId} /> : null}
+            {tab === "applications" ? <StatisticsApplicationsTab profileId={profileId} /> : null}
+            {tab === "jobright" ? <StatisticsJobrightTab profileId={profileId} /> : null}
+            {tab === "mail-check" ? <StatisticsMailCheckTab /> : null}
+          </TabPanels>
+        </Box>
+      </PageStagger>
+    </PageContainer>
   );
 }

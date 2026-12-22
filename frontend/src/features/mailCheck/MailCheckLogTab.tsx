@@ -1,27 +1,20 @@
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
-import CircularProgress from "@mui/material/CircularProgress";
-import FormControl from "@mui/material/FormControl";
-import InputLabel from "@mui/material/InputLabel";
 import MenuItem from "@mui/material/MenuItem";
 import Select from "@mui/material/Select";
-import Stack from "@mui/material/Stack";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TablePagination from "@mui/material/TablePagination";
 import TableRow from "@mui/material/TableRow";
-import TextField from "@mui/material/TextField";
 import Tooltip from "@mui/material/Tooltip";
-import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
+import { useTheme } from "@mui/material/styles";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { FilterX, History, RotateCw, SearchX } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { EmptyState, Panel } from "@/features/mailCheck/mailCheckLayout";
-import { actionLabel, providerLabel } from "@/features/mailCheck/mailCheckUi";
+import { MailboxSelect, SearchField, mailLabelTone } from "@/features/mailCheck/mailCheckParts";
+import { actionLabel, errorMessage, providerLabel } from "@/features/mailCheck/mailCheckUi";
 import {
   getMailCheckSettings,
   listMailCheckLogs,
@@ -35,37 +28,9 @@ import type {
   MailCheckActionLogQuery,
   MailCheckLogSource,
 } from "@/shared/types/mailCheck";
-
-const FilterRow = styled(Stack)(({ theme }) => ({
-  flexWrap: "wrap",
-  gap: theme.spacing(1),
-}));
-
-const Toolbar = styled(Stack)(({ theme }) => ({
-  gap: theme.spacing(2),
-}));
-
-const LogTableContainer = styled(TableContainer)(({ theme }) => ({
-  border: `1px solid ${theme.palette.divider}`,
-  borderRadius: theme.shape.borderRadius,
-  maxHeight: 640,
-  backgroundColor: theme.palette.background.paper,
-}));
-
-const StickyHeadCell = styled(TableCell)(({ theme }) => ({
-  position: "sticky",
-  top: 0,
-  zIndex: 2,
-  backgroundColor: theme.palette.background.paper,
-  fontWeight: 600,
-  whiteSpace: "nowrap",
-}));
-
-const MonoCaption = styled(Typography)(({ theme }) => ({
-  fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-  fontSize: theme.typography.caption.fontSize,
-  color: theme.palette.text.secondary,
-}));
+import { EmptyState, ErrorState, SectionCard, SegmentedControl, StatusChip, TableSkeleton } from "@/ui/page";
+import type { StatusTone } from "@/ui/status";
+import { monoFamily } from "@/ui/theme/tokens";
 
 const sourceFilters: { value: MailCheckLogSource | "all"; label: string }[] = [
   { value: "all", label: "All sources" },
@@ -88,6 +53,18 @@ const actionFilters: { value: string; label: string }[] = [
 ];
 
 const pageSizeOptions = [25, 50, 100];
+
+function sourceTone(source: string): StatusTone {
+  return source === "auto" ? "violet" : source === "manual" ? "indigo" : "gray";
+}
+
+function actionTone(action: string): StatusTone {
+  if (action === "pin") return "green";
+  if (action === "trash") return "amber";
+  if (action === "error") return "red";
+  if (action === "run_completed") return "sky";
+  return "gray";
+}
 
 function formatDuration(ms: number): string {
   if (ms <= 0) {
@@ -117,32 +94,6 @@ function sourceLabel(source: string): string {
   return source;
 }
 
-function sourceColor(source: string): "secondary" | "primary" | "default" {
-  if (source === "auto") {
-    return "secondary";
-  }
-  if (source === "manual") {
-    return "primary";
-  }
-  return "default";
-}
-
-function actionColor(action: string): "success" | "error" | "warning" | "info" | "default" {
-  if (action === "pin") {
-    return "success";
-  }
-  if (action === "trash") {
-    return "warning";
-  }
-  if (action === "error") {
-    return "error";
-  }
-  if (action === "run_completed") {
-    return "info";
-  }
-  return "default";
-}
-
 function logActionLabel(action: string): string {
   if (action === "run_completed") {
     return "Run completed";
@@ -163,7 +114,9 @@ function useDebouncedValue(value: string, delayMs: number): string {
   return debounced;
 }
 
+
 export function MailCheckLogTab() {
+  const theme = useTheme();
   const timeZone = useTimeZone();
   const settingsQuery = useQuery({
     queryKey: mailCheckSettingsQueryKey,
@@ -205,262 +158,161 @@ export function MailCheckLogTab() {
   const totalCount = logsQuery.data?.totalCount ?? 0;
   const hasFilters =
     source !== "all" || action !== "all" || mailboxId !== "all" || debouncedSearch.trim().length > 0;
+  const clearFilters = () => {
+    setSource("all");
+    setAction("all");
+    setMailboxId("all");
+    setSearch("");
+  };
 
   return (
-    <Stack spacing={2.5}>
-      <Stack
-        direction={{ xs: "column", md: "row" }}
-        spacing={2}
-        sx={{ alignItems: { md: "flex-start" }, justifyContent: "space-between" }}
-      >
-        <Stack spacing={0.5} sx={{ minWidth: 0 }}>
-          <Typography variant="h6" component="h2">
-            Activity log
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Durable history of auto-check and manual check actions across every mailbox. Filter by
-            source, action, or mailbox, then search subject, sender, or detail.
-          </Typography>
-        </Stack>
-        <Button
-          variant="text"
-          onClick={() => void logsQuery.refetch()}
-          disabled={logsQuery.isFetching}
-          sx={{ alignSelf: { xs: "stretch", md: "flex-start" }, flexShrink: 0 }}
-        >
+    <SectionCard
+      icon={<History size={17} />}
+      title="Mail Check activity"
+      description="Durable history of auto-check, manual check and reader actions across every mailbox."
+      flush
+      actions={
+        <Button variant="outlined" size="small" onClick={() => void logsQuery.refetch()} loading={logsQuery.isFetching} loadingPosition="start" startIcon={<RotateCw size={14} />}>
           Refresh
         </Button>
-      </Stack>
-
-      <Panel>
-        <Toolbar>
-          <TextField
-            fullWidth
-            size="small"
-            label="Search logs"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Subject, sender, mailbox, label, detail, or message id"
-          />
-          <FilterRow direction="row">
-            {sourceFilters.map((filter) => (
-              <Chip
-                key={filter.value}
-                label={filter.label}
-                color={source === filter.value ? "primary" : "default"}
-                variant={source === filter.value ? "filled" : "outlined"}
-                onClick={() => setSource(filter.value)}
-              />
-            ))}
-          </FilterRow>
-          <FilterRow direction="row">
+      }
+    >
+      <Box sx={{ px: { xs: 2, sm: 2.5 }, py: 2, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 1.5, borderBottom: `1px solid ${theme.palette.divider}` }}>
+        <Box sx={{ display: "flex", gap: 1.25, flexWrap: "wrap", alignItems: "center" }}>
+          <SearchField value={search} onChange={setSearch} label="Search logs" placeholder="Subject, sender, mailbox, label, detail or message id" />
+          <Select size="small" value={action} onChange={(event) => setAction(event.target.value)} inputProps={{ "aria-label": "Action" }} sx={{ minWidth: 170, flex: { xs: "1 1 100%", sm: "0 0 auto" } }}>
             {actionFilters.map((filter) => (
-              <Chip
-                key={filter.value}
-                label={filter.label}
-                color={action === filter.value ? "secondary" : "default"}
-                variant={action === filter.value ? "filled" : "outlined"}
-                onClick={() => setAction(filter.value)}
-              />
+              <MenuItem key={filter.value} value={filter.value}>
+                {filter.label}
+              </MenuItem>
             ))}
-          </FilterRow>
-          {mailboxes.length > 1 ? (
-            <FormControl size="small" sx={{ minWidth: 260, maxWidth: 420 }}>
-              <InputLabel id="mail-check-log-mailbox-label">Mailbox</InputLabel>
-              <Select
-                labelId="mail-check-log-mailbox-label"
-                label="Mailbox"
-                value={mailboxId}
-                onChange={(event) => setMailboxId(event.target.value)}
-              >
-                <MenuItem value="all">All mailboxes</MenuItem>
-                {mailboxes.map((mailbox) => (
-                  <MenuItem key={mailbox.id} value={mailbox.id}>
-                    {providerLabel(mailbox.provider)} · {mailbox.email}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          ) : null}
-          <Stack
-            direction="row"
-            spacing={1}
-            useFlexGap
-            sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}
-          >
-            <Typography variant="caption" color="text.secondary">
-              {logsQuery.isFetching && !logsQuery.isPending
-                ? "Updating…"
-                : totalCount === 1
-                  ? "1 event"
-                  : `${totalCount.toLocaleString()} events`}
+          </Select>
+          {mailboxes.length > 1 ? <MailboxSelect mailboxes={mailboxes} value={mailboxId} onChange={setMailboxId} /> : null}
+        </Box>
+        <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
+          <Box sx={{ maxWidth: "100%", overflowX: "auto" }}>
+            <SegmentedControl aria-label="Source" value={source} onChange={setSource} options={sourceFilters} />
+          </Box>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            <Box sx={{ fontSize: 12.5, color: "text.secondary", fontVariantNumeric: "tabular-nums" }} aria-live="polite">
+              {logsQuery.isFetching && !logsQuery.isPending ? "Updating…" : totalCount === 1 ? "1 event" : `${totalCount.toLocaleString()} events`}
               {hasFilters ? " matching filters" : ""}
-            </Typography>
+            </Box>
             {hasFilters ? (
-              <Button
-                size="small"
-                variant="text"
-                onClick={() => {
-                  setSource("all");
-                  setAction("all");
-                  setMailboxId("all");
-                  setSearch("");
-                }}
-              >
+              <Button size="small" variant="text" onClick={clearFilters} startIcon={<FilterX size={14} />}>
                 Clear filters
               </Button>
             ) : null}
-          </Stack>
-        </Toolbar>
-      </Panel>
+          </Box>
+        </Box>
+      </Box>
 
-      {logsQuery.isPending ? (
-        <Stack spacing={1} sx={{ alignItems: "center", py: 8 }}>
-          <CircularProgress size={28} />
-          <Typography variant="body2" color="text.secondary">
-            Loading activity…
-          </Typography>
-        </Stack>
+      {logsQuery.isPending ? <TableSkeleton rows={8} columns={7} /> : null}
+
+      {logsQuery.isError && !logsQuery.data ? (
+        <ErrorState compact message={errorMessage(logsQuery.error) ?? "The activity log could not be loaded."} onRetry={() => void logsQuery.refetch()} retrying={logsQuery.isFetching} />
       ) : null}
 
       {logsQuery.isSuccess && totalCount === 0 && !hasFilters ? (
-        <EmptyState>
-          <Typography variant="subtitle1">No Mail Check activity yet</Typography>
-          <Typography variant="body2" color="text.secondary">
-            Auto-check and manual Check runs will record each message action here with source,
-            mailbox, subject, label, action, and duration.
-          </Typography>
-        </EmptyState>
+        <EmptyState
+          compact
+          icon={History}
+          title="No Mail Check activity yet"
+          description="Auto-check and manual Check runs record each message action here with source, mailbox, subject, label, action and duration."
+        />
       ) : null}
 
       {logsQuery.isSuccess && totalCount === 0 && hasFilters ? (
-        <EmptyState>
-          <Typography variant="subtitle1">No matching events</Typography>
-          <Typography variant="body2" color="text.secondary">
-            Try another source, action, mailbox, or a broader search.
-          </Typography>
-        </EmptyState>
+        <EmptyState
+          compact
+          animated={false}
+          icon={SearchX}
+          title="No matching events"
+          description="Try another source, action, mailbox, or a broader search."
+          action={
+            <Button variant="outlined" size="small" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          }
+        />
       ) : null}
 
       {logsQuery.isSuccess && items.length > 0 ? (
         <Box>
-          <LogTableContainer>
+          <Box sx={{ overflow: "auto", maxHeight: 640, opacity: logsQuery.isPlaceholderData ? 0.6 : 1, transition: "opacity 140ms" }}>
             <Table size="small" stickyHeader>
               <TableHead>
                 <TableRow>
-                  <StickyHeadCell align="left">When</StickyHeadCell>
-                  <StickyHeadCell align="left">Source</StickyHeadCell>
-                  <StickyHeadCell align="left">Mailbox</StickyHeadCell>
-                  <StickyHeadCell align="left">From</StickyHeadCell>
-                  <StickyHeadCell align="left">Subject</StickyHeadCell>
-                  <StickyHeadCell align="left">Label</StickyHeadCell>
-                  <StickyHeadCell align="left">Action</StickyHeadCell>
-                  <StickyHeadCell align="left">Duration</StickyHeadCell>
-                  <StickyHeadCell align="left">Detail</StickyHeadCell>
+                  <TableCell align="left">When</TableCell>
+                  <TableCell align="left">Source</TableCell>
+                  <TableCell align="left">Mailbox</TableCell>
+                  <TableCell align="left">From</TableCell>
+                  <TableCell align="left">Subject</TableCell>
+                  <TableCell align="left">Label</TableCell>
+                  <TableCell align="left">Action</TableCell>
+                  <TableCell align="right">Duration</TableCell>
+                  <TableCell align="left">Detail</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {items.map((item) => {
                   const runRow = isRunSummary(item);
                   return (
-                    <TableRow
-                      key={item.id}
-                      hover
-                      sx={{
-                        bgcolor: runRow ? "action.hover" : undefined,
-                        "& td": { verticalAlign: "top" },
-                      }}
-                    >
+                    <TableRow key={item.id} hover sx={{ bgcolor: runRow ? theme.palette.surface.subtle : undefined, "& td": { verticalAlign: "top", py: 1.25 } }}>
                       <TableCell align="left" sx={{ whiteSpace: "nowrap" }}>
-                        <Typography variant="body2">
-                          {formatDateTimeSeconds(item.occurredAt, timeZone)}
-                        </Typography>
+                        <Box sx={{ fontSize: 13, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{formatDateTimeSeconds(item.occurredAt, timeZone)}</Box>
                         <Tooltip title={`Run ${item.runId}`}>
-                          <MonoCaption>#{item.runId.slice(0, 8)}</MonoCaption>
+                          <Box sx={{ fontFamily: monoFamily, fontSize: 11.5, color: "text.secondary" }}>#{item.runId.slice(0, 8)}</Box>
                         </Tooltip>
                       </TableCell>
                       <TableCell align="left">
-                        <Chip
-                          size="small"
-                          label={sourceLabel(item.source)}
-                          color={sourceColor(item.source)}
-                          variant={item.source === "auto" ? "filled" : "outlined"}
-                        />
+                        <StatusChip status={sourceLabel(item.source)} tone={sourceTone(item.source)} />
                       </TableCell>
-                      <TableCell align="left" sx={{ maxWidth: 180 }}>
+                      <TableCell align="left" sx={{ maxWidth: 170 }}>
                         {item.mailboxEmail ? (
-                          <Stack spacing={0.25}>
-                            <Typography variant="body2">
-                              {providerLabel(item.mailboxProvider)}
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary" noWrap>
-                              {item.mailboxEmail}
-                            </Typography>
-                          </Stack>
+                          <>
+                            <Box sx={{ fontSize: 13 }}>{providerLabel(item.mailboxProvider)}</Box>
+                            <Box sx={{ fontSize: 12, color: "text.secondary", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{item.mailboxEmail}</Box>
+                          </>
                         ) : (
-                          <Typography variant="body2" color="text.secondary">
-                            {runRow ? "All mailboxes in round" : "—"}
-                          </Typography>
+                          <Box sx={{ fontSize: 13, color: "text.secondary" }}>{runRow ? "All mailboxes in round" : "—"}</Box>
                         )}
                       </TableCell>
-                      <TableCell align="left" sx={{ maxWidth: 180 }}>
-                        <Typography variant="body2" noWrap title={item.from}>
+                      <TableCell align="left" sx={{ maxWidth: 160 }}>
+                        <Box title={item.from} sx={{ fontSize: 13, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                           {runRow ? "—" : item.from || "(unknown)"}
-                        </Typography>
+                        </Box>
                       </TableCell>
-                      <TableCell align="left" sx={{ maxWidth: 260 }}>
-                        <Typography variant="body2" title={item.subject}>
+                      <TableCell align="left" sx={{ maxWidth: 260, minWidth: 180 }}>
+                        <Box title={item.subject} sx={{ fontSize: 13, fontWeight: runRow ? 600 : 500 }}>
                           {runRow ? "Server round summary" : item.subject || "(no subject)"}
-                        </Typography>
+                        </Box>
                         {!runRow && item.messageId ? (
-                          <MonoCaption noWrap title={item.messageId}>
-                            {item.messageId.length > 28
-                              ? `${item.messageId.slice(0, 28)}…`
-                              : item.messageId}
-                          </MonoCaption>
+                          <Box title={item.messageId} sx={{ fontFamily: monoFamily, fontSize: 11.5, color: "text.secondary", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                            {item.messageId.length > 28 ? `${item.messageId.slice(0, 28)}…` : item.messageId}
+                          </Box>
                         ) : null}
                       </TableCell>
                       <TableCell align="left">
-                        {item.label ? (
-                          <Chip size="small" variant="outlined" label={item.label} />
-                        ) : (
-                          <Typography variant="body2" color="text.secondary">
-                            —
-                          </Typography>
-                        )}
-                      </TableCell>
-                      <TableCell align="left">
-                        <Chip
-                          size="small"
-                          label={logActionLabel(item.action)}
-                          color={actionColor(item.action)}
-                          variant={item.action === "error" ? "filled" : "outlined"}
-                        />
+                        {item.label ? <StatusChip status={item.label} tone={mailLabelTone(labelSlugOf(item.label))} /> : <Box sx={{ color: "text.secondary" }}>—</Box>}
                       </TableCell>
                       <TableCell align="left" sx={{ whiteSpace: "nowrap" }}>
-                        <Typography variant="body2">{formatDuration(item.durationMs)}</Typography>
+                        <StatusChip status={logActionLabel(item.action)} tone={actionTone(item.action)} plain={item.action !== "error"} />
                       </TableCell>
-                      <TableCell align="left" sx={{ maxWidth: 320 }}>
-                        <Typography
-                          variant="body2"
-                          color="text.secondary"
-                          title={item.detail}
-                          sx={{
-                            display: "-webkit-box",
-                            WebkitLineClamp: 3,
-                            WebkitBoxOrient: "vertical",
-                            overflow: "hidden",
-                          }}
-                        >
+                      <TableCell align="right" sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", fontSize: 13 }}>
+                        {formatDuration(item.durationMs)}
+                      </TableCell>
+                      <TableCell align="left" sx={{ maxWidth: 340, minWidth: 200 }}>
+                        <Box title={item.detail} sx={{ fontSize: 13, color: "text.secondary", display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
                           {item.detail || "—"}
-                        </Typography>
+                        </Box>
                       </TableCell>
                     </TableRow>
                   );
                 })}
               </TableBody>
             </Table>
-          </LogTableContainer>
+          </Box>
           <TablePagination
             component="div"
             count={totalCount}
@@ -473,9 +325,15 @@ export function MailCheckLogTab() {
             }}
             rowsPerPageOptions={pageSizeOptions}
             labelRowsPerPage="Rows"
+            sx={{ borderTop: `1px solid ${theme.palette.divider}` }}
           />
         </Box>
       ) : null}
-    </Stack>
+    </SectionCard>
   );
+}
+
+/** Log rows carry the label name; map it back to a slug for the tone. */
+function labelSlugOf(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, "_");
 }

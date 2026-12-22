@@ -23,7 +23,7 @@ export function PanelHeader({ title, caption, action }: { title: string; caption
           {title}
         </Typography>
         {caption ? (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mt: 0.25 }}>
             {caption}
           </Typography>
         ) : null}
@@ -64,14 +64,14 @@ export function StatTile({
           : undefined;
   return (
     <TileRoot sx={toneColor ? { borderLeft: `3px solid ${toneColor}` } : undefined}>
-      <Typography variant="caption" color="text.secondary" sx={{ textTransform: "uppercase", letterSpacing: 0.4 }}>
+      <Typography variant="caption" color="textSecondary" sx={{ textTransform: "uppercase", letterSpacing: 0.4 }}>
         {label}
       </Typography>
       <Typography variant="h5" sx={{ fontVariantNumeric: "tabular-nums", lineHeight: 1.3, mt: 0.25 }}>
         {value}
       </Typography>
       {caption ? (
-        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.25 }}>
+        <Typography variant="caption" color="textSecondary" component="div" sx={{ mt: 0.25 }}>
           {caption}
         </Typography>
       ) : null}
@@ -106,7 +106,7 @@ function Legend({ series }: { series: ChartSeries[] }) {
       {series.map((item) => (
         <Stack key={item.key} direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
           <Box sx={{ width: 10, height: 10, borderRadius: "2px", backgroundColor: item.color }} />
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" color="textSecondary">
             {item.label}
           </Typography>
         </Stack>
@@ -156,7 +156,7 @@ export function ColumnChart({
   if (buckets.length === 0 || !hasData) {
     return (
       <Box sx={{ py: 6, textAlign: "center" }}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           {empty}
         </Typography>
       </Box>
@@ -314,7 +314,7 @@ export function ColumnChart({
               <Stack key={item.key} direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between" }}>
                 <Stack direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
                   <Box sx={{ width: 8, height: 8, borderRadius: "2px", backgroundColor: item.color }} />
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" color="textSecondary">
                     {item.label}
                   </Typography>
                 </Stack>
@@ -349,7 +349,7 @@ export function BarList({
   const max = Math.max(...items.map((item) => item.value), 1);
   if (items.length === 0 || total === 0) {
     return (
-      <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
+      <Typography variant="body2" color="textSecondary" sx={{ py: 2 }}>
         {empty}
       </Typography>
     );
@@ -369,7 +369,7 @@ export function BarList({
               {showShare ? (
                 <Typography
                   variant="caption"
-                  color="text.secondary"
+                  color="textSecondary"
                   sx={{ fontVariantNumeric: "tabular-nums", minWidth: 36, textAlign: "right" }}
                 >
                   {Math.round((item.value / total) * 100)}%

@@ -1,10 +1,12 @@
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
-import Stack from "@mui/material/Stack";
+import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { KeyRound, Link2, Unlink } from "lucide-react";
 import { useState } from "react";
+import { GroupLabel } from "@/features/jobApplication/jobApplicationUi";
+import { StatusChip } from "@/ui/page";
 import { userFacingError } from "@/shared/api/errors";
 import { googleConnectionQueryKey, startGoogleFallbackLink, unlinkGoogleFallback } from "@/shared/api/google";
 import { appPaths } from "@/shared/config/paths";
@@ -19,18 +21,14 @@ type GoogleFallbackClientsPanelProps = {
 
 function statusChip(client: GoogleFallbackClient, rateLimitedText: string | null) {
   if (rateLimitedText) {
-    return <Chip size="small" color="warning" label={rateLimitedText} />;
+    return <StatusChip status={rateLimitedText} tone="amber" />;
   }
 
   if (client.isMain) {
-    return <Chip size="small" color="primary" label="Main" />;
+    return <StatusChip status="Main" tone="indigo" />;
   }
 
-  return client.linked ? (
-    <Chip size="small" color="success" label="Linked" />
-  ) : (
-    <Chip size="small" label="Not linked" />
-  );
+  return client.linked ? <StatusChip status="Linked" tone="green" /> : <StatusChip status="Not linked" tone="gray" />;
 }
 
 export function GoogleFallbackClientsPanel({ clients, googleEmail }: GoogleFallbackClientsPanelProps) {
@@ -62,61 +60,70 @@ export function GoogleFallbackClientsPanel({ clients, googleEmail }: GoogleFallb
   const busy = linkMutation.isPending || unlinkMutation.isPending;
 
   return (
-    <Stack spacing={1.5}>
-      <Stack spacing={0.5}>
-        <Typography variant="subtitle2" component="h3">
-          Fallback clients
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          When a client runs out of Google Sheets quota, Flexis retries with the next linked client. Sign in
-          with the same Google account{googleEmail ? ` (${googleEmail})` : ""} for each.
-        </Typography>
-      </Stack>
+    <Box>
+      <GroupLabel>Fallback clients</GroupLabel>
+      <Typography variant="body2" sx={{ color: "text.secondary", mb: 1.5 }}>
+        When a client runs out of Google Sheets quota, Flexis retries with the next linked client. Sign in with the same
+        Google account{googleEmail ? ` (${googleEmail})` : ""} for each.
+      </Typography>
       {error ? (
-        <Alert severity="error" onClose={() => setError(null)}>
+        <Alert severity="error" onClose={() => setError(null)} sx={{ mb: 1.5 }}>
           {error}
         </Alert>
       ) : null}
-      {clients.map((client) => {
-        const rateLimitedText = client.rateLimitedUntil
-          ? `Rate limited until ${formatClockTime(client.rateLimitedUntil, timeZone)}`
-          : null;
-        return (
-          <Stack
-            key={client.clientCredentialId}
-            direction="row"
-            spacing={1.5}
-            sx={{ alignItems: "center", justifyContent: "space-between" }}
-          >
-            <Stack direction="row" spacing={1} sx={{ alignItems: "center", minWidth: 0 }}>
-              <Typography variant="body2" noWrap>
-                {client.label}
-              </Typography>
-              {statusChip(client, rateLimitedText)}
-            </Stack>
-            {client.isMain ? null : client.linked ? (
-              <Button
-                size="small"
-                variant="outlined"
-                disabled={busy}
-                loading={unlinkMutation.isPending && unlinkMutation.variables === client.clientCredentialId}
-                onClick={() => unlinkMutation.mutate(client.clientCredentialId)}
-              >
-                Unlink
-              </Button>
-            ) : (
-              <Button
-                size="small"
-                disabled={busy}
-                loading={linkMutation.isPending && linkMutation.variables === client.clientCredentialId}
-                onClick={() => linkMutation.mutate(client.clientCredentialId)}
-              >
-                Link
-              </Button>
-            )}
-          </Stack>
-        );
-      })}
-    </Stack>
+      <Box sx={(theme) => ({ border: `1px solid ${theme.palette.divider}`, borderRadius: "10px", overflow: "hidden" })}>
+        {clients.map((client, index) => {
+          const rateLimitedText = client.rateLimitedUntil
+            ? `Rate limited until ${formatClockTime(client.rateLimitedUntil, timeZone)}`
+            : null;
+          return (
+            <Box
+              key={client.clientCredentialId}
+              sx={(theme) => ({
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 1.5,
+                px: 1.75,
+                minHeight: 48,
+                py: 0.75,
+                flexWrap: "wrap",
+                borderTop: index === 0 ? 0 : `1px solid ${theme.palette.divider}`,
+              })}
+            >
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, minWidth: 0, flex: "1 1 220px" }}>
+                <KeyRound size={15} style={{ flexShrink: 0, opacity: 0.6 }} aria-hidden />
+                <Typography variant="body2" noWrap sx={{ fontWeight: 550, minWidth: 0 }}>
+                  {client.label}
+                </Typography>
+                {statusChip(client, rateLimitedText)}
+              </Box>
+              {client.isMain ? null : client.linked ? (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  startIcon={<Unlink size={14} />}
+                  disabled={busy}
+                  loading={unlinkMutation.isPending && unlinkMutation.variables === client.clientCredentialId}
+                  onClick={() => unlinkMutation.mutate(client.clientCredentialId)}
+                >
+                  Unlink
+                </Button>
+              ) : (
+                <Button
+                  size="small"
+                  startIcon={<Link2 size={14} />}
+                  disabled={busy}
+                  loading={linkMutation.isPending && linkMutation.variables === client.clientCredentialId}
+                  onClick={() => linkMutation.mutate(client.clientCredentialId)}
+                >
+                  Link
+                </Button>
+              )}
+            </Box>
+          );
+        })}
+      </Box>
+    </Box>
   );
 }

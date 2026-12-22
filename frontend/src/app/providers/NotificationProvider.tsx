@@ -1,33 +1,16 @@
-import {
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react";
-import Alert from "@mui/material/Alert";
-import Snackbar from "@mui/material/Snackbar";
+import { useEffect, type ReactNode } from "react";
 import { isApiError } from "@/shared/api/errors";
-import {
-  dismissIssueToast,
-  getIssueToast,
-  reportIssue,
-  restoreIssueToast,
-  subscribeIssues,
-} from "@/shared/notifications/issueStore";
+import { reportIssue, restoreIssueToast } from "@/shared/notifications/issueStore";
+import { ToastViewport } from "@/shared/notifications/ToastViewport";
 
 type NotificationProviderProps = {
   children: ReactNode;
 };
 
 export function NotificationProvider({ children }: NotificationProviderProps) {
-  const [toast, setToast] = useState(getIssueToast());
-
+  // Bring back an issue toast that was still showing before a reload.
   useEffect(() => {
-    const unsubscribe = subscribeIssues(() => {
-      setToast(getIssueToast());
-    });
     restoreIssueToast();
-    setToast(getIssueToast());
-    return unsubscribe;
   }, []);
 
   useEffect(() => {
@@ -72,28 +55,7 @@ export function NotificationProvider({ children }: NotificationProviderProps) {
   return (
     <>
       {children}
-      <Snackbar
-        key={toast?.id}
-        open={toast !== null}
-        autoHideDuration={toast?.severity === "error" ? null : 8000}
-        onClose={(_event, reason) => {
-          if (reason === "clickaway") {
-            return;
-          }
-          dismissIssueToast();
-        }}
-        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-      >
-        {toast ? (
-          <Alert
-            severity={toast.severity}
-            variant="filled"
-            onClose={dismissIssueToast}
-          >
-            {toast.message}
-          </Alert>
-        ) : undefined}
-      </Snackbar>
+      <ToastViewport />
     </>
   );
 }

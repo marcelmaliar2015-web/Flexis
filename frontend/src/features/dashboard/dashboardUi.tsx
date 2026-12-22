@@ -1,241 +1,187 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Link from "@mui/material/Link";
-import Skeleton from "@mui/material/Skeleton";
-import Stack from "@mui/material/Stack";
-import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
-import type { ReactNode } from "react";
+import { alpha, useTheme } from "@mui/material/styles";
+import { ArrowRight, CircleCheck, Info, OctagonAlert, TriangleAlert } from "lucide-react";
+import type { ComponentProps, ReactNode } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import type { ServiceState, Severity } from "@/features/dashboard/dashboardStats";
+import { Bone } from "@/ui/page";
+import { StatTile } from "@/ui/page/StatTile";
+import { StatusChip } from "@/ui/page/StatusChip";
+import { cssTransition } from "@/ui/motion";
+import type { StatusTone } from "@/ui/status";
 
-export const AccentRule = styled("span")(({ theme }) => ({
-  display: "block",
-  width: 40,
-  height: 2,
-  marginTop: theme.spacing(1.5),
-  backgroundColor: theme.palette.secondary.main,
-}));
-
-export const Panel = styled(Box)(({ theme }) => ({
-  border: `1px solid ${theme.palette.divider}`,
-  backgroundColor: theme.palette.background.paper,
-  borderRadius: theme.shape.borderRadius,
-  padding: theme.spacing(2.5),
-  height: "100%",
-  boxSizing: "border-box",
-  minWidth: 0,
-}));
-
-/** Title row of a panel: heading + one-line caption on the left, a "View all" style link on the right. */
-export function PanelHeader({
-  title,
-  caption,
-  to,
-  linkLabel,
-}: {
-  title: string;
-  caption?: string;
-  to?: string;
-  linkLabel?: string;
-}) {
+/** "Statistics →" style link in a card header. */
+export function PanelLink({ to, children }: { to: string; children: ReactNode }) {
   return (
-    <Stack direction="row" spacing={2} sx={{ alignItems: "flex-start", justifyContent: "space-between", mb: 2 }}>
-      <Box sx={{ minWidth: 0 }}>
-        <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 600, lineHeight: 1.3 }}>
-          {title}
-        </Typography>
-        {caption ? (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-            {caption}
-          </Typography>
-        ) : null}
-      </Box>
-      {to ? (
-        <Link component={RouterLink} to={to} underline="hover" variant="body2" sx={{ flexShrink: 0, fontWeight: 500 }}>
-          {linkLabel ?? "Open"} →
-        </Link>
-      ) : null}
-    </Stack>
-  );
-}
-
-/** Section heading between groups of panels. */
-export function SectionTitle({ children }: { children: ReactNode }) {
-  return (
-    <Typography variant="overline" color="text.secondary" component="h2" sx={{ letterSpacing: 1, display: "block" }}>
+    <Link
+      component={RouterLink}
+      to={to}
+      underline="none"
+      sx={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 0.5,
+        fontSize: 13,
+        fontWeight: 600,
+        whiteSpace: "nowrap",
+        borderRadius: "6px",
+        px: 0.75,
+        py: 0.25,
+        mr: -0.75,
+        "& svg": { transition: cssTransition("fast", "transform") },
+        "&:hover svg": { transform: "translateX(2px)" },
+      }}
+    >
       {children}
-    </Typography>
+      <ArrowRight size={14} aria-hidden />
+    </Link>
   );
 }
 
-const TileRoot = styled(RouterLink)(({ theme }) => ({
-  display: "block",
-  textDecoration: "none",
-  color: "inherit",
-  border: `1px solid ${theme.palette.divider}`,
-  backgroundColor: theme.palette.background.paper,
-  borderRadius: theme.shape.borderRadius,
-  padding: theme.spacing(2, 2.25),
-  minWidth: 0,
-  height: "100%",
-  boxSizing: "border-box",
-  transition: "border-color 120ms ease, box-shadow 120ms ease",
-  "&:hover": {
-    borderColor: theme.palette.primary.main,
-    boxShadow: `0 1px 4px ${theme.palette.action.hover}`,
-  },
-  "&:focus-visible": {
-    outline: `2px solid ${theme.palette.primary.main}`,
-    outlineOffset: 2,
-  },
-}));
-
-/** A KPI tile: label, big number, one caption line. The whole tile links to the page with the detail. */
-export function KpiTile({
-  label,
-  value,
-  caption,
-  to,
-  loading,
-  failed,
-  blocked,
-  tone,
-}: {
+type KpiProps = {
   label: string;
-  value: string;
-  caption: ReactNode;
+  value: number | null | undefined;
+  format?: (value: number) => string;
+  hint?: ReactNode;
   to: string;
   loading: boolean;
   /** The source failed to load: show a dash, never a misleading 0. */
   failed?: boolean;
   /** Data can't exist yet (e.g. Google not connected): show a dash and this note instead of 0. */
   blocked?: string;
-  tone?: "warning" | "default";
-}) {
-  const unavailable = failed || Boolean(blocked);
-  const busy = loading && !unavailable;
-  const shown = unavailable ? "—" : value;
-  const note = failed ? "Couldn't load" : blocked ? blocked : caption;
-  const warn = tone === "warning" && !unavailable;
-  return (
-    <TileRoot to={to} aria-label={`${label}: ${busy ? "loading" : failed ? "could not load" : value}`}>
-      <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }} noWrap>
-        {label}
-      </Typography>
-      {busy ? (
-        <Skeleton variant="text" width="50%" sx={{ fontSize: "2rem" }} />
-      ) : (
-        <Typography
-          variant="h4"
-          component="p"
-          sx={{
-            fontWeight: 600,
-            fontVariantNumeric: "tabular-nums",
-            lineHeight: 1.25,
-            mt: 0.5,
-            color: warn ? "warning.dark" : "text.primary",
-          }}
-        >
-          {shown}
-        </Typography>
-      )}
-      <Typography
-        variant="caption"
-        color={failed ? "error" : "text.secondary"}
-        component="div"
-        sx={{ mt: 0.5, minHeight: 20 }}
-      >
-        {busy ? <Skeleton variant="text" width="70%" /> : note}
-      </Typography>
-    </TileRoot>
-  );
-}
-
-const stateColors: Record<ServiceState | Severity, string> = {
-  running: "#257de0",
-  ok: "#008a17",
-  warning: "#d28e05",
-  error: "#d32f2f",
-  off: "#9e9e9e",
-  critical: "#d32f2f",
-  info: "#257de0",
+  icon: ReactNode;
+  tone?: ComponentProps<typeof StatTile>["tone"];
+  delta?: ComponentProps<typeof StatTile>["delta"];
 };
 
-/** Status dot + text; color never carries the meaning alone. */
-export function StatusBadge({ state, label }: { state: ServiceState; label: string }) {
+/** A KPI tile that links to the page with the detail. The number counts up; unknown values show a dash. */
+export function DashboardKpi({ label, value, format, hint, to, loading, failed, blocked, icon, tone, delta }: KpiProps) {
+  const theme = useTheme();
+  const unavailable = failed || Boolean(blocked);
+  const busy = loading && !unavailable;
+  const known = !unavailable && value !== null && value !== undefined;
+  const shownFormat = known ? format : () => "—";
+  const note = failed ? <Box component="span" sx={{ color: "error.main" }}>Couldn't load</Box> : blocked ? blocked : hint;
+  const spoken = busy ? "loading" : failed ? "could not load" : known ? (format ?? ((n: number) => Math.round(n).toLocaleString()))(value) : "not available";
   return (
-    <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", minWidth: 0 }}>
-      <Box
-        component="span"
-        aria-hidden
-        sx={{
-          width: 8,
-          height: 8,
-          borderRadius: "50%",
-          flexShrink: 0,
-          backgroundColor: stateColors[state],
-          boxShadow: state === "running" ? `0 0 0 3px ${stateColors.running}33` : "none",
-        }}
+    <Box
+      component={RouterLink}
+      to={to}
+      aria-label={`${label}: ${spoken}`}
+      sx={{
+        display: "block",
+        height: "100%",
+        textDecoration: "none",
+        color: "inherit",
+        borderRadius: "12px",
+        "& > div": { height: "100%", transition: cssTransition("fast", "border-color", "box-shadow") },
+        "&:hover > div": { borderColor: alpha(theme.palette.primary.main, 0.45), boxShadow: `0 4px 14px -8px ${alpha(theme.palette.primary.main, 0.35)}` },
+        "&:focus-visible": { outline: `2px solid ${theme.palette.surface.focusRing}`, outlineOffset: 2 },
+      }}
+    >
+      <StatTile
+        label={label}
+        value={known ? (value as number) : 0}
+        format={shownFormat}
+        icon={icon}
+        tone={tone}
+        loading={busy}
+        delta={known ? delta : undefined}
+        hint={busy ? <Bone width="70%" height={10} sx={{ mt: "4px" }} /> : <Box component="span" sx={{ display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{note || "\u00a0"}</Box>}
       />
-      <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap>
-        {label}
-      </Typography>
-    </Stack>
+    </Box>
   );
 }
 
+const serviceTone: Record<ServiceState, StatusTone> = {
+  running: "sky",
+  ok: "green",
+  warning: "amber",
+  error: "red",
+  off: "gray",
+};
+
+/** Service / connection state as a chip (dot + label; never color alone). */
+export function StateChip({ state, label }: { state: ServiceState; label: string }) {
+  return <StatusChip status={label} tone={serviceTone[state]} />;
+}
+
+const severityMeta: Record<Severity, { icon: typeof Info; tone: "error" | "warning" | "info"; label: string }> = {
+  critical: { icon: OctagonAlert, tone: "error", label: "Action required" },
+  warning: { icon: TriangleAlert, tone: "warning", label: "Needs attention" },
+  info: { icon: Info, tone: "info", label: "Suggestion" },
+};
+
+/** Severity glyph in a soft tinted well. */
 export function SeverityIcon({ severity }: { severity: Severity }) {
-  const color = stateColors[severity];
-  if (severity === "info") {
-    return (
-      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden focusable="false">
-        <circle cx="10" cy="10" r="8.25" fill="none" stroke={color} strokeWidth="1.5" />
-        <rect x="9.25" y="8.5" width="1.5" height="6" rx="0.75" fill={color} />
-        <circle cx="10" cy="6" r="1" fill={color} />
-      </svg>
-    );
-  }
+  const theme = useTheme();
+  const meta = severityMeta[severity];
+  const color = theme.palette[meta.tone].main;
+  const Icon = meta.icon;
   return (
-    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden focusable="false">
-      <path d="M10 2.2 18.4 17H1.6Z" fill="none" stroke={color} strokeWidth="1.5" strokeLinejoin="round" />
-      <rect x="9.25" y="7.5" width="1.5" height="5.25" rx="0.75" fill={color} />
-      <circle cx="10" cy="14.5" r="1" fill={color} />
-    </svg>
+    <Box
+      title={meta.label}
+      aria-label={meta.label}
+      role="img"
+      sx={{ width: 32, height: 32, borderRadius: "9px", display: "grid", placeItems: "center", color, bgcolor: alpha(color, theme.palette.mode === "dark" ? 0.16 : 0.1), flexShrink: 0 }}
+    >
+      <Icon size={17} strokeWidth={2} />
+    </Box>
   );
 }
 
-export function CheckIcon() {
+export function AllClearIcon() {
+  const theme = useTheme();
+  const color = theme.palette.success.main;
   return (
-    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden focusable="false">
-      <circle cx="10" cy="10" r="8.25" fill="none" stroke={stateColors.ok} strokeWidth="1.5" />
-      <path d="m6.2 10.3 2.5 2.5 5.1-5.3" fill="none" stroke={stateColors.ok} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
+    <Box aria-hidden sx={{ width: 36, height: 36, borderRadius: "10px", display: "grid", placeItems: "center", color, bgcolor: alpha(color, theme.palette.mode === "dark" ? 0.16 : 0.1), flexShrink: 0 }}>
+      <CircleCheck size={19} />
+    </Box>
   );
 }
 
 export function SectionError({ message }: { message: string }) {
   return (
-    <Alert severity="error" variant="outlined" sx={{ py: 0 }}>
+    <Alert severity="error" variant="standard" sx={{ py: 0.25 }}>
       {message}
     </Alert>
   );
 }
 
+/** Skeleton rows matching list layouts (avatar/label + value). */
 export function LinesSkeleton({ lines = 4 }: { lines?: number }) {
   return (
-    <Stack spacing={1}>
+    <Box role="status" aria-label="Loading" sx={{ display: "grid", gap: 1.75, py: 0.5 }}>
       {Array.from({ length: lines }, (_, index) => (
-        <Skeleton key={index} variant="rounded" height={28} />
+        <Box key={index} sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
+          <Bone width={28} height={28} radius={8} />
+          <Box sx={{ flex: 1, display: "grid", gap: 0.75 }}>
+            <Bone width={["62%", "48%", "71%", "55%"][index % 4]} height={10} />
+            <Bone width={["38%", "30%", "44%", "26%"][index % 4]} height={8} />
+          </Box>
+        </Box>
       ))}
-    </Stack>
+    </Box>
   );
 }
 
-export function EmptyNote({ children }: { children: ReactNode }) {
+export function EmptyNote({ children, icon }: { children: ReactNode; icon?: ReactNode }) {
   return (
-    <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
-      {children}
-    </Typography>
+    <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, py: 2, px: 1.5, borderRadius: "10px", border: "1px dashed", borderColor: "divider", color: "text.secondary", fontSize: 13 }}>
+      {icon}
+      <span>{children}</span>
+    </Box>
+  );
+}
+
+/** Small label + number pair used inside cards. */
+export function Figure({ label, value }: { label: string; value: string }) {
+  return (
+    <Box sx={{ minWidth: 0 }}>
+      <Box sx={{ fontSize: 12, fontWeight: 550, color: "text.secondary" }}>{label}</Box>
+      <Box sx={{ fontSize: 20, lineHeight: "28px", fontWeight: 700, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.2px" }}>{value}</Box>
+    </Box>
   );
 }

@@ -1,28 +1,17 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
 import Checkbox from "@mui/material/Checkbox";
-import FormControl from "@mui/material/FormControl";
 import FormControlLabel from "@mui/material/FormControlLabel";
-import FormGroup from "@mui/material/FormGroup";
-import MenuItem from "@mui/material/MenuItem";
-import Select from "@mui/material/Select";
-import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
-import Table from "@mui/material/Table";
-import TableBody from "@mui/material/TableBody";
-import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
-import TableHead from "@mui/material/TableHead";
-import TableRow from "@mui/material/TableRow";
 import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
+import { useTheme } from "@mui/material/styles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { Bot, CircleAlert, KeyRound, ListChecks, RotateCcw, Tags, Timer } from "lucide-react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { MailCheckMailboxCard } from "@/features/mailCheck/MailCheckMailboxCard";
 import { PinDeleteAfterSelect } from "@/features/mailCheck/PinDeleteAfterSelect";
-import { Panel } from "@/features/mailCheck/mailCheckLayout";
+import { mailLabelTone } from "@/features/mailCheck/mailCheckParts";
 import { errorMessage } from "@/features/mailCheck/mailCheckUi";
 import { AiModelSelect } from "@/features/aiKeys/AiModelSelect";
 import { Link as RouterLink } from "react-router-dom";
@@ -43,6 +32,8 @@ import {
   type MailCheckLabelSlug,
   type MailCheckMailboxAction,
 } from "@/shared/types/mailCheck";
+import { CardSkeleton, SaveBar, SectionCard, SegmentedControl, SettingRow, SettingRows, StatusChip } from "@/ui/page";
+import { monoFamily } from "@/ui/theme/tokens";
 
 const defaultModels: Record<MailCheckAiProvider, string> = {
   openai: "gpt-4.1-mini",
@@ -164,6 +155,10 @@ export function MailCheckSettingsTab() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    submit();
+  }
+
+  function submit() {
     if (model.trim().length === 0) {
       setSaved(false);
       setFormError("Choose a model.");
@@ -185,68 +180,111 @@ export function MailCheckSettingsTab() {
     saveMutation.mutate();
   }
 
+  const theme = useTheme();
+  // Unsaved changes: compare the form with what the server last returned.
+  const baseline = useMemo(() => {
+    if (!settings) return null;
+    return JSON.stringify({
+      model: settings.model,
+      anthropicModel: settings.anthropicModel,
+      classifierPrompt: settings.classifierPrompt,
+      labelActions: buildLabelActions(settings.labelActions, settings.defaultLabelActions),
+      pin: normalizePins(buildLabelActions(settings.labelActions, settings.defaultLabelActions), settings.pinDeleteAfterSeconds ?? {}),
+      needActionLabels: [...buildNeedActionLabels(settings.needActionLabels)].sort(),
+    });
+  }, [settings]);
+  const current = JSON.stringify({
+    model: openAiModel,
+    anthropicModel: claudeModel,
+    classifierPrompt,
+    labelActions,
+    pin: normalizePins(labelActions, pinDeleteAfter),
+    needActionLabels: [...needActionLabels].sort(),
+  });
+  const dirty = baseline !== null && baseline !== current;
+  const [shake, setShake] = useState(0);
+  const busy = saveMutation.isPending || settingsQuery.isLoading;
+
+  function discard() {
+    if (!settings) return;
+    setOpenAiModel(settings.model);
+    setClaudeModel(settings.anthropicModel);
+    setClassifierPrompt(settings.classifierPrompt);
+    setLabelActions(buildLabelActions(settings.labelActions, settings.defaultLabelActions));
+    setPinDeleteAfter(settings.pinDeleteAfterSeconds ?? {});
+    setNeedActionLabels(buildNeedActionLabels(settings.needActionLabels));
+    setFormError(null);
+  }
+
+  if (settingsQuery.isPending) {
+    return (
+      <Box sx={{ display: "grid", gap: 2 }}>
+        <CardSkeleton lines={3} />
+        <CardSkeleton lines={4} />
+        <CardSkeleton lines={6} />
+      </Box>
+    );
+  }
+
   return (
-    <Stack spacing={2}>
-      {formError ? <Alert severity="error">{formError}</Alert> : null}
-      {saved && !formError ? <Alert severity="success">Mail Check settings saved.</Alert> : null}
+    <Box component="form" onSubmit={handleSubmit} noValidate sx={{ display: "grid", gap: 2.5 }}>
+      {formError ? (
+        <Alert severity="error" onClose={() => setFormError(null)}>
+          {formError}
+        </Alert>
+      ) : null}
+      {saved && !formError && !dirty ? (
+        <Alert severity="success" onClose={() => setSaved(false)}>
+          Mail Check settings saved.
+        </Alert>
+      ) : null}
+      {settingsQuery.isError ? <Alert severity="error">{errorMessage(settingsQuery.error) ?? "Mail Check settings could not be loaded."}</Alert> : null}
+
       <MailCheckMailboxCard />
-      <Panel>
-        <Stack spacing={2}>
-          <Stack spacing={0.5}>
-            <Typography variant="h6" component="h2">
-              Auto check
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              When enabled, Flexis checks new mail every {settings?.autoCheckIntervalSeconds ?? 20}{" "}
-              seconds while the Mail Check page is visible. Each run classifies up to three messages
-              per mailbox when more mail is waiting.
-            </Typography>
-          </Stack>
-          <FormControlLabel
+
+      <SectionCard icon={<Timer size={17} />} title="Auto check" description="Classify new mail in the background on the server.">
+        <SettingRows>
+          <SettingRow
+            title="Check new mail automatically"
+            description={`Every ${settings?.autoCheckIntervalSeconds ?? 20} seconds, up to three messages per mailbox per run when more mail is waiting.`}
             control={
               <Switch
                 checked={settings?.autoCheckEnabled ?? true}
                 onChange={(event) => autoCheckMutation.mutate(event.target.checked)}
                 disabled={autoCheckMutation.isPending || settingsQuery.isLoading}
+                slotProps={{ input: { "aria-label": "Auto check" } }}
               />
             }
-            label={settings?.autoCheckEnabled ? "Enabled" : "Disabled"}
           />
-        </Stack>
-      </Panel>
-      <Panel>
-        <Box component="form" onSubmit={handleSubmit}>
-          <Stack spacing={2}>
-            <Stack spacing={0.5}>
-              <Typography variant="h6" component="h2">
-                AI model
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Mail Check classifies mail with the API key assigned to it on Settings → API keys.
-                Pick the model here.
-              </Typography>
-            </Stack>
-            {assignedKeyId ? (
-              <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", gap: 1 }}>
-                <Typography variant="body2">API key:</Typography>
-                <Chip color="success" label={`${settings?.apiKeyName ?? "Assigned key"} (${providerName})`} />
+        </SettingRows>
+      </SectionCard>
+
+      <SectionCard icon={<Bot size={17} />} title="AI model" description="Mail Check classifies mail with the API key assigned to it on Settings → API keys.">
+        <Box sx={{ display: "grid", gap: 2 }}>
+          {assignedKeyId ? (
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, flexWrap: "wrap", p: 1.5, borderRadius: "10px", bgcolor: theme.palette.surface.subtle }}>
+              <KeyRound size={16} />
+              <Box sx={{ fontSize: 13.5, fontWeight: 600 }}>{settings?.apiKeyName ?? "Assigned key"}</Box>
+              <StatusChip status={providerName} tone="green" />
+              <Box sx={{ flex: 1 }} />
+              <Button size="small" variant="text" component={RouterLink} to={`${appPaths.settings}?tab=api-keys`}>
+                Change on API keys
+              </Button>
+            </Box>
+          ) : (
+            <Alert
+              severity="warning"
+              action={
                 <Button size="small" variant="text" component={RouterLink} to={`${appPaths.settings}?tab=api-keys`}>
-                  Change on API keys
+                  Open API keys
                 </Button>
-              </Stack>
-            ) : (
-              <Alert
-                severity="warning"
-                action={
-                  <Button size="small" variant="text" component={RouterLink} to={`${appPaths.settings}?tab=api-keys`}>
-                    Open API keys
-                  </Button>
-                }
-              >
-                No API key is assigned to Mail Check. Add a key and assign it on Settings → API keys.
-              </Alert>
-            )}
-            {assignedKeyId ? (
+              }
+            >
+              No API key is assigned to Mail Check. Add a key and assign it on Settings → API keys.
+            </Alert>
+          )}
+          {assignedKeyId ? (
+            <Box sx={{ maxWidth: 480 }}>
               <AiModelSelect
                 apiKeyId={assignedKeyId}
                 provider={provider}
@@ -256,220 +294,180 @@ export function MailCheckSettingsTab() {
                   setModel(value);
                 }}
                 label={`${providerName} model`}
-                helperText={
-                  isClaude
-                    ? "claude-haiku-5-5 is the cheapest; claude-opus-5-5 is the most accurate."
-                    : "gpt-4.1-mini is a good low-cost choice."
-                }
+                helperText={isClaude ? "claude-haiku-5-5 is the cheapest; claude-opus-5-5 is the most accurate." : "gpt-4.1-mini is a good low-cost choice."}
                 disabled={saveMutation.isPending}
               />
-            ) : null}
-            <Stack direction="row" spacing={1}>
-              <Button
-                type="submit"
-                disabled={saveMutation.isPending || settingsQuery.isLoading}
-                loading={saveMutation.isPending}
-              >
-                Save
-              </Button>
-            </Stack>
-          </Stack>
+            </Box>
+          ) : null}
         </Box>
-      </Panel>
-      <Panel>
-        <Stack spacing={2}>
-          <Stack spacing={0.5}>
-            <Typography variant="h6" component="h2">
-              Label actions
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              After the classifier picks a label, Flexis applies pin, trash, or keep. Pin creates a
-              mailbox label or category; Gmail also stars the message. Outlook also pins to the top of the inbox. Trash moves it to trash.
-              Keep leaves the message untouched. For Pin labels, "Delete pinned mail after" moves the mail
-              to trash once it was received longer ago than the time you pick (days, hours, minutes and
-              seconds with Custom). It is checked on every Mail Check run (about every 20 seconds while
-              auto-check is on), so a deletion can come up to one run later than the exact time.
-            </Typography>
-          </Stack>
-          <TableContainer>
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell align="left">Label</TableCell>
-                  <TableCell align="left">Action</TableCell>
-                  <TableCell align="left">Delete pinned mail after</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {mailCheckLabels.map((item) => (
-                  <TableRow key={item.slug}>
-                    <TableCell align="left">{item.name}</TableCell>
-                    <TableCell align="left">
-                      <FormControl size="small" sx={{ minWidth: 140 }}>
-                        <Select
-                          value={labelActions[item.slug]}
-                          onChange={(event) => {
-                            setSaved(false);
-                            setLabelActions((current) => ({
-                              ...current,
-                              [item.slug]: event.target.value as MailCheckMailboxAction,
-                            }));
-                          }}
-                          disabled={saveMutation.isPending}
-                        >
-                          {mailCheckMailboxActions.map((action) => (
-                            <MenuItem key={action.value} value={action.value}>
-                              {action.label}
-                            </MenuItem>
-                          ))}
-                        </Select>
-                      </FormControl>
-                    </TableCell>
-                    <TableCell align="left">
-                      {labelActions[item.slug] === "pin" ? (
-                        <PinDeleteAfterSelect
-                          seconds={pinDeleteAfter[item.slug] ?? 0}
-                          disabled={saveMutation.isPending}
-                          onChange={(seconds) => {
-                            setSaved(false);
-                            setPinDeleteAfter((current) => ({ ...current, [item.slug]: seconds }));
-                          }}
-                        />
-                      ) : (
-                        <Typography variant="body2" color="text.disabled">
-                          —
-                        </Typography>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-          <Stack direction="row" spacing={1}>
-            <Button
-              disabled={saveMutation.isPending || settingsQuery.isLoading}
-              loading={saveMutation.isPending}
-              onClick={() => {
-                setSaved(false);
-                setLabelActions(buildLabelActions(settings?.defaultLabelActions));
-                setPinDeleteAfter({});
-              }}
-            >
-              Reset to defaults
-            </Button>
-            <Button
-              disabled={saveMutation.isPending || settingsQuery.isLoading}
-              loading={saveMutation.isPending}
-              onClick={() => saveMutation.mutate()}
-            >
-              Save actions
-            </Button>
-          </Stack>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={2}>
-          <Stack spacing={0.5}>
-            <Typography variant="h6" component="h2">
-              Need action labels
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Choose which classifier labels appear on the Need action tab. Matching labeled mail is
-              listed whether the label action is Pin or Keep. Need Action defaults to Keep and is
-              included here so ambiguous or important-decision mail stays visible. The tab badge
-              counts matching messages across all connected mailboxes.
-            </Typography>
-          </Stack>
-          <FormGroup>
-            {mailCheckLabels.map((item) => (
-              <FormControlLabel
-                key={item.slug}
-                control={
-                  <Checkbox
-                    checked={needActionLabels.includes(item.slug)}
-                    onChange={(event) => {
-                      setSaved(false);
-                      setNeedActionLabels((current) => {
-                        if (event.target.checked) {
-                          return [...current, item.slug];
-                        }
+      </SectionCard>
 
-                        return current.filter((slug) => slug !== item.slug);
-                      });
-                    }}
-                    disabled={saveMutation.isPending}
-                  />
-                }
-                label={item.name}
-              />
-            ))}
-          </FormGroup>
-          <Stack direction="row" spacing={1}>
-            <Button
-              disabled={saveMutation.isPending || settingsQuery.isLoading}
-              loading={saveMutation.isPending}
-              onClick={() => {
-                setSaved(false);
-                setNeedActionLabels(buildNeedActionLabels(settings?.defaultNeedActionLabels));
-              }}
-            >
-              Reset to defaults
-            </Button>
-            <Button
-              disabled={saveMutation.isPending || settingsQuery.isLoading}
-              loading={saveMutation.isPending}
-              onClick={() => saveMutation.mutate()}
-            >
-              Save Need action
-            </Button>
-          </Stack>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={2}>
-          <Stack spacing={0.5}>
-            <Typography variant="h6" component="h2">
-              Classifier prompt
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Flexis classifies one message at a time and expects JSON with a single label field.
-              Edit the prompt here to refine how messages are labeled before actions run.
-            </Typography>
-          </Stack>
-          <TextField
-            label="Prompt"
-            value={classifierPrompt}
-            onChange={(event) => {
+      <SectionCard
+        icon={<Tags size={17} />}
+        title="Label actions"
+        description="After the classifier picks a label, Flexis pins, trashes or keeps the mail."
+        actions={
+          <Button
+            size="small"
+            variant="text"
+            startIcon={<RotateCcw size={14} />}
+            disabled={busy}
+            onClick={() => {
               setSaved(false);
-              setClassifierPrompt(event.target.value);
+              setLabelActions(buildLabelActions(settings?.defaultLabelActions));
+              setPinDeleteAfter({});
             }}
-            multiline
-            minRows={12}
-            maxRows={24}
-            disabled={saveMutation.isPending}
-          />
-          <Stack direction="row" spacing={1}>
-            <Button
-              disabled={saveMutation.isPending || settingsQuery.isLoading}
-              loading={saveMutation.isPending}
-              onClick={() => {
-                setSaved(false);
-                setClassifierPrompt(settings?.defaultClassifierPrompt ?? classifierPrompt);
-              }}
+          >
+            Reset to defaults
+          </Button>
+        }
+        flush
+      >
+        <Box sx={{ px: 2.5, py: 1.5, fontSize: 12.5, color: "text.secondary", borderBottom: `1px solid ${theme.palette.divider}` }}>
+          Pin creates a mailbox label or category (Gmail also stars it, Outlook pins it to the top). Trash moves it to trash. Keep leaves it untouched. For Pin labels, "Delete after"
+          trashes the mail once it was received longer ago than the time you pick; it is checked on every Mail Check run, so a deletion can come up to one run later.
+        </Box>
+        <Box component="ul" aria-label="Label actions" sx={{ listStyle: "none", m: 0, p: 0, "& > li + li": { borderTop: `1px solid ${theme.palette.divider}` } }}>
+          {mailCheckLabels.map((item) => (
+            <Box
+              component="li"
+              key={item.slug}
+              sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(160px, 1fr) auto minmax(220px, 1.2fr)" }, alignItems: "center", gap: { xs: 1, md: 2 }, px: 2.5, py: 1.25 }}
             >
-              Reset to default
-            </Button>
-            <Button
-              disabled={saveMutation.isPending || settingsQuery.isLoading}
-              loading={saveMutation.isPending}
-              onClick={() => saveMutation.mutate()}
-            >
-              Save prompt
-            </Button>
-          </Stack>
-        </Stack>
-      </Panel>
-    </Stack>
+              <Box>
+                <StatusChip status={item.name} tone={mailLabelTone(item.slug)} size="medium" />
+              </Box>
+              <SegmentedControl
+                aria-label={`Action for ${item.name}`}
+                value={labelActions[item.slug]}
+                onChange={(value) => {
+                  setSaved(false);
+                  setLabelActions((currentActions) => ({ ...currentActions, [item.slug]: value as MailCheckMailboxAction }));
+                }}
+                options={mailCheckMailboxActions.map((action) => ({ value: action.value, label: action.label }))}
+              />
+              <Box sx={{ minHeight: 40, display: "flex", alignItems: "center" }}>
+                {labelActions[item.slug] === "pin" ? (
+                  <PinDeleteAfterSelect
+                    seconds={pinDeleteAfter[item.slug] ?? 0}
+                    disabled={saveMutation.isPending}
+                    onChange={(seconds) => {
+                      setSaved(false);
+                      setPinDeleteAfter((currentPins) => ({ ...currentPins, [item.slug]: seconds }));
+                    }}
+                  />
+                ) : (
+                  <Box sx={{ fontSize: 12.5, color: "text.secondary" }}>No automatic delete</Box>
+                )}
+              </Box>
+            </Box>
+          ))}
+        </Box>
+      </SectionCard>
+
+      <SectionCard
+        icon={<CircleAlert size={17} />}
+        title="Need action labels"
+        description="Labels listed on the Need action tab (Pin or Keep). The tab badge counts matching mail across all mailboxes."
+        actions={
+          <Button
+            size="small"
+            variant="text"
+            startIcon={<RotateCcw size={14} />}
+            disabled={busy}
+            onClick={() => {
+              setSaved(false);
+              setNeedActionLabels(buildNeedActionLabels(settings?.defaultNeedActionLabels));
+            }}
+          >
+            Reset to defaults
+          </Button>
+        }
+      >
+        <Box role="group" aria-label="Need action labels" sx={{ display: "grid", gap: 0.5, gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))" }}>
+          {mailCheckLabels.map((item) => (
+            <FormControlLabel
+              key={item.slug}
+              sx={{ m: 0, px: 1, py: 0.25, borderRadius: "8px", "&:hover": { bgcolor: theme.palette.surface.subtle } }}
+              control={
+                <Checkbox
+                  size="small"
+                  checked={needActionLabels.includes(item.slug)}
+                  onChange={(event) => {
+                    setSaved(false);
+                    setNeedActionLabels((currentLabels) => {
+                      if (event.target.checked) {
+                        return [...currentLabels, item.slug];
+                      }
+
+                      return currentLabels.filter((slug) => slug !== item.slug);
+                    });
+                  }}
+                  disabled={saveMutation.isPending}
+                />
+              }
+              label={<Box sx={{ fontSize: 13.5 }}>{item.name}</Box>}
+            />
+          ))}
+        </Box>
+        {needActionLabels.length === 0 ? <Box sx={{ mt: 1, fontSize: 12.5, color: "error.main" }}>Choose at least one Need action label.</Box> : null}
+      </SectionCard>
+
+      <SectionCard
+        icon={<ListChecks size={17} />}
+        title="Classifier prompt"
+        description="Flexis classifies one message at a time and expects JSON with a single label field."
+        actions={
+          <Button
+            size="small"
+            variant="text"
+            startIcon={<RotateCcw size={14} />}
+            disabled={busy}
+            onClick={() => {
+              setSaved(false);
+              setClassifierPrompt(settings?.defaultClassifierPrompt ?? classifierPrompt);
+            }}
+          >
+            Reset to default
+          </Button>
+        }
+      >
+        <TextField
+          aria-label="Classifier prompt"
+          value={classifierPrompt}
+          onChange={(event) => {
+            setSaved(false);
+            setClassifierPrompt(event.target.value);
+          }}
+          multiline
+          minRows={12}
+          maxRows={24}
+          fullWidth
+          disabled={saveMutation.isPending}
+          error={classifierPrompt.trim().length === 0}
+          helperText={classifierPrompt.trim().length === 0 ? "Classifier prompt cannot be empty." : undefined}
+          slotProps={{ input: { sx: { fontFamily: monoFamily, fontSize: 12.5, lineHeight: 1.6 } } }}
+        />
+      </SectionCard>
+
+      <SaveBar
+        open={dirty || saveMutation.isPending}
+        saving={saveMutation.isPending}
+        onDiscard={discard}
+        shakeSignal={shake}
+        onSave={() => {
+          if (model.trim().length === 0 || classifierPrompt.trim().length === 0 || needActionLabels.length === 0) {
+            setShake((value) => value + 1);
+          }
+          submit();
+        }}
+        saveLabel="Save Mail Check settings"
+      />
+    </Box>
   );
+}
+
+/** Pin delete times that matter (only Pin labels keep one; 0 = never). */
+function normalizePins(actions: Record<MailCheckLabelSlug, MailCheckMailboxAction>, pins: Partial<Record<MailCheckLabelSlug, number>>) {
+  return mailCheckLabels.map((item) => (actions[item.slug] === "pin" ? (pins[item.slug] ?? 0) : 0));
 }

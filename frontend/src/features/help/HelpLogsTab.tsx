@@ -2,7 +2,6 @@ import Link from "@mui/material/Link";
 import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
 import ListItemText from "@mui/material/ListItemText";
-import Stack from "@mui/material/Stack";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
@@ -11,17 +10,13 @@ import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
 import { Link as RouterLink } from "react-router-dom";
-import { Panel } from "@/features/help/helpUi";
+import { ArticleIntro, HelpArticle, HelpSection } from "@/features/help/helpUi";
 import { appPaths } from "@/shared/config/paths";
 
 export function HelpLogsTab() {
   return (
-    <Stack spacing={2}>
-      <Stack spacing={0.5}>
-        <Typography variant="h6" component="h2">
-          Activity logs
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
+    <HelpArticle id="logs">
+      <ArticleIntro title="Activity logs">
           Open{" "}
           <Link component={RouterLink} to={appPaths.logs}>
             Logs
@@ -29,13 +24,8 @@ export function HelpLogsTab() {
           in the left nav. Job Application and Mail Check activity share one page with separate tabs.
           Both feeds are paged. Dashboard still shows a seven-day Job Application chart and recent
           events.
-        </Typography>
-      </Stack>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            Job Application tab
-          </Typography>
+        </ArticleIntro>
+      <HelpSection title="Job Application tab">
           <List disablePadding>
             <ListItem disableGutters>
               <ListItemText
@@ -92,17 +82,12 @@ export function HelpLogsTab() {
               </TableBody>
             </Table>
           </TableContainer>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             Failed actions are not written. Opening a list or scanning banned matches does not create
             a log.
           </Typography>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            Mail Check tab
-          </Typography>
+        </HelpSection>
+      <HelpSection title="Mail Check tab">
           <List disablePadding>
             <ListItem disableGutters>
               <ListItemText
@@ -117,8 +102,7 @@ export function HelpLogsTab() {
               />
             </ListItem>
           </List>
-        </Stack>
-      </Panel>
-    </Stack>
+        </HelpSection>
+    </HelpArticle>
   );
 }

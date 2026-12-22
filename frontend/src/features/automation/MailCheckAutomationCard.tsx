@@ -1,15 +1,11 @@
 import Alert from "@mui/material/Alert";
-import Card from "@mui/material/Card";
-import CardContent from "@mui/material/CardContent";
-import Chip from "@mui/material/Chip";
-import FormControlLabel from "@mui/material/FormControlLabel";
 import Link from "@mui/material/Link";
-import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
-import Typography from "@mui/material/Typography";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Mail } from "lucide-react";
 import { useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
+import { Note } from "@/features/automation/automationUi";
 import { userFacingError } from "@/shared/api/errors";
 import {
   bumpMailCheckSettingsRevision,
@@ -20,6 +16,7 @@ import {
 import { appPaths } from "@/shared/config/paths";
 import { formatDateTime } from "@/shared/time/formatTime";
 import { useTimeZone } from "@/shared/time/useTimeZone";
+import { CardSkeleton, ErrorState, SectionCard, SettingRow, SettingRows, StatusChip } from "@/ui/page";
 
 /** Mail Check's server auto check, mirrored here so every trigger can be managed in one place. */
 export function MailCheckAutomationCard() {
@@ -38,6 +35,10 @@ export function MailCheckAutomationCard() {
     onError: (failure) => setError(userFacingError(failure) ?? "Could not save."),
   });
 
+  if (settingsQuery.isPending) {
+    return <CardSkeleton lines={3} />;
+  }
+
   const mailboxes = settings?.mailboxes.length ?? 0;
   const blocker = !settings
     ? null
@@ -47,61 +48,66 @@ export function MailCheckAutomationCard() {
         ? "Connect a mailbox on Mail Check first."
         : null;
   const active = Boolean(settings?.autoCheckEnabled) && blocker === null;
+  const interval = settings?.autoCheckIntervalSeconds ?? 20;
 
   return (
-    <Card>
-      <CardContent>
-        <Stack spacing={1.5}>
-          <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-            <Typography variant="h6" component="h2">
-              Mail Check
-            </Typography>
-            <Chip
-              size="small"
-              color={active ? "success" : "default"}
-              variant={active ? "filled" : "outlined"}
-              label={active ? "Watching" : "Off"}
-            />
-          </Stack>
-          <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 820 }}>
-            Classifies new mail in your connected mailboxes on the server, every{" "}
-            {settings?.autoCheckIntervalSeconds ?? 20} seconds while on. Labels, actions and the prompt are set on{" "}
-            <Link component={RouterLink} to={appPaths.mailCheck}>
-              Mail Check
-            </Link>
-            ; this switch is the same one as there.
-          </Typography>
-          {error ? (
-            <Alert severity="error" onClose={() => setError(null)}>
-              {error}
-            </Alert>
+    <SectionCard
+      title="Mail Check"
+      icon={<Mail size={18} />}
+      description={
+        <>
+          Classifies new mail in your connected mailboxes on the server. Labels, actions and the prompt are set on{" "}
+          <Link component={RouterLink} to={appPaths.mailCheck}>
+            Mail Check
+          </Link>
+          ; this switch is the same one as there.
+        </>
+      }
+      actions={<StatusChip status={active ? "Watching" : "Off"} tone={active ? "green" : "gray"} />}
+    >
+      {settingsQuery.isError ? (
+        <ErrorState compact message="Could not load the Mail Check settings." onRetry={() => void settingsQuery.refetch()} retrying={settingsQuery.isFetching} />
+      ) : (
+        <SettingRows>
+          {error || blocker ? (
+            <div>
+              {error ? (
+                <Alert severity="error" onClose={() => setError(null)} sx={{ mb: blocker ? 1.5 : 0 }}>
+                  {error}
+                </Alert>
+              ) : null}
+              {blocker ? <Alert severity="info">{blocker}</Alert> : null}
+            </div>
           ) : null}
-          {blocker ? <Alert severity="info">{blocker}</Alert> : null}
-          <Stack
-            direction={{ xs: "column", sm: "row" }}
-            spacing={2}
-            sx={{ alignItems: { sm: "center" }, border: 1, borderColor: "divider", borderRadius: 1, p: 2 }}
-          >
-            <FormControlLabel
-              disabled={!settings || mutation.isPending}
-              control={
-                <Switch
-                  checked={settings?.autoCheckEnabled ?? false}
-                  onChange={(event) => mutation.mutate(event.target.checked)}
-                />
-              }
-              label="Auto check"
-            />
-            <Typography variant="body2" color="text.secondary">
-              {mailboxes > 0 ? `${mailboxes} mailbox${mailboxes === 1 ? "" : "es"} connected. ` : ""}
-              {settings?.lastRunAt
-                ? `Last check ${formatDateTime(settings.lastRunAt, timeZone)}: labeled ${settings.lastLabeled}, trashed ${settings.lastTrashed}.`
-                : "No check has run yet."}
-              {settings?.lastError ? ` Last error: ${settings.lastError}` : ""}
-            </Typography>
-          </Stack>
-        </Stack>
-      </CardContent>
-    </Card>
+          <SettingRow
+            title="Auto check"
+            description={
+              active
+                ? `Runs every ${interval} seconds while on${mailboxes > 0 ? `, across ${mailboxes} mailbox${mailboxes === 1 ? "" : "es"}` : ""}.`
+                : `Checks every ${interval} seconds while on.`
+            }
+            control={
+              <Switch
+                checked={settings?.autoCheckEnabled ?? false}
+                disabled={!settings || mutation.isPending}
+                onChange={(event) => mutation.mutate(event.target.checked)}
+                slotProps={{ input: { "aria-label": "Auto check" } }}
+              />
+            }
+          />
+          <SettingRow
+            title="Last check"
+            description={
+              <>
+                {settings?.lastRunAt
+                  ? `${formatDateTime(settings.lastRunAt, timeZone)}: labeled ${settings.lastLabeled}, trashed ${settings.lastTrashed}.`
+                  : "No check has run yet."}
+                {settings?.lastError ? <Note color="error.main">Last error: {settings.lastError}</Note> : null}
+              </>
+            }
+          />
+        </SettingRows>
+      )}
+    </SectionCard>
   );
 }

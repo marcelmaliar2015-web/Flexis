@@ -1,9 +1,11 @@
+import Box from "@mui/material/Box";
 import ListSubheader from "@mui/material/ListSubheader";
 import MenuItem from "@mui/material/MenuItem";
-import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useQuery } from "@tanstack/react-query";
+import { useId } from "react";
+import { LabeledControl } from "@/ui/page";
 import { aiKeyModelsQueryKey, listAiKeyModels } from "@/shared/api/aiKeys";
 import type { AiProvider } from "@/shared/types/aiKeys";
 
@@ -111,11 +113,12 @@ export function AiModelSelect({
     .filter((option) => !builtIn.some((known) => known.id === option.id))
     .sort((a, b) => a.id.localeCompare(b.id));
   const optionFor = (id: string) => byId.get(id) ?? { id, note: "", input: null, output: null };
+  const inputId = useId();
 
-  return (
+  const field = (
     <TextField
       select
-      label={label}
+      id={inputId}
       value={value}
       onChange={(event) => onChange(event.target.value)}
       disabled={disabled}
@@ -132,7 +135,7 @@ export function AiModelSelect({
           },
           MenuProps: { slotProps: { paper: { sx: { maxHeight: 460 } } } },
         },
-        inputLabel: defaultModel && label ? { shrink: true } : undefined,
+        htmlInput: label ? undefined : { "aria-label": "Model" },
       }}
       helperText={
         modelsQuery.isError
@@ -159,29 +162,38 @@ export function AiModelSelect({
       ))}
     </TextField>
   );
+
+  // Label above the field (ADR 062 forms); an empty label renders the bare field (e.g. inside a table cell).
+  return label ? (
+    <LabeledControl label={label} htmlFor={inputId}>
+      {field}
+    </LabeledControl>
+  ) : (
+    field
+  );
 }
 
 function ModelLabel({ option, prefix = "", compact = false }: { option: ModelOption; prefix?: string; compact?: boolean }) {
   const caption = [option.note, priceText(option)].filter((part) => part.length > 0).join(" · ");
   return (
-    <Stack spacing={0} sx={{ minWidth: 0, overflow: "hidden" }}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: "baseline", minWidth: 0 }}>
-        <span style={{ whiteSpace: "nowrap" }}>
-          {prefix}
+    <Box sx={{ minWidth: 0, overflow: "hidden", display: "grid" }}>
+      <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, minWidth: 0 }}>
+        <Box component="span" sx={{ whiteSpace: "nowrap", fontWeight: 550 }}>
+          {prefix ? <Box component="span" sx={{ color: "text.secondary", fontWeight: 500 }}>{prefix}</Box> : null}
           {option.id}
-        </span>
+        </Box>
         {compact ? (
-          <Typography variant="caption" color="text.secondary" noWrap>
+          <Typography variant="caption" noWrap sx={{ color: "text.secondary", fontVariantNumeric: "tabular-nums" }}>
             {priceText(option)}
           </Typography>
         ) : null}
-      </Stack>
+      </Box>
       {!compact ? (
-        <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "normal" }}>
+        <Typography variant="caption" sx={{ color: "text.secondary", whiteSpace: "normal", fontVariantNumeric: "tabular-nums" }}>
           {caption}
           {option.priceNote ? ` · ${option.priceNote}` : ""}
         </Typography>
       ) : null}
-    </Stack>
+    </Box>
   );
 }

@@ -1,21 +1,18 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
 import CircularProgress from "@mui/material/CircularProgress";
 import LinearProgress from "@mui/material/LinearProgress";
-import Stack from "@mui/material/Stack";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
-import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
+import { alpha, useTheme } from "@mui/material/styles";
+import { Clock3, Gauge, ListChecks, Mail, Play, Square, Timer } from "lucide-react";
 import { useMailCheckAuto } from "@/app/providers/MailCheckProvider";
 import { MailCheckProgressPanel } from "@/features/mailCheck/MailCheckProgressPanel";
-import { EmptyState, Panel } from "@/features/mailCheck/mailCheckLayout";
+import { MiniStat, MiniStatGrid, mailLabelTone } from "@/features/mailCheck/mailCheckParts";
 import type { MailboxCheckStats } from "@/features/mailCheck/mailCheckRunSession";
 import { actionLabel, formatMailboxScanStatus, providerLabel } from "@/features/mailCheck/mailCheckUi";
 import type { MailCheckRunState } from "@/app/providers/MailCheckRunProvider";
@@ -23,23 +20,8 @@ import { formatDateTimeSeconds } from "@/shared/time/formatTime";
 import { useTimeZone } from "@/shared/time/useTimeZone";
 import { usePermissions } from "@/shared/auth/AuthProvider";
 import type { MailCheckMailboxItem, MailCheckSettings } from "@/shared/types/mailCheck";
-
-const MailboxCard = styled(Box, {
-  shouldForwardProp: (prop) => prop !== "active",
-})<{ active: boolean }>(({ theme, active }) => ({
-  border: `1px solid ${active ? theme.palette.primary.main : theme.palette.divider}`,
-  borderRadius: theme.shape.borderRadius,
-  padding: theme.spacing(2),
-  backgroundColor: active ? theme.palette.action.hover : theme.palette.background.paper,
-  transition: theme.transitions.create(["border-color", "background-color"], {
-    duration: theme.transitions.duration.shortest,
-  }),
-}));
-
-const StatBlock = styled(Stack)(({ theme }) => ({
-  minWidth: 72,
-  gap: theme.spacing(0.25),
-}));
+import { cssTransition } from "@/ui/motion";
+import { EmptyState, SectionCard, StatusChip } from "@/ui/page";
 
 type MailCheckCheckTabProps = {
   settings: MailCheckSettings | undefined;
@@ -86,27 +68,24 @@ export function MailCheckCheckTab({ settings, mailCheckRun }: MailCheckCheckTabP
     session?.activeMailboxId ?? (activeMailboxId === "all" ? null : activeMailboxId);
 
   return (
-    <Stack spacing={2}>
-      {!hasMailbox ? (
-        <Alert severity="info">Connect a mailbox on Settings before checking mail.</Alert>
-      ) : null}
+    <Box sx={{ display: "grid", gap: 2.5 }}>
+      {!hasMailbox ? <Alert severity="info">Connect a mailbox on Settings before checking mail.</Alert> : null}
       {hasMailbox && !settings?.hasApiKey ? (
         <Alert severity="info">Save an OpenAI or Claude API key on Settings. That is the only paid piece.</Alert>
       ) : null}
       {runError ? <Alert severity="error">{runError}</Alert> : null}
 
       {autoCheck.isLive ? (
-        <Alert severity="info">
+        <Alert severity="info" icon={<Clock3 size={18} />}>
           Auto-check runs on the API every {autoCheck.intervalSeconds} seconds while it stays enabled
-          {autoCheck.isRunning ? " and is classifying mail now" : ""}. It continues even if this tab
-          or browser is closed. The AppBar pill shows live status. Manual Check takes the server
-          lock ahead of the background auto-check.
+          {autoCheck.isRunning ? " and is classifying mail now" : ""}. It continues even if this tab or browser is closed; the top bar shows live
+          status. Manual Check takes the server lock ahead of the background auto-check.
         </Alert>
       ) : null}
 
       {showProgress && session && sessionTotals ? (
-        <Panel>
-          <Stack spacing={1.5}>
+        <SectionCard icon={<Gauge size={17} />} title={checking ? "Manual check in progress" : "Last manual check"}>
+          <Box sx={{ display: "grid", gap: 2.5 }}>
             <MailCheckProgressPanel
               session={session}
               checking={checking}
@@ -116,97 +95,54 @@ export function MailCheckCheckTab({ settings, mailCheckRun }: MailCheckCheckTabP
               autoCheckLive={autoCheck.isLive}
               interruptedByRefresh={interruptedByRefresh}
             />
-            <SessionStatsRow
-              processed={
-                sessionTotals.processed +
-                (liveProgress?.active && !liveProgress.waitingForLock ? liveProgress.processed : 0)
-              }
-              labeled={sessionTotals.labeled}
-              trashed={sessionTotals.trashed}
-              skipped={sessionTotals.skipped}
-              alreadySeen={
-                sessionTotals.alreadySeen +
-                (liveProgress?.active && !liveProgress.waitingForLock ? liveProgress.alreadySeen : 0)
-              }
-              errors={sessionTotals.errors}
-            />
-          </Stack>
-        </Panel>
+            <Box sx={{ pt: 2, borderTop: "1px solid", borderColor: "divider" }}>
+              <SessionStatsRow
+                processed={sessionTotals.processed + (liveProgress?.active && !liveProgress.waitingForLock ? liveProgress.processed : 0)}
+                labeled={sessionTotals.labeled}
+                trashed={sessionTotals.trashed}
+                skipped={sessionTotals.skipped}
+                alreadySeen={sessionTotals.alreadySeen + (liveProgress?.active && !liveProgress.waitingForLock ? liveProgress.alreadySeen : 0)}
+                errors={sessionTotals.errors}
+              />
+            </Box>
+          </Box>
+        </SectionCard>
       ) : null}
 
-      {settings?.lastRunAt ? (
-        <Panel>
-          <Stack spacing={1.5}>
-            <Stack spacing={0.25}>
-              <Typography variant="h6" component="h2">
-                Last background check
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Up to three messages per auto-check API call (every{" "}
-                {settings.autoCheckIntervalSeconds ?? 20} seconds). Ran at{" "}
-                {formatDateTimeSeconds(settings.lastRunAt, timeZone)}. Trashed mail is in Gmail Trash or
-                Outlook Deleted Items. Left in inbox mail stays in the inbox with a Flexis category
-                or label.
-              </Typography>
-            </Stack>
-            <SessionStatsRow
-              processed={settings.lastProcessed}
-              labeled={settings.lastLabeled}
-              trashed={settings.lastTrashed}
-              skipped={settings.lastSkipped}
-              alreadySeen={0}
-              errors={settings.lastErrors}
-            />
-            <Typography variant="caption" color="text.secondary">
-              Lifetime pinned {settings.totalLabeled} · trashed {settings.totalTrashed}
-            </Typography>
-          </Stack>
-        </Panel>
-      ) : null}
+      <SectionCard
+        icon={<ListChecks size={17} />}
+        title="Manual check"
+        description="Newest unprocessed message first, no date limit. Each server round handles up to three messages; Check all repeats until caught up."
+        actions={
+          <Button
+            variant={checking ? "outlined" : "contained"}
+            size="small"
+            disabled={!ready && !checking}
+            loading={checking && cancelling}
+            startIcon={checking ? <Square size={13} /> : <Play size={14} />}
+            onClick={() => {
+              if (checking) {
+                cancelCheck();
+                return;
+              }
 
-      <Panel>
-        <Stack spacing={2.5}>
-          <Stack
-            direction={{ xs: "column", sm: "row" }}
-            spacing={2}
-            sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}
+              startCheck(null);
+            }}
           >
-            <Stack spacing={0.5} sx={{ flex: 1 }}>
-              <Typography variant="h6" component="h2">
-                Manual check
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Newest unprocessed message first. No date limit. Outlook sorts by received time;
-                Gmail skips mail that already has a Flexis label. Each server round handles up to
-                three messages; Check all repeats until caught up. Trashed moves mail to Gmail Trash
-                or Outlook Deleted Items. Left in inbox keeps mail in place with a Flexis label or
-                category. Open the progress panel above for live stages and timing.
-              </Typography>
-            </Stack>
-            <Button
-              variant={checking ? "outlined" : "contained"}
-              disabled={!ready && !checking}
-              loading={checking && cancelling}
-              onClick={() => {
-                if (checking) {
-                  cancelCheck();
-                  return;
-                }
-
-                startCheck(null);
-              }}
-            >
-              {checking ? "Cancel" : "Check all"}
-            </Button>
-          </Stack>
-
+            {checking ? "Cancel" : "Check all"}
+          </Button>
+        }
+      >
+        <Box sx={{ display: "grid", gap: 2 }}>
           {!checking && showSessionBanner && session?.message ? (
             <Alert severity={session.phase === "cancelled" ? "warning" : "success"}>{session.message}</Alert>
           ) : null}
-
-          <Typography variant="subtitle2">Per mailbox · this check session</Typography>
-
-          <Stack spacing={1.5}>
+          <Box sx={{ fontSize: 12.5, color: "text.secondary" }}>
+            Outlook sorts by received time; Gmail skips mail that already has a Flexis label. Trashed moves mail to Gmail Trash or Outlook Deleted Items. Left in inbox keeps mail in
+            place with a Flexis label or category.
+          </Box>
+          <Box sx={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.6px", textTransform: "uppercase", color: "text.secondary" }}>Per mailbox · this check session</Box>
+          <Box sx={{ display: "grid", gap: 1.5 }}>
             {mailboxes.map((mailbox) => (
               <MailboxRunCard
                 key={mailbox.id}
@@ -223,55 +159,83 @@ export function MailCheckCheckTab({ settings, mailCheckRun }: MailCheckCheckTabP
                 onCancel={cancelCheck}
               />
             ))}
-          </Stack>
-        </Stack>
-      </Panel>
+          </Box>
+        </Box>
+      </SectionCard>
+
+      {settings?.lastRunAt ? (
+        <SectionCard
+          icon={<Timer size={17} />}
+          title="Last background check"
+          description={`Ran at ${formatDateTimeSeconds(settings.lastRunAt, timeZone)} · up to three messages per auto-check call (every ${settings.autoCheckIntervalSeconds ?? 20} seconds).`}
+        >
+          <Box sx={{ display: "grid", gap: 1.5 }}>
+            <SessionStatsRow
+              processed={settings.lastProcessed}
+              labeled={settings.lastLabeled}
+              trashed={settings.lastTrashed}
+              skipped={settings.lastSkipped}
+              alreadySeen={0}
+              errors={settings.lastErrors}
+            />
+            <Box sx={{ fontSize: 12.5, color: "text.secondary", fontVariantNumeric: "tabular-nums" }}>
+              Lifetime pinned {settings.totalLabeled.toLocaleString()} · trashed {settings.totalTrashed.toLocaleString()}. Trashed mail is in Gmail Trash or Outlook Deleted Items; left
+              in inbox mail keeps a Flexis label or category.
+            </Box>
+          </Box>
+        </SectionCard>
+      ) : null}
 
       {items.length > 0 ? (
-        <Panel>
-          <Stack spacing={1.5}>
-            <Typography variant="h6" component="h2">
-              Recent decisions
-            </Typography>
-            <TableContainer>
-              <Table size="small">
-                <TableHead>
-                  <TableRow>
-                    <TableCell align="left">Mailbox</TableCell>
-                    <TableCell align="left">From</TableCell>
-                    <TableCell align="left">Subject</TableCell>
-                    <TableCell align="left">Label</TableCell>
-                    <TableCell align="left">Action</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {items
-                    .slice()
-                    .reverse()
-                    .map((item, index) => (
-                      <TableRow key={`${item.mailboxId}-${item.messageId}-${index}`}>
-                        <TableCell align="left">{item.mailboxEmail}</TableCell>
-                        <TableCell align="left">{item.from}</TableCell>
-                        <TableCell align="left">{item.subject || "(no subject)"}</TableCell>
-                        <TableCell align="left">{item.label}</TableCell>
-                        <TableCell align="left">{actionLabel(item.action)}</TableCell>
-                      </TableRow>
-                    ))}
-                </TableBody>
-              </Table>
-            </TableContainer>
-          </Stack>
-        </Panel>
+        <SectionCard icon={<Mail size={17} />} title="Recent decisions" description="Newest first, this check session." flush>
+          <Box sx={{ overflow: "auto", maxHeight: 520 }}>
+            <Table size="small" stickyHeader>
+              <TableHead>
+                <TableRow>
+                  <TableCell align="left">Mailbox</TableCell>
+                  <TableCell align="left">From</TableCell>
+                  <TableCell align="left">Subject</TableCell>
+                  <TableCell align="left">Label</TableCell>
+                  <TableCell align="left">Action</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {items
+                  .slice()
+                  .reverse()
+                  .map((item, index) => (
+                    <TableRow key={`${item.mailboxId}-${item.messageId}-${index}`} hover>
+                      <TableCell align="left" sx={{ color: "text.secondary", whiteSpace: "nowrap" }}>
+                        {item.mailboxEmail}
+                      </TableCell>
+                      <TableCell align="left" sx={{ maxWidth: 220, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {item.from}
+                      </TableCell>
+                      <TableCell align="left" sx={{ fontWeight: 600, maxWidth: 360, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                        {item.subject || "(no subject)"}
+                      </TableCell>
+                      <TableCell align="left">{item.label ? <StatusChip status={item.label} tone={mailLabelTone(item.label.trim().toLowerCase().replace(/\s+/g, "_"))} /> : "—"}</TableCell>
+                      <TableCell align="left">
+                        <StatusChip status={actionLabel(item.action)} tone="gray" plain />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+              </TableBody>
+            </Table>
+          </Box>
+        </SectionCard>
       ) : (
-        <EmptyState>
-          <Typography variant="body2" color="text.secondary">
-            {checking
-              ? "Decisions appear here as each message is classified."
-              : "Run a check to see per-mailbox results and recent decisions."}
-          </Typography>
-        </EmptyState>
+        <Box sx={{ bgcolor: "background.paper", border: 1, borderColor: "divider", borderRadius: "12px" }}>
+          <EmptyState
+            compact
+            animated={!checking}
+            icon={ListChecks}
+            title={checking ? "Classifying…" : "No decisions yet"}
+            description={checking ? "Decisions appear here as each message is classified." : "Run a check to see per-mailbox results and recent decisions."}
+          />
+        </Box>
       )}
-    </Stack>
+    </Box>
   );
 }
 
@@ -289,19 +253,8 @@ type MailboxRunCardProps = {
   onCancel: () => void;
 };
 
-function MailboxRunCard({
-  mailbox,
-  timeZone,
-  stats,
-  active,
-  checking,
-  isTarget,
-  canRun,
-  showCancel,
-  cancelling,
-  onRun,
-  onCancel,
-}: MailboxRunCardProps) {
+function MailboxRunCard({ mailbox, timeZone, stats, active, checking, isTarget, canRun, showCancel, cancelling, onRun, onCancel }: MailboxRunCardProps) {
+  const theme = useTheme();
   const values = stats ?? {
     processed: 0,
     labeled: 0,
@@ -312,37 +265,37 @@ function MailboxRunCard({
   };
 
   return (
-    <MailboxCard active={active}>
-      <Stack spacing={1.5}>
-        <Stack
-          direction={{ xs: "column", sm: "row" }}
-          spacing={1.5}
-          sx={{ alignItems: { sm: "center" }, justifyContent: "space-between" }}
-        >
-          <Stack direction="row" spacing={1.5} sx={{ alignItems: "center", minWidth: 0 }}>
-            {active ? <CircularProgress size={16} /> : null}
-            <Stack spacing={0.25} sx={{ minWidth: 0 }}>
-              <Typography variant="body2" noWrap>
-                {providerLabel(mailbox.provider)} · {mailbox.email}
-              </Typography>
-              <Typography variant="caption" color="text.secondary">
-                {formatMailboxScanStatus(mailbox, timeZone)}
-              </Typography>
-              {active ? (
-                <Typography variant="caption" color="primary">
-                  Working
-                </Typography>
-              ) : checking && isTarget && !active ? (
-                <Typography variant="caption" color="text.secondary">
-                  Queued
-                </Typography>
-              ) : values.processed > 0 ? (
-                <Typography variant="caption" color="text.secondary">
-                  {values.processed} processed this session
-                </Typography>
-              ) : null}
-            </Stack>
-          </Stack>
+    <Box
+      sx={{
+        border: `1px solid ${active ? alpha(theme.palette.primary.main, 0.5) : theme.palette.divider}`,
+        borderRadius: "10px",
+        bgcolor: active ? alpha(theme.palette.primary.main, theme.palette.mode === "dark" ? 0.07 : 0.035) : "background.paper",
+        transition: cssTransition("base", "border-color", "background-color"),
+        overflow: "hidden",
+      }}
+    >
+      <Box sx={{ p: 2, display: "grid", gap: 1.75 }}>
+        <Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, gap: 1.5, alignItems: { sm: "center" }, justifyContent: "space-between" }}>
+          <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", minWidth: 0 }}>
+            <Box aria-hidden sx={{ width: 32, height: 32, borderRadius: "8px", display: "grid", placeItems: "center", bgcolor: theme.palette.surface.subtle, color: "text.secondary", flexShrink: 0 }}>
+              {active ? <CircularProgress size={15} thickness={5} /> : <Mail size={16} />}
+            </Box>
+            <Box sx={{ minWidth: 0 }}>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+                <Box sx={{ fontSize: 14, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                  {providerLabel(mailbox.provider)} · {mailbox.email}
+                </Box>
+                {active ? (
+                  <StatusChip status="Working" tone="sky" />
+                ) : checking && isTarget ? (
+                  <StatusChip status="Queued" tone="gray" />
+                ) : values.processed > 0 ? (
+                  <StatusChip status={`${values.processed} processed`} tone="green" />
+                ) : null}
+              </Box>
+              <Box sx={{ fontSize: 12.5, color: "text.secondary" }}>{formatMailboxScanStatus(mailbox, timeZone)}</Box>
+            </Box>
+          </Box>
           <Button
             variant="outlined"
             size="small"
@@ -356,31 +309,22 @@ function MailboxRunCard({
 
               onRun();
             }}
+            sx={{ alignSelf: { xs: "flex-start", sm: "center" } }}
           >
             {showCancel ? "Cancel" : "Check"}
           </Button>
-        </Stack>
-
-        <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 1.5 }}>
-          <MailboxStat label="Processed" value={values.processed} emphasize={active} />
-          <MailboxStat label="Pinned" value={values.labeled} emphasize={active && values.labeled > 0} />
-          <MailboxStat label="Trashed" value={values.trashed} emphasize={active && values.trashed > 0} />
-          <MailboxStat label="Left in inbox" value={values.skipped} emphasize={active && values.skipped > 0} />
-          <MailboxStat
-            label="Already labeled"
-            value={values.alreadySeen}
-            emphasize={active && values.alreadySeen > 0}
-          />
-          <MailboxStat
-            label="Errors"
-            value={values.errors}
-            emphasize={values.errors > 0}
-            tone={values.errors > 0 ? "error" : "default"}
-          />
-        </Stack>
-        {active ? <LinearProgress /> : null}
-      </Stack>
-    </MailboxCard>
+        </Box>
+        <MiniStatGrid>
+          <MiniStat label="Processed" value={values.processed} tone={active ? "primary" : undefined} />
+          <MiniStat label="Pinned" value={values.labeled} tone={active ? "primary" : undefined} />
+          <MiniStat label="Trashed" value={values.trashed} tone={active ? "primary" : undefined} />
+          <MiniStat label="Left in inbox" value={values.skipped} tone={active ? "primary" : undefined} />
+          <MiniStat label="Already labeled" value={values.alreadySeen} tone={active ? "primary" : undefined} />
+          <MiniStat label="Errors" value={values.errors} tone="error" />
+        </MiniStatGrid>
+      </Box>
+      {active ? <LinearProgress sx={{ height: 2 }} /> : null}
+    </Box>
   );
 }
 
@@ -400,40 +344,13 @@ function SessionStatsRow({
   errors: number;
 }) {
   return (
-    <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap", rowGap: 1.5 }}>
-      <MailboxStat label="Processed" value={processed} />
-      <MailboxStat label="Pinned" value={labeled} />
-      <MailboxStat label="Trashed" value={trashed} />
-      <MailboxStat label="Left in inbox" value={skipped} />
-      <MailboxStat label="Already labeled" value={alreadySeen} />
-      <MailboxStat label="Errors" value={errors} tone={errors > 0 ? "error" : "default"} />
-    </Stack>
-  );
-}
-
-function MailboxStat({
-  label,
-  value,
-  emphasize = false,
-  tone = "default",
-}: {
-  label: string;
-  value: number;
-  emphasize?: boolean;
-  tone?: "default" | "error";
-}) {
-  return (
-    <StatBlock>
-      <Typography variant="caption" color="text.secondary">
-        {label}
-      </Typography>
-      {tone === "error" && value > 0 ? (
-        <Chip size="small" color="error" label={value} />
-      ) : (
-        <Typography variant="subtitle1" component="p" color={emphasize ? "primary" : "text.primary"}>
-          {value}
-        </Typography>
-      )}
-    </StatBlock>
+    <MiniStatGrid>
+      <MiniStat label="Processed" value={processed} />
+      <MiniStat label="Pinned" value={labeled} />
+      <MiniStat label="Trashed" value={trashed} />
+      <MiniStat label="Left in inbox" value={skipped} />
+      <MiniStat label="Already labeled" value={alreadySeen} />
+      <MiniStat label="Errors" value={errors} tone="error" />
+    </MiniStatGrid>
   );
 }

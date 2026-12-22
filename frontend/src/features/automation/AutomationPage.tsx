@@ -1,27 +1,13 @@
-import Box from "@mui/material/Box";
-import Container from "@mui/material/Container";
-import Stack from "@mui/material/Stack";
-import Tab from "@mui/material/Tab";
-import Tabs from "@mui/material/Tabs";
-import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
 import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
+import { BusyDot } from "@/features/automation/automationUi";
 import { MailCheckAutomationCard } from "@/features/automation/MailCheckAutomationCard";
 import { PipelineAutomationCard } from "@/features/automation/PipelineAutomationCard";
 import { SourceAutomationCard } from "@/features/automation/SourceAutomationCard";
 import { StatusUnlockCard } from "@/features/automation/StatusUnlockCard";
 import { useAutomationRun } from "@/features/automation/useAutomationRun";
 import { getJobright, jobrightQueryKey } from "@/shared/api/jobright";
-import { BusyLabel } from "@/shared/ui/BusyLabel";
-
-const AccentRule = styled("span")(({ theme }) => ({
-  display: "block",
-  width: 40,
-  height: 2,
-  marginTop: theme.spacing(1.5),
-  backgroundColor: theme.palette.secondary.main,
-}));
+import { PageContainer, PageHeader, PageTabs, TabPanels, type PageTab } from "@/ui/page";
 
 const automationTabs = ["sources", "pipelines", "mail", "unlock"] as const;
 type AutomationTab = (typeof automationTabs)[number];
@@ -41,56 +27,42 @@ export function AutomationPage() {
   });
   const pipelines = useAutomationRun();
 
+  const tabs: PageTab<AutomationTab>[] = [
+    { value: "sources", label: "Sources", icon: jobright.data?.running ? <BusyDot title="Fetching jobs" /> : undefined },
+    { value: "pipelines", label: "Pipelines", icon: pipelines.running !== null ? <BusyDot title="Pipeline run in progress" /> : undefined },
+    { value: "mail", label: "Mail Check" },
+    { value: "unlock", label: "Status unlock" },
+  ];
+
   return (
-    <Box sx={{ py: { xs: 4, md: 6 } }}>
-      <Container maxWidth="xl">
-        <Stack spacing={3}>
-          <Stack spacing={1}>
-            <Typography variant="overline" color="secondary">
-              Automation
-            </Typography>
-            <Typography variant="h4" component="h1">
-              Triggers and schedules
-            </Typography>
-            <AccentRule />
-            <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 900 }}>
-              Everything Flexis does on its own. Jobs flow from sources (jobright) into source tabs, pipelines copy
-              them onto profile sheets and generate resumes, and Mail Check sorts incoming mail. It all runs on the
-              server, so it keeps going when this page or your browser is closed.
-            </Typography>
-          </Stack>
+    <PageContainer>
+      <PageHeader
+        title="Automation"
+        description="Everything Flexis does on its own: source fetches, pipeline runs and Mail Check. It all runs on the server, so it keeps going when this page or your browser is closed."
+      />
 
-          <Tabs
-            value={tab}
-            onChange={(_event, value: AutomationTab) =>
-              setSearchParams(
-                (current) => {
-                  const next = new URLSearchParams(current);
-                  next.set("tab", value);
-                  return next;
-                },
-                { replace: true },
-              )
-            }
-          >
-            <Tab
-              value="sources"
-              label={<BusyLabel label="Sources" busy={Boolean(jobright.data?.running)} busyTitle="Fetching jobs" />}
-            />
-            <Tab
-              value="pipelines"
-              label={<BusyLabel label="Pipelines" busy={pipelines.running !== null} busyTitle="Pipeline run in progress" />}
-            />
-            <Tab value="mail" label="Mail Check" />
-            <Tab value="unlock" label="Status unlock" />
-          </Tabs>
+      <PageTabs
+        aria-label="Automation sections"
+        tabs={tabs}
+        value={tab}
+        onChange={(value) =>
+          setSearchParams(
+            (current) => {
+              const next = new URLSearchParams(current);
+              next.set("tab", value);
+              return next;
+            },
+            { replace: true },
+          )
+        }
+      />
 
-          {tab === "sources" ? <SourceAutomationCard /> : null}
-          {tab === "pipelines" ? <PipelineAutomationCard /> : null}
-          {tab === "mail" ? <MailCheckAutomationCard /> : null}
-          {tab === "unlock" ? <StatusUnlockCard /> : null}
-        </Stack>
-      </Container>
-    </Box>
+      <TabPanels value={tab}>
+        {tab === "sources" ? <SourceAutomationCard /> : null}
+        {tab === "pipelines" ? <PipelineAutomationCard /> : null}
+        {tab === "mail" ? <MailCheckAutomationCard /> : null}
+        {tab === "unlock" ? <StatusUnlockCard /> : null}
+      </TabPanels>
+    </PageContainer>
   );
 }

@@ -2,14 +2,11 @@ import Alert from "@mui/material/Alert";
 import Autocomplete from "@mui/material/Autocomplete";
 import Avatar from "@mui/material/Avatar";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
-import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { KeyRound, UserRound } from "lucide-react";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { updateCurrentUser } from "@/shared/api/auth";
 import { userFacingError } from "@/shared/api/errors";
 import { useAuth } from "@/shared/auth/AuthProvider";
@@ -21,22 +18,8 @@ import {
   resolveTimeZoneId,
   type TimeZoneOption,
 } from "@/shared/time/timeZones";
-
-const Panel = styled(Box)(({ theme }) => ({
-  border: `1px solid ${theme.palette.divider}`,
-  backgroundColor: theme.palette.background.paper,
-  borderRadius: theme.shape.borderRadius,
-  padding: theme.spacing(3),
-}));
-
-const ProfileAvatar = styled(Avatar)(({ theme }) => ({
-  width: 56,
-  height: 56,
-  backgroundColor: theme.palette.primary.main,
-  color: theme.palette.primary.contrastText,
-  fontSize: "1.25rem",
-  fontWeight: 600,
-}));
+import { Field, FormGrid, LabeledControl, SaveBar, SectionCard, StatusChip } from "@/ui/page";
+import { brandGradient } from "@/ui/theme/tokens";
 
 function errorMessage(error: unknown): string | null {
   return userFacingError(error);
@@ -52,6 +35,7 @@ export function AccountProfile() {
   const [password, setPassword] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const timeZoneInputId = useId();
 
   useEffect(() => {
     if (user) {
@@ -92,85 +76,117 @@ export function AccountProfile() {
       group: "All",
     } satisfies TimeZoneOption);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const dirty =
+    displayName !== user.displayName || timeZoneId !== resolveTimeZoneId(user.timeZoneId) || password.length > 0;
+
+  function save() {
     setSaved(false);
     saveMutation.mutate();
   }
 
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    save();
+  }
+
+  function discard() {
+    if (!user) {
+      return;
+    }
+    setDisplayName(user.displayName);
+    setTimeZoneId(resolveTimeZoneId(user.timeZoneId));
+    setPassword("");
+    setFormError(null);
+  }
+
+  const impersonating = Boolean(auth.session?.impersonation);
+
   return (
-    <Panel>
-      <Box component="form" onSubmit={handleSubmit}>
-        <Stack spacing={2.5}>
-          <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
-            <ProfileAvatar>{userInitials(user)}</ProfileAvatar>
-            <Stack spacing={0.5} sx={{ minWidth: 0 }}>
-              <Typography variant="h6" component="h2">
-                Your account
-              </Typography>
-              <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-                {auth.session?.isSuperAdmin ? <Chip size="small" color="secondary" label="Super Admin" /> : null}
+    <Box component="form" onSubmit={handleSubmit} sx={{ display: "grid", gap: 2 }}>
+      {formError ? <Alert severity="error">{formError}</Alert> : null}
+      {saved && !dirty ? <Alert severity="success">Account saved.</Alert> : null}
+
+      <SectionCard title="Profile" description="How you appear to other members and which time zone Flexis shows you." icon={<UserRound size={18} />}>
+        <Box sx={{ display: "grid", gap: 3 }}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+            <Avatar sx={{ width: { xs: 48, sm: 56 }, height: { xs: 48, sm: 56 }, flexShrink: 0, fontSize: 20, fontWeight: 650, color: "#fff", background: brandGradient }}>{userInitials(user)}</Avatar>
+            <Box sx={{ minWidth: 0, display: "grid", gap: 0.75 }}>
+              <Typography sx={{ fontSize: 16, fontWeight: 650, lineHeight: "22px", overflow: "hidden", textOverflow: "ellipsis" }}>{user.displayName}</Typography>
+              <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
+                {auth.session?.isSuperAdmin ? <StatusChip status="Super Admin" tone="violet" /> : null}
                 {auth.session?.activeGroup?.role ? (
-                  <Chip size="small" label={`${auth.session.activeGroup.role} · ${auth.session.activeGroup.name}`} />
+                  <StatusChip status={`${auth.session.activeGroup.role} · ${auth.session.activeGroup.name}`} tone="indigo" />
                 ) : null}
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" component="span" sx={{ color: "text.secondary" }}>
                   Email and roles stay as assigned.
                 </Typography>
-              </Stack>
-            </Stack>
-          </Stack>
-          {formError ? <Alert severity="error">{formError}</Alert> : null}
-          {saved ? <Alert severity="success">Account saved.</Alert> : null}
-          <TextField label="Email" value={user.email} disabled fullWidth />
-          <TextField
-            label="Display name"
-            value={displayName}
-            onChange={(event) => setDisplayName(event.target.value)}
-            required
-            fullWidth
-          />
-          <Autocomplete
-            options={options}
-            groupBy={(option) => option.group}
-            value={selectedOption}
-            onChange={(_event, value) => {
-              if (value) {
-                setTimeZoneId(value.id);
-              }
-            }}
-            getOptionLabel={(option) => option.label}
-            isOptionEqualToValue={(option, value) => option.id === value.id}
-            disableClearable
-            fullWidth
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                label="Time zone"
-                helperText={`Used for the app bar clock and every timestamp in Flexis. This device is ${formatTimeZoneLabel(browserTimeZoneId())}.`}
-              />
-            )}
-          />
-          <TextField
+              </Box>
+            </Box>
+          </Box>
+
+          <FormGrid>
+            <Field label="Email" value={user.email} disabled helper="Your sign-in email. Ask an Admin to change it." />
+            <Field
+              label="Display name"
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+              required
+              error={displayName.trim().length === 0 ? "Enter a display name." : undefined}
+            />
+          </FormGrid>
+
+          <LabeledControl
+            label="Time zone"
+            htmlFor={timeZoneInputId}
+            helper={`Used for the app bar clock and every timestamp in Flexis. This device is ${formatTimeZoneLabel(browserTimeZoneId())}.`}
+          >
+            <Autocomplete
+              id={timeZoneInputId}
+              options={options}
+              groupBy={(option) => option.group}
+              value={selectedOption}
+              onChange={(_event, value) => {
+                if (value) {
+                  setTimeZoneId(value.id);
+                }
+              }}
+              getOptionLabel={(option) => option.label}
+              isOptionEqualToValue={(option, value) => option.id === value.id}
+              disableClearable
+              fullWidth
+              renderInput={(params) => <TextField {...params} />}
+            />
+          </LabeledControl>
+        </Box>
+      </SectionCard>
+
+      <SectionCard title="Password" description="Change the password you sign in with." icon={<KeyRound size={18} />}>
+        <Box sx={{ maxWidth: { md: "calc(50% - 10px)" } }}>
+          <Field
             label="New password"
             type="password"
             autoComplete="new-password"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            disabled={Boolean(auth.session?.impersonation)}
-            helperText={
-              auth.session?.impersonation
+            disabled={impersonating}
+            placeholder={impersonating ? undefined : "Leave blank to keep the current one"}
+            helper={
+              impersonating
                 ? "Passwords cannot be changed while viewing as someone else."
                 : "Leave blank to keep the current password. New passwords need 8 or more characters, a letter, and a digit."
             }
-            fullWidth
           />
-          <Stack direction="row" sx={{ justifyContent: "flex-end" }}>
-            <Button type="submit" disabled={saveMutation.isPending} loading={saveMutation.isPending}>
-              Save
-            </Button>
-          </Stack>
-        </Stack>
-      </Box>
-    </Panel>
+        </Box>
+      </SectionCard>
+
+      <SaveBar
+        open={dirty}
+        saving={saveMutation.isPending}
+        onSave={save}
+        onDiscard={discard}
+        saveDisabled={displayName.trim().length === 0}
+        message={password.length > 0 ? "Unsaved changes · new password" : "Unsaved changes"}
+      />
+    </Box>
   );
 }

@@ -1,35 +1,30 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
-import Chip from "@mui/material/Chip";
-import CircularProgress from "@mui/material/CircularProgress";
-import Stack from "@mui/material/Stack";
-import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
+import Button from "@mui/material/Button";
 import { useQuery } from "@tanstack/react-query";
+import { MailCheck as MailCheckIcon } from "lucide-react";
 import { useMemo, useState } from "react";
-import { MailCheckInboxTable } from "@/features/mailCheck/MailCheckInboxTable";
-import { MailReaderDrawer, type MailReaderTarget } from "@/features/mailCheck/insights/MailReaderDrawer";
-import { EmptyState, Panel } from "@/features/mailCheck/mailCheckLayout";
+import { Link as RouterLink } from "react-router-dom";
+import { MailListSkeleton, MailSplitView, rowFromInbox } from "@/features/mailCheck/MailCheckInboxTable";
+import { FilterPills } from "@/features/mailCheck/mailCheckParts";
+import { errorMessage } from "@/features/mailCheck/mailCheckUi";
 import {
   getMailCheckNeedAction,
   getMailCheckSettings,
   mailCheckNeedActionQueryKey,
   mailCheckSettingsQueryKey,
 } from "@/shared/api/mailCheck";
+import { appPaths } from "@/shared/config/paths";
 import { mailCheckLabels, type MailCheckLabelSlug } from "@/shared/types/mailCheck";
-
-const FilterRow = styled(Stack)(({ theme }) => ({
-  flexWrap: "wrap",
-  gap: theme.spacing(1),
-}));
+import { EmptyState, ErrorState } from "@/ui/page";
 
 function labelName(slug: MailCheckLabelSlug): string {
   return mailCheckLabels.find((item) => item.slug === slug)?.name ?? slug;
 }
 
-export function MailCheckNeedActionTab() {
+/** Mail matching the Need action labels, as a list + reading pane, with a "N to handle" progress header. */
+export function MailCheckNeedActionTab({ active = true }: { active?: boolean }) {
   const [filter, setFilter] = useState<MailCheckLabelSlug | "all">("all");
-  const [reader, setReader] = useState<MailReaderTarget | null>(null);
   const settingsQuery = useQuery({
     queryKey: mailCheckSettingsQueryKey,
     queryFn: getMailCheckSettings,
@@ -43,89 +38,84 @@ export function MailCheckNeedActionTab() {
   });
   const settings = settingsQuery.data;
   const configured = settings?.needActionLabels ?? [];
-  const allItems = needActionQuery.data?.items ?? [];
-  const items = useMemo(() => {
-    if (filter === "all") {
-      return allItems;
-    }
+  const allItems = useMemo(() => needActionQuery.data?.items ?? [], [needActionQuery.data]);
+  const rows = useMemo(
+    () => (filter === "all" ? allItems : allItems.filter((item) => item.labelSlug === filter)).map(rowFromInbox),
+    [allItems, filter],
+  );
+  const mailboxCount = settings?.mailboxes.length ?? 0;
 
-    return allItems.filter((item) => item.labelSlug === filter);
-  }, [allItems, filter]);
-
-  return (
-    <Stack spacing={2}>
-      {settings && !hasMailbox ? (
-        <Alert severity="info">Connect a mailbox on Settings to see mail here.</Alert>
-      ) : null}
-      {hasMailbox && !settings?.hasApiKey ? (
-        <Alert severity="info">Save an OpenAI or Claude API key on Settings so Flexis can classify new mail.</Alert>
-      ) : null}
-      <Panel>
-        <Stack spacing={1.5}>
-          <Stack spacing={0.5}>
-            <Typography variant="h6" component="h2">
-              Need action
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Mail in your mailboxes that matches the Need action labels on Settings. Includes Keep
-              labels such as Need Action as well as pinned labels. This list reflects what is in
-              Gmail or Outlook right now, not a time range.
-            </Typography>
-          </Stack>
-          {configured.length > 0 ? (
-            <Typography variant="caption" color="text.secondary">
-              Watching: {configured.map((slug) => labelName(slug as MailCheckLabelSlug)).join(", ")}
-            </Typography>
-          ) : null}
-          <FilterRow direction="row">
-            <Chip
-              label={`All (${allItems.length})`}
-              color={filter === "all" ? "primary" : "default"}
-              onClick={() => setFilter("all")}
-            />
-            {configured.map((slug) => {
-              const count = allItems.filter((item) => item.labelSlug === slug).length;
-              return (
-                <Chip
-                  key={slug}
-                  label={`${labelName(slug as MailCheckLabelSlug)} (${count})`}
-                  color={filter === slug ? "primary" : "default"}
-                  onClick={() => setFilter(slug as MailCheckLabelSlug)}
-                />
-              );
-            })}
-          </FilterRow>
-        </Stack>
-      </Panel>
-      {needActionQuery.isPending && hasMailbox ? (
-        <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
-          <CircularProgress />
-        </Box>
-      ) : null}
-      {hasMailbox && !needActionQuery.isPending && items.length === 0 ? (
-        <EmptyState>
-          <Typography variant="body2" color="text.secondary">
-            No mail needs action for the selected labels. Run Check to classify new messages, or
-            adjust Need action labels on Settings.
-          </Typography>
-        </EmptyState>
-      ) : null}
-      {items.length > 0 ? (
-        <MailCheckInboxTable
-          items={items}
-          onRead={(item) =>
-            setReader({
-              mailboxId: item.mailboxId,
-              id: item.id,
-              subject: item.subject,
-              from: item.from,
-              provider: item.mailboxProvider,
-              threadId: item.threadId,
-            })
+  if (settings && !hasMailbox) {
+    return (
+      <Box sx={{ bgcolor: "background.paper", border: 1, borderColor: "divider", borderRadius: "12px" }}>
+        <EmptyState
+          icon={MailCheckIcon}
+          title="Connect a mailbox"
+          description="Connect Gmail or Outlook on Settings to see mail that needs your action here."
+          action={
+            <Button component={RouterLink} to={`${appPaths.settings}?tab=mail-check`} variant="contained">
+              Open Mail Check settings
+            </Button>
           }
         />
+      </Box>
+    );
+  }
+
+  const toolbar = (
+    <Box sx={{ display: "grid", gap: 1.25 }}>
+      <Box sx={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 1 }}>
+        <Box sx={{ fontSize: 15, fontWeight: 700 }} aria-live="polite">
+          {needActionQuery.isPending ? "Loading…" : needActionQuery.isError && !needActionQuery.data ? "Need action" : allItems.length === 0 ? "Nothing to handle" : `${allItems.length.toLocaleString()} to handle`}
+        </Box>
+        {configured.length > 0 ? (
+          <Box sx={{ fontSize: 12, color: "text.secondary", textAlign: "right", minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={configured.map((slug) => labelName(slug as MailCheckLabelSlug)).join(", ")}>
+            Watching {configured.length} label{configured.length === 1 ? "" : "s"}
+          </Box>
+        ) : null}
+      </Box>
+      {configured.length > 1 && allItems.length > 0 ? (
+        <FilterPills
+          label="Filter by label"
+          value={filter}
+          onChange={setFilter}
+          items={[
+            { value: "all" as const, label: "All", count: allItems.length },
+            ...configured.map((slug) => ({
+              value: slug as MailCheckLabelSlug,
+              label: labelName(slug as MailCheckLabelSlug),
+              count: allItems.filter((item) => item.labelSlug === slug).length,
+            })),
+          ]}
+        />
       ) : null}
-      <MailReaderDrawer target={reader} onClose={() => setReader(null)} />
-    </Stack>
+    </Box>
+  );
+
+  const error = errorMessage(needActionQuery.error);
+  const placeholder = needActionQuery.isPending ? (
+    <MailListSkeleton />
+  ) : needActionQuery.isError && !needActionQuery.data ? (
+    <ErrorState compact message={error ?? "Need action mail could not be loaded from the mailbox."} onRetry={() => void needActionQuery.refetch()} retrying={needActionQuery.isFetching} />
+  ) : rows.length === 0 ? (
+    <EmptyState
+      compact
+      icon={MailCheckIcon}
+      title={filter === "all" ? "You're all caught up" : `No ${labelName(filter)} mail`}
+      description="No mail needs action for the selected labels. Run Check to classify new messages, or adjust Need action labels on Settings."
+    />
+  ) : undefined;
+
+  return (
+    <Box sx={{ display: "grid", gap: 2 }}>
+      {hasMailbox && settings && !settings.hasApiKey ? (
+        <Alert severity="info">Save an OpenAI or Claude API key on Settings so Flexis can classify new mail.</Alert>
+      ) : null}
+      {needActionQuery.isError && needActionQuery.data ? <Alert severity="warning">{error ?? "Couldn't refresh the list. Showing the last loaded mail."}</Alert> : null}
+      <MailSplitView rows={rows} active={active} toolbar={toolbar} placeholder={settings ? placeholder : <MailListSkeleton />} showMailbox={mailboxCount > 1} label="Mail needing action" />
+      <Box sx={{ fontSize: 12.5, color: "text.secondary" }}>
+        Mail in your mailboxes that matches the Need action labels on Settings, including Keep labels such as Need Action and pinned labels. This reflects what is in Gmail or Outlook right now, not a time range.
+      </Box>
+    </Box>
   );
 }

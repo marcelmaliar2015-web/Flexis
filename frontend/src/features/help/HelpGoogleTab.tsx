@@ -4,7 +4,6 @@ import Link from "@mui/material/Link";
 import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
 import ListItemText from "@mui/material/ListItemText";
-import Stack from "@mui/material/Stack";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
@@ -13,7 +12,7 @@ import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
 import { Link as RouterLink } from "react-router-dom";
-import { ExternalLink, Panel, RedirectUriBlock } from "@/features/help/helpUi";
+import { ArticleIntro, ExternalLink, HelpArticle, HelpSection, RedirectUriBlock } from "@/features/help/helpUi";
 import { appPaths } from "@/shared/config/paths";
 
 const apiEnableLinks = [
@@ -66,22 +65,13 @@ const scopes = [
 
 export function HelpGoogleTab() {
   return (
-    <Stack spacing={2}>
-      <Stack spacing={0.5}>
-        <Typography variant="h6" component="h2">
-          Google setup
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
+    <HelpArticle id="google">
+      <ArticleIntro title="Google setup">
           One-time Google Cloud work so Job Application can connect Gmail, Sheets, and Drive. Billing
           is not required. Use the Google account you will connect in Flexis. Stay on Testing. Do not
           ask Google for full Drive or full Gmail.
-        </Typography>
-      </Stack>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            Two Google pieces
-          </Typography>
+        </ArticleIntro>
+      <HelpSection title="Two Google pieces">
           <List disablePadding>
             <ListItem disableGutters>
               <ListItemText
@@ -96,13 +86,8 @@ export function HelpGoogleTab() {
               />
             </ListItem>
           </List>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            Where Flexis stores files
-          </Typography>
+        </HelpSection>
+      <HelpSection title="Where Flexis stores files">
           <Typography variant="body2">
             After Gmail is connected, Flexis creates this folder tree in that Google Drive and puts
             every profile and source spreadsheet in it. Location tabs stay inside each source
@@ -133,25 +118,15 @@ export function HelpGoogleTab() {
               </List>
             </Box>
           </Box>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            Redirect URI
-          </Typography>
+        </HelpSection>
+      <HelpSection title="Redirect URI">
           <Typography variant="body2">
             Paste this exactly on the web client. No trailing slash. Do not use 127.0.0.1 for the
             redirect.
           </Typography>
           <RedirectUriBlock />
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            1. Create a project
-          </Typography>
+        </HelpSection>
+      <HelpSection title="1. Create a project">
           <Typography variant="body2">
             Open{" "}
             <ExternalLink href="https://console.cloud.google.com/projectcreate">
@@ -159,13 +134,8 @@ export function HelpGoogleTab() {
             </ExternalLink>
             . Name it flexis-local. Create. Skip billing. Confirm the top bar shows this project.
           </Typography>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            2. Enable APIs
-          </Typography>
+        </HelpSection>
+      <HelpSection title="2. Enable APIs">
           <Typography variant="body2">Open each URL, then click Enable.</Typography>
           <List disablePadding>
             {apiEnableLinks.map((item) => (
@@ -177,17 +147,12 @@ export function HelpGoogleTab() {
               </ListItem>
             ))}
           </List>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             If the page says Manage, it is already on. Scopes in step 5 will not appear until these APIs
             are enabled on the same project as the client.
           </Typography>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            3. Branding
-          </Typography>
+        </HelpSection>
+      <HelpSection title="3. Branding">
           <Typography variant="body2">
             Open{" "}
             <ExternalLink href="https://console.cloud.google.com/auth/overview">
@@ -203,13 +168,8 @@ export function HelpGoogleTab() {
             </ExternalLink>{" "}
             and set the same app name.
           </Typography>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            4. Test user
-          </Typography>
+        </HelpSection>
+      <HelpSection title="4. Test user">
           <Typography variant="body2">
             Open{" "}
             <ExternalLink href="https://console.cloud.google.com/auth/audience">
@@ -218,13 +178,8 @@ export function HelpGoogleTab() {
             . Publishing status must stay Testing. Under Test users, add the Gmail you will use on
             Connect Gmail. Save. Google blocks other accounts while the app is in Testing.
           </Typography>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            5. Scopes
-          </Typography>
+        </HelpSection>
+      <HelpSection title="5. Scopes">
           <Typography variant="body2">
             Open{" "}
             <ExternalLink href="https://console.cloud.google.com/auth/scopes">
@@ -256,7 +211,7 @@ export function HelpGoogleTab() {
                   <TableRow key={scope.uri}>
                     <TableCell align="left">
                       {scope.label}
-                      <Typography variant="caption" color="text.secondary" component="div">
+                      <Typography variant="caption" color="textSecondary" component="div">
                         {scope.api}
                       </Typography>
                     </TableCell>
@@ -272,13 +227,8 @@ export function HelpGoogleTab() {
             all your Gmail, mail.google.com, or See, edit, create, and delete all of your Google Drive
             files.
           </Alert>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            6. Web client
-          </Typography>
+        </HelpSection>
+      <HelpSection title="6. Web client">
           <Typography variant="body2">
             Open{" "}
             <ExternalLink href="https://console.cloud.google.com/auth/clients">
@@ -301,13 +251,8 @@ export function HelpGoogleTab() {
             Create. Copy Client ID and Client secret. Do not use Desktop, Android, or iOS. Do not use
             127.0.0.1:5080 for the redirect.
           </Typography>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            7. Put credentials in Flexis
-          </Typography>
+        </HelpSection>
+      <HelpSection title="7. Put credentials in Flexis">
           <Typography variant="body2">
             Sign in as an admin. Open{" "}
             <Link component={RouterLink} to={appPaths.settings}>
@@ -317,13 +262,8 @@ export function HelpGoogleTab() {
             for the Flexis app. Each person still connects their own Gmail on Job Application. Do not
             put the secret in a committed project file.
           </Typography>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            8. Confirm Flexis is running
-          </Typography>
+        </HelpSection>
+      <HelpSection title="8. Confirm Flexis is running">
           <Typography variant="body2">
             Saving the Google Cloud client in Settings does not need a restart. Health must be Healthy
             at{" "}
@@ -333,13 +273,8 @@ export function HelpGoogleTab() {
             . App at{" "}
             <ExternalLink href="http://127.0.0.1:5173/">http://127.0.0.1:5173/</ExternalLink>.
           </Typography>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            9. Connect Gmail
-          </Typography>
+        </HelpSection>
+      <HelpSection title="9. Connect Gmail">
           <List disablePadding>
             <ListItem disableGutters>
               <ListItemText primary="Open Settings, Job Application tab. Connect Gmail opens Google. Copy URL copies the consent URL for another browser." />
@@ -357,8 +292,7 @@ export function HelpGoogleTab() {
               />
             </ListItem>
           </List>
-        </Stack>
-      </Panel>
-    </Stack>
+        </HelpSection>
+    </HelpArticle>
   );
 }

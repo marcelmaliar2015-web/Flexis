@@ -1,20 +1,15 @@
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
-import Stack from "@mui/material/Stack";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
-import ToggleButton from "@mui/material/ToggleButton";
-import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Tooltip from "@mui/material/Tooltip";
-import Typography from "@mui/material/Typography";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { Activity, BarChart3, CheckCheck, CircleDot, Clock3, Filter, History, Hourglass, Layers, ListChecks, PlusCircle, Repeat, Send, Timer } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
 import { durationText } from "@/features/jobApplication/applicationTiming";
+import { TileGrid } from "@/features/statistics/StatisticsOverviewTab";
 import {
   getJobrightStatistics,
   jobrightStatisticsQueryKey,
@@ -23,16 +18,11 @@ import {
 } from "@/shared/api/jobrightStatistics";
 import { formatDateTime } from "@/shared/time/formatTime";
 import { useTimeZone } from "@/shared/time/useTimeZone";
-import {
-  BarList,
-  ColumnChart,
-  Panel,
-  PanelHeader,
-  SERIES_COLORS,
-  StatTile,
-  TileGrid,
-  type ChartBucket,
-} from "@/shared/ui/charts";
+import { BarList, ColumnChart, useChartColors, type ColumnBucket } from "@/ui/charts";
+import { Bone, ErrorState, LoadMoreFooter, NumericCell, SectionCard, SegmentedControl, StatTile, StatusChip, TableEmptyRow } from "@/ui/page";
+import { statusTone, type StatusTone } from "@/ui/status";
+
+type ChartBucket = ColumnBucket;
 
 type RangeKey = "24h" | "7d" | "30d" | "90d" | "all";
 
@@ -46,18 +36,17 @@ const ranges: { value: RangeKey; label: string; hours: number | null }[] = [
 
 const HOUR = 3_600_000;
 
-const STATUS_META: Record<string, { label: string; color: string; chip: "success" | "warning" | "error" | "default" }> = {
-  ok: { label: "Succeeded", color: "#008a17", chip: "success" },
-  partial: { label: "Stopped early", color: "#f2a600", chip: "warning" },
-  failed: { label: "Failed", color: "#ec4647", chip: "error" },
-  expired: { label: "Session expired", color: "#6a4ce2", chip: "error" },
+const STATUS_META: Record<string, { label: string; tone: StatusTone }> = {
+  ok: { label: "Succeeded", tone: "green" },
+  partial: { label: "Stopped early", tone: "amber" },
+  failed: { label: "Failed", tone: "red" },
+  expired: { label: "Session expired", tone: "violet" },
 };
 
 function statusMeta(status: string) {
-  return STATUS_META[status] ?? { label: status, color: "#9c9c9c", chip: "default" as const };
+  return STATUS_META[status] ?? { label: status, tone: "gray" as StatusTone };
 }
 
-/** Bucket key and labels in the user's time zone. */
 function bucketer(timeZone: string, hourly: boolean) {
   const keyFormat = new Intl.DateTimeFormat("en-CA", {
     timeZone,
@@ -137,6 +126,7 @@ const pct = (part: number, whole: number) => (whole === 0 ? "—" : `${Math.roun
 /** jobright: what the fetches added over time, why jobs were skipped, and how the added jobs did on the sheets. */
 export function StatisticsJobrightTab({ profileId }: { profileId: string | "all" }) {
   const timeZone = useTimeZone();
+  const colors = useChartColors();
   const [range, setRange] = useState<RangeKey>("7d");
   const [shownRuns, setShownRuns] = useState(15);
   const query = useQuery({ queryKey: jobrightStatisticsQueryKey, queryFn: getJobrightStatistics });
@@ -213,11 +203,9 @@ export function StatisticsJobrightTab({ profileId }: { profileId: string | "all"
 
   if (query.isError && !data) {
     return (
-      <Panel>
-        <Typography variant="body2" color="error">
-          jobright statistics could not be loaded. Press Refresh to try again.
-        </Typography>
-      </Panel>
+      <SectionCard>
+        <ErrorState title="jobright statistics could not be loaded" message="Something went wrong while reading the fetch history." onRetry={() => void query.refetch()} retrying={query.isFetching} compact />
+      </SectionCard>
     );
   }
 
@@ -233,218 +221,209 @@ export function StatisticsJobrightTab({ profileId }: { profileId: string | "all"
   const reasonSource = view.lastOk;
   const reasons = reasonSource
     ? [
-        { key: "__there", label: "Already on the sheet", value: reasonSource.alreadyThere, color: "#9c9c9c" },
+        { key: "__there", label: "Already on the sheet", value: reasonSource.alreadyThere, color: colors.other },
         ...Object.entries(reasonSource.reasons)
           .sort((a, b) => b[1] - a[1])
           .map(([label, value]) => ({
             key: label,
             label: label.charAt(0).toUpperCase() + label.slice(1),
             value,
-            color: SERIES_COLORS[1],
+            color: colors.slot(1),
           })),
-        { key: "__added", label: "Added", value: reasonSource.added, color: SERIES_COLORS[0] },
+        { key: "__added", label: "Added", value: reasonSource.added, color: colors.slot(0) },
       ]
     : [];
-  const dash = loading ? "…" : "—";
+  const dash = "—";
+  const text = (value: string) => () => value;
+  const chartSkeleton = <Bone height={240} radius={10} />;
+  const per = view.hourly ? "hour" : "day";
 
   return (
-    <Stack spacing={3}>
-      <ToggleButtonGroup
-        exclusive
-        size="small"
-        value={range}
-        onChange={(_event, value: RangeKey | null) => value && setRange(value)}
-        sx={{ alignSelf: "flex-start" }}
-      >
-        {ranges.map((item) => (
-          <ToggleButton key={item.value} value={item.value}>
-            {item.label}
-          </ToggleButton>
-        ))}
-      </ToggleButtonGroup>
+    <Box sx={{ display: "grid", gap: 3 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
+        <Box component="span" sx={{ fontSize: 13, fontWeight: 600, color: "text.secondary" }}>
+          Range
+        </Box>
+        <SegmentedControl aria-label="Range" value={range} onChange={setRange} options={ranges.map((item) => ({ value: item.value, label: item.label }))} />
+      </Box>
 
-      <Typography variant="overline" color="text.secondary" sx={{ mb: -2 }}>
-        Fetch runs{profileId === "all" ? "" : " · all profiles (runs feed the shared source sheet)"}
-      </Typography>
-      <TileGrid>
-        <StatTile
-          label="Jobs added"
-          value={loading ? "…" : totalAdded.toLocaleString()}
-          caption="To the source sheet"
-          tone="good"
-        />
-        <StatTile
-          label="Runs"
-          value={loading ? "…" : runs.length.toLocaleString()}
-          caption={failedRuns > 0 ? `${failedRuns} not fully successful` : "All succeeded"}
-          tone={failedRuns > 0 ? "warning" : "default"}
-        />
-        <StatTile
-          label="Added per run"
-          value={runs.length === 0 ? dash : (totalAdded / runs.length).toFixed(1)}
-          caption="Average"
-        />
-        <StatTile
-          label="Jobs read per run"
-          value={runs.length === 0 ? dash : Math.round(avgRead).toLocaleString()}
-          caption="Average, whole feed window"
-        />
-        <StatTile
-          label="Last run"
-          value={view.lastRun ? relative(view.lastRun.finishedAt) : dash}
-          caption={
-            view.lastRun
-              ? `${statusMeta(view.lastRun.status).label} · added ${view.lastRun.added}`
-              : "No runs recorded yet"
-          }
-          tone={view.lastRun && view.lastRun.status !== "ok" ? "critical" : "default"}
-        />
-      </TileGrid>
+      <Box>
+        <GroupLabel>Fetch runs{profileId === "all" ? "" : " · all profiles (runs feed the shared source sheet)"}</GroupLabel>
+        <TileGrid>
+          <StatTile loading={loading} label="Jobs added" value={totalAdded} icon={<PlusCircle size={15} />} tone="green" hint="To the source sheet" />
+          <StatTile
+            loading={loading}
+            label="Runs"
+            value={runs.length}
+            icon={<Repeat size={15} />}
+            tone={failedRuns > 0 ? "amber" : "primary"}
+            hint={failedRuns > 0 ? `${failedRuns} not fully successful` : "All succeeded"}
+          />
+          <StatTile
+            loading={loading}
+            label="Added per run"
+            value={runs.length === 0 ? 0 : totalAdded / runs.length}
+            format={runs.length === 0 ? text(dash) : (value) => value.toFixed(1)}
+            icon={<Layers size={15} />}
+            hint="Average"
+          />
+          <StatTile
+            loading={loading}
+            label="Jobs read per run"
+            value={runs.length === 0 ? 0 : avgRead}
+            format={runs.length === 0 ? text(dash) : undefined}
+            icon={<Activity size={15} />}
+            tone="sky"
+            hint="Average, whole feed window"
+          />
+          <StatTile
+            loading={loading}
+            label="Last run"
+            value={0}
+            format={text(view.lastRun ? relative(view.lastRun.finishedAt) : dash)}
+            icon={<Clock3 size={15} />}
+            tone={view.lastRun && view.lastRun.status !== "ok" ? "amber" : "violet"}
+            hint={view.lastRun ? `${statusMeta(view.lastRun.status).label} · added ${view.lastRun.added}` : "No runs recorded yet"}
+          />
+        </TileGrid>
+      </Box>
 
-      <Panel>
-        <PanelHeader
-          title="Jobs added over time"
-          caption={`New jobs the fetch wrote to the source sheet, per ${view.hourly ? "hour" : "day"}.`}
-        />
+      <SectionCard icon={<BarChart3 size={17} />} title="Jobs added over time" description={`New jobs the fetch wrote to the source sheet, per ${per}.`}>
         {loading ? (
-          <Typography variant="body2" color="text.secondary">Loading…</Typography>
+          chartSkeleton
         ) : (
           <ColumnChart
             stacked
+            tooltipTotal
             buckets={view.addedBuckets}
             series={[
-              { key: "schedule", label: "Scheduled runs", color: SERIES_COLORS[0] },
-              { key: "manual", label: "Manual runs", color: SERIES_COLORS[1] },
+              { key: "schedule", label: "Scheduled runs" },
+              { key: "manual", label: "Manual runs" },
             ]}
+            ariaLabel={`Jobs added per ${per}, scheduled and manual runs stacked.`}
             empty="No jobs were added in this range."
           />
         )}
-      </Panel>
+      </SectionCard>
 
-      <Box sx={{ display: "grid", gap: 3, gridTemplateColumns: { xs: "1fr", lg: "3fr 2fr" } }}>
-        <Panel>
-          <PanelHeader
-            title="What happened to the jobs read"
-            caption={
-              reasonSource
-                ? `Latest completed run, ${formatDateTime(reasonSource.finishedAt, timeZone)} · ${reasonSource.read.toLocaleString()} jobs read. Every run re-reads the whole time window, so these are not summed across runs.`
-                : "Shown after the first completed run."
-            }
-          />
-          <BarList items={reasons} empty="No completed run yet." />
-        </Panel>
-        <Panel>
-          <PanelHeader title="Run outcomes" caption="Runs in the selected range." />
-          <BarList
-            items={[...view.statusCounts.entries()]
-              .sort((a, b) => b[1] - a[1])
-              .map(([status, value]) => ({
-                key: status,
-                label: statusMeta(status).label,
-                value,
-                color: statusMeta(status).color,
-              }))}
-            empty="No runs in this range."
-          />
-        </Panel>
+      <Box sx={{ display: "grid", gap: 3, gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 3fr) minmax(0, 2fr)" }, "& > section": { height: "100%" } }}>
+        <SectionCard
+          icon={<Filter size={17} />}
+          title="What happened to the jobs read"
+          description={
+            reasonSource
+              ? `Latest completed run, ${formatDateTime(reasonSource.finishedAt, timeZone)} · ${reasonSource.read.toLocaleString()} jobs read. Every run re-reads the whole time window, so these are not summed across runs.`
+              : "Shown after the first completed run."
+          }
+        >
+          {loading ? <Bone height={160} radius={10} /> : <BarList items={reasons} empty="No completed run yet." />}
+        </SectionCard>
+        <SectionCard icon={<CheckCheck size={17} />} title="Run outcomes" description="Runs in the selected range.">
+          {loading ? (
+            <Bone height={120} radius={10} />
+          ) : (
+            <BarList
+              items={[...view.statusCounts.entries()]
+                .sort((a, b) => b[1] - a[1])
+                .map(([status, value]) => ({ key: status, label: statusMeta(status).label, value, color: colors.tone(statusMeta(status).tone) }))}
+              empty="No runs in this range."
+            />
+          )}
+        </SectionCard>
       </Box>
 
-      <Typography variant="overline" color="text.secondary" sx={{ mb: -2 }}>
-        jobright jobs on profile sheets
-      </Typography>
-      <TileGrid>
-        <StatTile
-          label="Listings"
-          value={loading ? "…" : view.listings.length.toLocaleString()}
-          caption="Rows with a jobright posted time"
-        />
-        <StatTile
-          label="Applied"
-          value={loading ? "…" : applied.toLocaleString()}
-          caption={view.listings.length === 0 ? "No listings" : `${pct(applied, view.listings.length)} of listings`}
-          tone="good"
-        />
-        <StatTile
-          label="Waiting"
-          value={loading ? "…" : waiting.toLocaleString()}
-          caption="Blank Status"
-          tone={waiting > 0 ? "warning" : "default"}
-        />
-        <StatTile
-          label="Median posted → applied"
-          value={med === null ? dash : durationText(med)}
-          caption={view.delays.length > 0 ? `${view.delays.length} rows with tracked times` : "No tracked applies"}
-        />
-        <StatTile label="Average posted → applied" value={avg === null ? dash : durationText(avg)} />
-      </TileGrid>
+      <Box>
+        <GroupLabel>jobright jobs on profile sheets</GroupLabel>
+        <TileGrid>
+          <StatTile loading={loading} label="Listings" value={view.listings.length} icon={<ListChecks size={15} />} hint="Rows with a jobright posted time" />
+          <StatTile
+            loading={loading}
+            label="Applied"
+            value={applied}
+            icon={<Send size={15} />}
+            tone="violet"
+            hint={view.listings.length === 0 ? "No listings" : `${pct(applied, view.listings.length)} of listings`}
+          />
+          <StatTile loading={loading} label="Waiting" value={waiting} icon={<Hourglass size={15} />} tone="amber" hint="Blank Status" />
+          <StatTile
+            loading={loading}
+            label="Median posted → applied"
+            value={0}
+            format={text(med === null ? dash : durationText(med))}
+            icon={<Timer size={15} />}
+            tone="sky"
+            hint={view.delays.length > 0 ? `${view.delays.length} rows with tracked times` : "No tracked applies"}
+          />
+          <StatTile loading={loading} label="Average posted → applied" value={0} format={text(avg === null ? dash : durationText(avg))} icon={<Timer size={15} />} tone="sky" />
+        </TileGrid>
+      </Box>
 
-      <Panel>
-        <PanelHeader
-          title="Posted vs applied"
-          caption={`Listings by the time jobright posted them, and applies by the time Status became Applied, per ${view.hourly ? "hour" : "day"}.`}
-        />
+      <SectionCard
+        icon={<BarChart3 size={17} />}
+        title="Posted vs applied"
+        description={`Listings by the time jobright posted them, and applies by the time Status became Applied, per ${per}.`}
+      >
         {loading ? (
-          <Typography variant="body2" color="text.secondary">Loading…</Typography>
+          chartSkeleton
         ) : (
           <ColumnChart
             buckets={view.flowBuckets}
             series={[
-              { key: "posted", label: "Posted", color: SERIES_COLORS[0] },
-              { key: "applied", label: "Applied", color: SERIES_COLORS[2] },
+              { key: "posted", label: "Posted" },
+              { key: "applied", label: "Applied" },
             ]}
+            ariaLabel={`Listings posted and applied per ${per}.`}
             empty="No jobright listings in this range."
           />
         )}
-      </Panel>
+      </SectionCard>
 
-      <Box sx={{ display: "grid", gap: 3, gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr" } }}>
-        <Panel>
-          <PanelHeader title="Status" caption="Current Status of the listings posted in this range." />
-          <BarList
-            items={[...view.listingStatus.entries()]
-              .sort((a, b) => b[1] - a[1])
-              .map(([status, value], index) => ({
-                key: status,
-                label: status,
-                value,
-                color: SERIES_COLORS[index] ?? "#9c9c9c",
-              }))}
-            empty="No listings in this range."
-          />
-        </Panel>
-        <Panel>
-          <PanelHeader title="Time from posting to applying" caption="Rows with a tracked Applied time." />
-          <BarList
-            items={view.delayCounts.map((band) => ({ key: band.key, label: band.label, value: band.value }))}
-            empty="No tracked applies in this range."
-          />
-        </Panel>
+      <Box sx={{ display: "grid", gap: 3, gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1fr) minmax(0, 1fr)" }, "& > section": { height: "100%" } }}>
+        <SectionCard icon={<CircleDot size={17} />} title="Status" description="Current Status of the listings posted in this range.">
+          {loading ? (
+            <Bone height={140} radius={10} />
+          ) : (
+            <BarList
+              items={[...view.listingStatus.entries()]
+                .sort((a, b) => b[1] - a[1])
+                .map(([status, value]) => ({ key: status, label: status, value, color: colors.tone(statusTone(status)) }))}
+              empty="No listings in this range."
+            />
+          )}
+        </SectionCard>
+        <SectionCard icon={<Timer size={17} />} title="Time from posting to applying" description="Rows with a tracked Applied time.">
+          {loading ? (
+            <Bone height={140} radius={10} />
+          ) : (
+            <BarList items={view.delayCounts.map((band) => ({ key: band.key, label: band.label, value: band.value }))} empty="No tracked applies in this range." />
+          )}
+        </SectionCard>
       </Box>
 
-      <Panel>
-        <PanelHeader title="Run history" caption="Newest first. Hover a row's status to read the full run summary." />
-        <RunTable runs={[...runs].reverse().slice(0, shownRuns)} timeZone={timeZone} />
-        {runs.length > shownRuns ? (
-          <Button size="small" sx={{ mt: 1.5 }} onClick={() => setShownRuns((count) => count + 25)}>
-            Show more ({runs.length - shownRuns} left)
-          </Button>
+      <SectionCard icon={<History size={17} />} title="Run history" description="Newest first. Hover a run's result to read its full summary." flush>
+        <RunTable runs={[...runs].reverse().slice(0, shownRuns)} timeZone={timeZone} loading={loading} />
+        {runs.length > 0 ? (
+          <Box sx={{ borderTop: "1px solid", borderColor: "divider" }}>
+            <LoadMoreFooter shown={Math.min(shownRuns, runs.length)} total={runs.length} onLoadMore={() => setShownRuns((count) => count + 25)} />
+          </Box>
         ) : null}
-      </Panel>
-    </Stack>
+      </SectionCard>
+    </Box>
   );
 }
 
-function RunTable({ runs, timeZone }: { runs: JobrightFetchRunStat[]; timeZone: string }) {
-  if (runs.length === 0) {
-    return (
-      <Typography variant="body2" color="text.secondary">
-        No runs in this range.
-      </Typography>
-    );
-  }
+function GroupLabel({ children }: { children: ReactNode }) {
   return (
-    <TableContainer>
-      <Table size="small" sx={{ "& td": { fontVariantNumeric: "tabular-nums" } }}>
+    <Box component="h3" sx={{ m: 0, mb: 1.5, fontSize: 12, lineHeight: "16px", fontWeight: 600, letterSpacing: "0.6px", textTransform: "uppercase", color: "text.secondary" }}>
+      {children}
+    </Box>
+  );
+}
+
+function RunTable({ runs, timeZone, loading }: { runs: JobrightFetchRunStat[]; timeZone: string; loading: boolean }) {
+  return (
+    <Box sx={{ overflow: "auto", maxHeight: 560 }}>
+      <Table size="small" stickyHeader>
         <TableHead>
           <TableRow>
             <TableCell align="left">Finished</TableCell>
@@ -457,28 +436,40 @@ function RunTable({ runs, timeZone }: { runs: JobrightFetchRunStat[]; timeZone: 
           </TableRow>
         </TableHead>
         <TableBody>
-          {runs.map((run) => {
-            const meta = statusMeta(run.status);
-            return (
-              <TableRow key={`${run.finishedAt}-${run.trigger}`} hover>
-                <TableCell align="left">{formatDateTime(run.finishedAt, timeZone)}</TableCell>
-                <TableCell align="left">{run.trigger === "schedule" ? "Scheduled" : "Manual"}</TableCell>
-                <TableCell align="left">
-                  <Tooltip title={run.message || meta.label}>
-                    <Chip size="small" variant="outlined" color={meta.chip} label={meta.label} />
-                  </Tooltip>
-                </TableCell>
-                <TableCell align="right">{run.read.toLocaleString()}</TableCell>
-                <TableCell align="right">{run.alreadyThere.toLocaleString()}</TableCell>
-                <TableCell align="right">{run.filtered.toLocaleString()}</TableCell>
-                <TableCell align="right" sx={{ fontWeight: 600 }}>
-                  {run.added.toLocaleString()}
-                </TableCell>
-              </TableRow>
-            );
-          })}
+          {loading ? (
+            <TableEmptyRow colSpan={7}>
+              <Bone height={12} width="60%" sx={{ mx: "auto", my: 2 }} />
+            </TableEmptyRow>
+          ) : runs.length === 0 ? (
+            <TableEmptyRow colSpan={7}>
+              <Box sx={{ py: 3, fontSize: 13, color: "text.secondary" }}>No runs in this range.</Box>
+            </TableEmptyRow>
+          ) : (
+            runs.map((run) => {
+              const meta = statusMeta(run.status);
+              return (
+                <TableRow key={`${run.finishedAt}-${run.trigger}`} hover>
+                  <TableCell align="left" sx={{ whiteSpace: "nowrap", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
+                    {formatDateTime(run.finishedAt, timeZone)}
+                  </TableCell>
+                  <TableCell align="left">{run.trigger === "schedule" ? "Scheduled" : "Manual"}</TableCell>
+                  <TableCell align="left">
+                    <Tooltip title={run.message || meta.label}>
+                      <span>
+                        <StatusChip status={meta.label} tone={meta.tone} />
+                      </span>
+                    </Tooltip>
+                  </TableCell>
+                  <NumericCell>{run.read.toLocaleString()}</NumericCell>
+                  <NumericCell>{run.alreadyThere.toLocaleString()}</NumericCell>
+                  <NumericCell>{run.filtered.toLocaleString()}</NumericCell>
+                  <NumericCell sx={{ fontWeight: 650 }}>{run.added.toLocaleString()}</NumericCell>
+                </TableRow>
+              );
+            })
+          )}
         </TableBody>
       </Table>
-    </TableContainer>
+    </Box>
   );
 }

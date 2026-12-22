@@ -1,0 +1,10 @@
+export { AppShell, RouteTransition, type AppShellProps } from "@/ui/shell/AppShell";
+export { Breadcrumbs } from "@/ui/shell/Breadcrumbs";
+export { GroupAvatar, GroupSwitcher } from "@/ui/shell/GroupSwitcher";
+export { ImpersonationBanner } from "@/ui/shell/ImpersonationBanner";
+export { NavItem, isNavItemActive } from "@/ui/shell/NavItem";
+export { DesktopRailButton, Sidebar, usePersistentSidebarCollapsed, type SidebarProps } from "@/ui/shell/Sidebar";
+export { NotificationBellButton, SearchTrigger, TopBar, type TopBarProps } from "@/ui/shell/TopBar";
+export { TopProgress } from "@/ui/shell/TopProgress";
+export { UserAvatar, UserMenuButton, UserRow, userInitialsOf, type UserMenuProps } from "@/ui/shell/UserMenu";
+export * from "@/ui/shell/types";

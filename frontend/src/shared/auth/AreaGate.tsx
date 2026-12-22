@@ -36,7 +36,7 @@ export function AreaGate({ area, children }: AreaGateProps) {
             <Typography variant="h4" component="h1">
               {label} isn&apos;t available to you
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               An Admin of {session.activeGroup.name} has not given you access to {label}. Ask them to change your
               permissions in Settings → Members.
             </Typography>
@@ -80,7 +80,7 @@ export function NoGroupNotice() {
           <Typography variant="h4" component="h1">
             You are not in a group yet
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             Everything in Flexis (sheets, keys, mailboxes, automations) belongs to a group. Ask a Super Admin or a group
             Admin to add you to one.
           </Typography>

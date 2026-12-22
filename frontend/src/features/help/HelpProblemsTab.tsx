@@ -1,33 +1,22 @@
 import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
 import ListItemText from "@mui/material/ListItemText";
-import Stack from "@mui/material/Stack";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
 import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
-import Typography from "@mui/material/Typography";
-import { Panel } from "@/features/help/helpUi";
+import { ArticleIntro, HelpArticle, HelpSection } from "@/features/help/helpUi";
 
 export function HelpProblemsTab() {
   return (
-    <Stack spacing={2}>
-      <Stack spacing={0.5}>
-        <Typography variant="h6" component="h2">
-          Problems
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
+    <HelpArticle id="problems">
+      <ArticleIntro title="Problems">
           Start here when Connect Gmail, sheets, pricing, Dashboard, Mail Check, or Settings does
           not match what you expect.
-        </Typography>
-      </Stack>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            Connect Gmail
-          </Typography>
+        </ArticleIntro>
+      <HelpSection title="Connect Gmail">
           <TableContainer>
             <Table size="small">
               <TableHead>
@@ -69,13 +58,8 @@ export function HelpProblemsTab() {
               </TableBody>
             </Table>
           </TableContainer>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            Pipeline, sheets, and price
-          </Typography>
+        </HelpSection>
+      <HelpSection title="Pipeline, sheets, and price">
           <List disablePadding>
             <ListItem disableGutters>
               <ListItemText
@@ -128,7 +112,7 @@ export function HelpProblemsTab() {
             <ListItem disableGutters>
               <ListItemText
                 primary="Dashboard numbers stay at zero"
-                secondary="Connect Gmail, run Update on Operations, then set Status to Applied or Interview on the named profile main tab. Attention cards on Dashboard name the missing step. Header Google sync refreshes those sheet counts every 3 minutes while this tab is visible."
+                secondary="Connect Gmail, run Update on Pipeline, then set Status to Applied or Interview on the named profile main tab. Attention cards on Dashboard name the missing step. Header Google sync refreshes those sheet counts every 3 minutes while this tab is visible."
               />
             </ListItem>
             <ListItem disableGutters>
@@ -144,13 +128,8 @@ export function HelpProblemsTab() {
               />
             </ListItem>
           </List>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            Mail Check
-          </Typography>
+        </HelpSection>
+      <HelpSection title="Mail Check">
           <List disablePadding>
             <ListItem disableGutters>
               <ListItemText
@@ -177,8 +156,7 @@ export function HelpProblemsTab() {
               />
             </ListItem>
           </List>
-        </Stack>
-      </Panel>
-    </Stack>
+        </HelpSection>
+    </HelpArticle>
   );
 }

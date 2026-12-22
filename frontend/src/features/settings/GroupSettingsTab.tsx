@@ -1,52 +1,49 @@
 import Alert from "@mui/material/Alert";
 import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
-import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Building2 } from "lucide-react";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { GoogleClientSettings } from "@/features/settings/GoogleClientSettings";
 import { MicrosoftClientSettings } from "@/features/settings/MicrosoftClientSettings";
 import { userFacingError } from "@/shared/api/errors";
 import { getGroupSettings, groupSettingsQueryKey, updateGroupSettings } from "@/shared/api/groups";
 import { useAuth, usePermissions } from "@/shared/auth/AuthProvider";
 import { formatTimeZoneLabel, listTimeZoneOptions, type TimeZoneOption } from "@/shared/time/timeZones";
-
-const Panel = styled(Box)(({ theme }) => ({
-  border: `1px solid ${theme.palette.divider}`,
-  backgroundColor: theme.palette.background.paper,
-  borderRadius: theme.shape.borderRadius,
-  padding: theme.spacing(3),
-}));
+import { CardSkeleton, ErrorState, Field, FormGrid, LabeledControl, SaveBar, SectionCard } from "@/ui/page";
 
 type TimeZoneFieldProps = {
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
   helperText?: string;
+  /** Label above the field (ADR 062 forms). */
+  label?: string;
 };
 
-export function TimeZoneField({ value, onChange, disabled, helperText }: TimeZoneFieldProps) {
+export function TimeZoneField({ value, onChange, disabled, helperText, label = "Group time zone" }: TimeZoneFieldProps) {
   const options = useMemo(() => listTimeZoneOptions(), []);
+  const inputId = useId();
   const selected: TimeZoneOption | null = value
     ? (options.find((option) => option.id === value) ?? { id: value, label: formatTimeZoneLabel(value), group: "All" })
     : null;
 
   return (
-    <Autocomplete
-      options={options}
-      groupBy={(option) => option.group}
-      value={selected}
-      onChange={(_event, next) => onChange(next?.id ?? "")}
-      getOptionLabel={(option) => option.label}
-      isOptionEqualToValue={(option, other) => option.id === other.id}
-      disabled={disabled}
-      fullWidth
-      renderInput={(params) => <TextField {...params} label="Group time zone" helperText={helperText} />}
-    />
+    <LabeledControl label={label} htmlFor={inputId} helper={helperText}>
+      <Autocomplete
+        id={inputId}
+        options={options}
+        groupBy={(option) => option.group}
+        value={selected}
+        onChange={(_event, next) => onChange(next?.id ?? "")}
+        getOptionLabel={(option) => option.label}
+        isOptionEqualToValue={(option, other) => option.id === other.id}
+        disabled={disabled}
+        fullWidth
+        renderInput={(params) => <TextField {...params} placeholder="Pick a time zone" />}
+      />
+    </LabeledControl>
   );
 }
 
@@ -83,61 +80,78 @@ export function GroupSettingsTab() {
     },
   });
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const settings = settingsQuery.data;
+  const dirty = Boolean(settings) && (name !== settings?.name || (timeZoneId ?? "") !== (settings?.timeZoneId ?? ""));
+
+  function save() {
+    if (!canEdit || saveMutation.isPending || !settings) {
+      return;
+    }
     saveMutation.mutate();
   }
 
-  const settings = settingsQuery.data;
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    save();
+  }
+
+  function discard() {
+    if (settings) {
+      setName(settings.name);
+      setTimeZoneId(settings.timeZoneId);
+    }
+    setFormError(null);
+  }
 
   return (
-    <Stack spacing={4}>
-      <Panel>
-        <Box component="form" onSubmit={handleSubmit}>
-          <Stack spacing={2}>
-            <Stack spacing={0.5}>
-              <Typography variant="h6" component="h2">
-                Group
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Everything in Flexis belongs to a group: sheets, AI keys, Google and Microsoft clients, mailboxes,
-                automations and logs. The group time zone is used for schedules and daily AI limits; each person
-                still picks their own display time zone in Account.
-              </Typography>
-            </Stack>
+    <Box sx={{ display: "grid", gap: 2 }}>
+      <SectionCard
+        title="Group details"
+        icon={<Building2 size={18} />}
+        description="Everything in Flexis belongs to a group: sheets, AI keys, Google and Microsoft clients, mailboxes, automations and logs. The group time zone is used for schedules and daily AI limits; each person still picks their own display time zone in Account."
+      >
+        {settingsQuery.isPending ? (
+          <CardSkeleton lines={2} />
+        ) : settingsQuery.isError ? (
+          <ErrorState compact message={userFacingError(settingsQuery.error) ?? "Could not load the group."} onRetry={() => void settingsQuery.refetch()} retrying={settingsQuery.isFetching} />
+        ) : (
+          <Box component="form" onSubmit={handleSubmit} sx={{ display: "grid", gap: 2.5 }}>
             {formError ? <Alert severity="error">{formError}</Alert> : null}
-            {saved ? <Alert severity="success">Group saved.</Alert> : null}
+            {saved && !dirty ? <Alert severity="success">Group saved.</Alert> : null}
             {!canEdit ? (
-              <Alert severity="info">Only people with Edit access to Integrations can change the group.</Alert>
+              <Alert severity="info" variant="outlined">
+                Only people with Edit access to Integrations can change the group.
+              </Alert>
             ) : null}
-            <TextField
-              label="Group name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              required
-              disabled={!canEdit}
-              fullWidth
-            />
-            <TimeZoneField
-              value={timeZoneId}
-              onChange={setTimeZoneId}
-              disabled={!canEdit}
-              helperText={timeZoneId ? undefined : "Not set yet: pick the time zone the group works in."}
-            />
-            <Stack direction="row" sx={{ justifyContent: "flex-end" }}>
-              <Button
-                type="submit"
-                disabled={!canEdit || saveMutation.isPending || !settings}
-                loading={saveMutation.isPending}
-              >
-                Save
-              </Button>
-            </Stack>
-          </Stack>
-        </Box>
-      </Panel>
+            <FormGrid>
+              <Field
+                label="Group name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                required
+                disabled={!canEdit}
+                error={canEdit && name.trim().length === 0 ? "Enter a group name." : undefined}
+              />
+              <TimeZoneField
+                value={timeZoneId}
+                onChange={setTimeZoneId}
+                disabled={!canEdit}
+                helperText={timeZoneId ? undefined : "Not set yet: pick the time zone the group works in."}
+              />
+            </FormGrid>
+          </Box>
+        )}
+      </SectionCard>
       <GoogleClientSettings />
       <MicrosoftClientSettings />
-    </Stack>
+      <SaveBar
+        open={dirty && canEdit}
+        saving={saveMutation.isPending}
+        onSave={save}
+        onDiscard={discard}
+        saveDisabled={name.trim().length === 0}
+        message="Unsaved group changes"
+      />
+    </Box>
   );
 }

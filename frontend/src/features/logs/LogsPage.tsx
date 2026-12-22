@@ -1,22 +1,11 @@
 import Box from "@mui/material/Box";
-import Container from "@mui/material/Container";
-import Stack from "@mui/material/Stack";
-import Tab from "@mui/material/Tab";
-import Tabs from "@mui/material/Tabs";
-import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
+import { BriefcaseBusiness, Mail } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { JobApplicationLogsTab } from "@/features/jobApplication/JobApplicationLogsTab";
 import { MailCheckLogTab } from "@/features/mailCheck/MailCheckLogTab";
-
-const AccentRule = styled("span")(({ theme }) => ({
-  display: "block",
-  width: 40,
-  height: 2,
-  marginTop: theme.spacing(1.5),
-  backgroundColor: theme.palette.secondary.main,
-}));
+import { PageContainer, PageHeader, PageTabs } from "@/ui/page";
+import { reducedMotionQuery } from "@/ui/motion";
 
 export type LogsTabId = "job-application" | "mail-check";
 
@@ -53,37 +42,35 @@ export function LogsPage() {
   }
 
   return (
-    <Box sx={{ py: { xs: 4, md: 6 } }}>
-      <Container maxWidth="xl">
-        <Stack spacing={3}>
-          <Stack spacing={1}>
-            <Typography variant="overline" color="secondary">
-              Logs
-            </Typography>
-            <Typography variant="h4" component="h1">
-              Activity
-            </Typography>
-            <AccentRule />
-            <Typography variant="body2" color="text.secondary">
-              Job Application and Mail Check activity in one place. Each tab is paged so long
-              histories stay readable.
-            </Typography>
-          </Stack>
-
-          <Tabs value={tab} onChange={(_event, value: LogsTabId) => selectTab(value)}>
-            <Tab label="Job Application" value="job-application" />
-            <Tab label="Mail Check" value="mail-check" />
-          </Tabs>
-          <Box role="tabpanel" hidden={tab !== "job-application"}>
-            <JobApplicationLogsTab />
-          </Box>
-          {tab === "mail-check" || visited["mail-check"] ? (
-            <Box role="tabpanel" hidden={tab !== "mail-check"}>
-              <MailCheckLogTab />
-            </Box>
-          ) : null}
-        </Stack>
-      </Container>
-    </Box>
+    <PageContainer>
+      <PageHeader
+        title="Activity"
+        description="Job Application and Mail Check activity in one place. Each tab is paged so long histories stay readable."
+      />
+      <PageTabs
+        aria-label="Log sources"
+        value={tab}
+        onChange={selectTab}
+        tabs={[
+          { value: "job-application", label: "Job Application", icon: <BriefcaseBusiness size={16} aria-hidden /> },
+          { value: "mail-check", label: "Mail Check", icon: <Mail size={16} aria-hidden /> },
+        ]}
+      />
+      <Box role="tabpanel" id="tabpanel-job-application" aria-labelledby="tab-job-application" hidden={tab !== "job-application"} sx={panelSx}>
+        <JobApplicationLogsTab />
+      </Box>
+      {tab === "mail-check" || visited["mail-check"] ? (
+        <Box role="tabpanel" id="tabpanel-mail-check" aria-labelledby="tab-mail-check" hidden={tab !== "mail-check"} sx={panelSx}>
+          <MailCheckLogTab />
+        </Box>
+      ) : null}
+    </PageContainer>
   );
 }
+
+/** Panels stay mounted (paging state survives tab switches); a quick fade when one is shown. */
+const panelSx = {
+  animation: "logsPanelIn 140ms cubic-bezier(.2,.8,.2,1)",
+  "@keyframes logsPanelIn": { from: { opacity: 0 }, to: { opacity: 1 } },
+  [reducedMotionQuery]: { animation: "none" },
+} as const;

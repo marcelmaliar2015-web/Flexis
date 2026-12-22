@@ -1,18 +1,22 @@
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
+import Box from "@mui/material/Box";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
-import Typography from "@mui/material/Typography";
 import { formatCount, formatPrice } from "@/features/jobApplication/financialUi";
 import type { StatisticsPeriodRow } from "@/features/jobApplication/statisticsPeriod";
 import type { JobStatisticsProfile } from "@/shared/types/jobApplication";
+import { CalendarRange, Rows3 } from "lucide-react";
+import { EmptyState, NumericCell, PrimaryCell, TableEmptyRow } from "@/ui/page";
+
+/** Tables live inside a card on the Statistics page: horizontal scroll on phones, no extra frame. */
+const scrollSx = { overflowX: "auto", mx: { xs: -1, sm: 0 } } as const;
 
 export function StatisticsTodayTable({ profiles }: { profiles: JobStatisticsProfile[] }) {
   return (
-    <TableContainer>
-      <Table size="small">
+    <Box sx={scrollSx}>
+      <Table size="small" sx={{ minWidth: 760 }}>
         <TableHead>
           <TableRow>
             <TableCell align="left">Profile</TableCell>
@@ -27,37 +31,33 @@ export function StatisticsTodayTable({ profiles }: { profiles: JobStatisticsProf
         </TableHead>
         <TableBody>
           {profiles.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={8} align="left">
-                <Typography variant="body2" color="text.secondary">
-                  Add pipeline rows on Operations and run Update to track today.
-                </Typography>
-              </TableCell>
-            </TableRow>
+            <TableEmptyRow colSpan={8}>
+              <EmptyState compact animated={false} icon={Rows3} title="Nothing tracked today" description="Add pipeline rows on Job Application → Pipeline and run Update to track today." />
+            </TableEmptyRow>
           ) : (
             profiles.map((profile) => (
-              <TableRow key={profile.profileId} hover sx={{ "& td": { fontVariantNumeric: "tabular-nums" } }}>
-                <TableCell align="left">{profile.profileTitle}</TableCell>
-                <TableCell align="right">{formatCount(profile.todayReady)}</TableCell>
-                <TableCell align="right">{formatCount(profile.todayNotReady)}</TableCell>
-                <TableCell align="right">{formatCount(profile.todayApplied)}</TableCell>
-                <TableCell align="right">{formatCount(profile.todayInterviews)}</TableCell>
-                <TableCell align="right">{formatCount(profile.todayUnapplied)}</TableCell>
-                <TableCell align="right">{formatCount(profile.todayTotal)}</TableCell>
-                <TableCell align="right">{formatPrice(profile.todayPrice)}</TableCell>
+              <TableRow key={profile.profileId} hover>
+                <PrimaryCell sx={{ maxWidth: 240 }} title={profile.profileTitle}>{profile.profileTitle}</PrimaryCell>
+                <NumericCell>{formatCount(profile.todayReady)}</NumericCell>
+                <NumericCell>{formatCount(profile.todayNotReady)}</NumericCell>
+                <NumericCell>{formatCount(profile.todayApplied)}</NumericCell>
+                <NumericCell>{formatCount(profile.todayInterviews)}</NumericCell>
+                <NumericCell>{formatCount(profile.todayUnapplied)}</NumericCell>
+                <NumericCell>{formatCount(profile.todayTotal)}</NumericCell>
+                <NumericCell sx={{ fontWeight: 600 }}>{formatPrice(profile.todayPrice)}</NumericCell>
               </TableRow>
             ))
           )}
         </TableBody>
       </Table>
-    </TableContainer>
+    </Box>
   );
 }
 
 export function StatisticsPeriodTable({ rows }: { rows: StatisticsPeriodRow[] }) {
   return (
-    <TableContainer>
-      <Table size="small">
+    <Box sx={scrollSx}>
+      <Table size="small" sx={{ minWidth: 560 }}>
         <TableHead>
           <TableRow>
             <TableCell align="left">Period</TableCell>
@@ -70,27 +70,23 @@ export function StatisticsPeriodTable({ rows }: { rows: StatisticsPeriodRow[] })
         </TableHead>
         <TableBody>
           {rows.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={6} align="left">
-                <Typography variant="body2" color="text.secondary">
-                  No captured points in this range yet.
-                </Typography>
-              </TableCell>
-            </TableRow>
+            <TableEmptyRow colSpan={6}>
+              <EmptyState compact animated={false} icon={CalendarRange} title="No data in this range" description="No captured points in this range yet." />
+            </TableEmptyRow>
           ) : (
             [...rows].reverse().map((row) => (
-              <TableRow key={row.key} hover sx={{ "& td": { fontVariantNumeric: "tabular-nums" } }}>
-                <TableCell align="left">{row.label}</TableCell>
-                <TableCell align="right">{formatCount(row.applied)}</TableCell>
-                <TableCell align="right">{formatCount(row.interviews)}</TableCell>
-                <TableCell align="right">{formatCount(row.unapplied)}</TableCell>
-                <TableCell align="right">{formatCount(row.total)}</TableCell>
-                <TableCell align="right">{formatPrice(row.price)}</TableCell>
+              <TableRow key={row.key} hover>
+                <TableCell align="left" sx={{ fontWeight: 600, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{row.label}</TableCell>
+                <NumericCell>{formatCount(row.applied)}</NumericCell>
+                <NumericCell>{formatCount(row.interviews)}</NumericCell>
+                <NumericCell>{formatCount(row.unapplied)}</NumericCell>
+                <NumericCell>{formatCount(row.total)}</NumericCell>
+                <NumericCell sx={{ fontWeight: 600 }}>{formatPrice(row.price)}</NumericCell>
               </TableRow>
             ))
           )}
         </TableBody>
       </Table>
-    </TableContainer>
+    </Box>
   );
 }

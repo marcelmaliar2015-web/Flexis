@@ -215,20 +215,24 @@ export function applicationTotals(
   };
 }
 
-export type StatusSlice = { key: string; label: string; value: number; color: string };
+/** `slot` is the categorical chart slot (ui/charts), null for the neutral "Other" gray. */
+export type StatusSlice = { key: string; label: string; value: number; slot: number | null };
 
-/** Main-sheet status mix. Fixed categorical order so colors never move between visits. */
+/**
+ * Main-sheet status mix. Fixed order so colors never move between visits; adjacent colors are CVD-checked
+ * (indigo · amber · violet · sky · gray).
+ */
 export function statusSlices(board: JobFinancialBoard | undefined): StatusSlice[] {
   if (!board) {
     return [];
   }
   const known = board.allApplied + board.allInterviews + board.allUnapplied + board.allNotReady;
   return [
-    { key: "applied", label: "Applied", value: board.allApplied, color: "#257de0" },
-    { key: "interview", label: "Interview", value: board.allInterviews, color: "#00b894" },
-    { key: "waiting", label: "Ready, not applied", value: board.allUnapplied, color: "#f2a600" },
-    { key: "notReady", label: "Not ready (no resume)", value: board.allNotReady, color: "#6a4ce2" },
-    { key: "closed", label: "Other (Invalid, Expired…)", value: Math.max(board.allTotal - known, 0), color: "#9e9e9e" },
+    { key: "applied", label: "Applied", value: board.allApplied, slot: 0 },
+    { key: "waiting", label: "Ready, not applied", value: board.allUnapplied, slot: 1 },
+    { key: "interview", label: "Interview", value: board.allInterviews, slot: 3 },
+    { key: "notReady", label: "Not ready (no resume)", value: board.allNotReady, slot: 2 },
+    { key: "closed", label: "Other (Invalid, Expired…)", value: Math.max(board.allTotal - known, 0), slot: null },
   ];
 }
 
@@ -303,7 +307,7 @@ export function serviceRows(input: {
         !jobright.hasSession || jobright.sessionState !== "connected"
           ? "Paused"
           : jobright.intervalHours > 0 && jobright.nextRunAt
-            ? relativeTime(jobright.nextRunAt, now)
+            ? nextRunLabel(jobright.nextRunAt, now)
             : "Manual only",
       to: dashboardLinks.automationSources,
     });
@@ -344,7 +348,7 @@ export function serviceRows(input: {
       state,
       stateLabel,
       detail,
-      next: next ? relativeTime(next, now) : enabled.length > 0 ? "—" : "Manual only",
+      next: next ? nextRunLabel(next, now) : enabled.length > 0 ? "—" : "Manual only",
       to: dashboardLinks.automationPipelines,
     });
   }
@@ -605,18 +609,18 @@ export function attentionItems(input: {
         id: "pipeline",
         severity: "info",
         title: "No pipeline yet",
-        detail: "Pair a profile with a source location on Operations.",
+        detail: "Pair a profile with a source location on Pipeline.",
         to: dashboardLinks.operations,
-        action: "Open Operations",
+        action: "Open Pipeline",
       });
     } else if (financial && financial.allTotal === 0) {
       items.push({
         id: "listings",
         severity: "info",
         title: "Profile sheets are empty",
-        detail: "Run Update on Operations to copy listings onto the profile sheet.",
+        detail: "Run Update on Pipeline to copy listings onto the profile sheet.",
         to: dashboardLinks.operations,
-        action: "Open Operations",
+        action: "Open Pipeline",
       });
     }
   }
@@ -633,3 +637,9 @@ export const categoryLabels: Record<string, string> = {
   resume: "Resume",
   sources: "Sources",
 };
+
+/** A next-run time that already passed means the run is due (e.g. the server was busy or restarting), not "x ago". */
+function nextRunLabel(iso: string | null | undefined, now: number): string {
+  const time = iso ? Date.parse(iso) : Number.NaN;
+  return Number.isFinite(time) && time <= now ? "Due now" : relativeTime(iso, now);
+}

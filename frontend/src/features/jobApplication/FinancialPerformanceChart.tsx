@@ -1,45 +1,24 @@
 import Box from "@mui/material/Box";
-import Stack from "@mui/material/Stack";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
-import Typography from "@mui/material/Typography";
-import { styled, useTheme } from "@mui/material/styles";
-import { useMemo, useState } from "react";
+import { useTheme } from "@mui/material/styles";
+import { ChartLine } from "lucide-react";
+import { motion } from "motion/react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { formatCount, formatPrice, asFiniteNumber } from "@/features/jobApplication/financialUi";
 import { formatDayLabel as formatSharedDayLabel, formatHourLabel as formatSharedHourLabel } from "@/shared/time/formatTime";
 import { useTimeZone } from "@/shared/time/useTimeZone";
 import type { JobFinancialSnapshot } from "@/shared/types/jobApplication";
+import { Bone, EmptyState, SectionCard } from "@/ui/page";
+import { transition, useMotionSafe } from "@/ui/motion";
+import { shadows } from "@/ui/theme/tokens";
 
-const ChartPanel = styled(Box)(({ theme }) => ({
-  border: `1px solid ${theme.palette.divider}`,
-  backgroundColor: theme.palette.background.paper,
-  borderRadius: theme.shape.borderRadius,
-  padding: theme.spacing(2),
-}));
-
-const ChartFrame = styled(Box)({
-  position: "relative",
-  width: "100%",
-  height: 280,
-});
-
-const ChartSvg = styled("svg")({
-  display: "block",
-  width: "100%",
-  height: "100%",
-});
-
-const TooltipCard = styled(Box)(({ theme }) => ({
-  position: "absolute",
-  zIndex: 2,
-  minWidth: 180,
-  pointerEvents: "none",
-  border: `1px solid ${theme.palette.divider}`,
-  borderRadius: theme.shape.borderRadius,
-  backgroundColor: theme.palette.background.paper,
-  boxShadow: "0 10px 28px rgba(14, 39, 68, 0.12)",
-  padding: theme.spacing(1.25, 1.5),
-}));
+// Series colors from the status chart order (indigo, amber, sky, violet), validated with the dataviz checks
+// (lightness band, CVD separation) on the light (#ffffff) and dark (#12142a) card surfaces.
+const seriesPalette = {
+  light: ["#4f46e5", "#d97706", "#0ea5e9", "#7c3aed"],
+  dark: ["#6366f1", "#d97706", "#0ea5e9", "#8b5cf6"],
+} as const;
 
 type RangeMode = "hourly" | "daily";
 
@@ -179,22 +158,38 @@ type FinancialPerformanceChartProps = {
   loading: boolean;
 };
 
+function useElementWidth<T extends HTMLElement>(fallback: number) {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(fallback);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(() => setWidth(Math.max(280, Math.round(element.clientWidth))));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
+
 export function FinancialPerformanceChart({ history, loading }: FinancialPerformanceChartProps) {
   const theme = useTheme();
   const timeZone = useTimeZone();
+  const { reduced } = useMotionSafe();
   const [mode, setMode] = useState<RangeMode>("hourly");
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
-  const width = 760;
-  const height = 280;
-  const padLeft = 52;
-  const padRight = 20;
-  const padTop = 20;
-  const padBottom = 36;
+  const [frameRef, width] = useElementWidth<HTMLDivElement>(760);
+  const narrow = width < 520;
+  const height = narrow ? 220 : 280;
+  const padLeft = narrow ? 56 : 64;
+  const padRight = 16;
+  const padTop = 16;
+  const padBottom = 32;
+  const colors = seriesPalette[theme.palette.mode];
   const series: Series[] = [
-    { key: "lifetimePrice", label: "Lifetime", color: theme.palette.primary.main },
-    { key: "todayPrice", label: "Today", color: theme.palette.secondary.main },
-    { key: "mainPrice", label: "Main", color: theme.palette.info.main },
-    { key: "archivedPrice", label: "Archived", color: "#5C6672" },
+    { key: "lifetimePrice", label: "Lifetime", color: colors[0] },
+    { key: "todayPrice", label: "Today", color: colors[1] },
+    { key: "mainPrice", label: "Main", color: colors[2] },
+    { key: "archivedPrice", label: "Archived", color: colors[3] },
   ];
 
   const points = useMemo(() => toChartPoints(history, mode, timeZone), [history, mode, timeZone]);
@@ -224,198 +219,177 @@ export function FinancialPerformanceChart({ history, loading }: FinancialPerform
           .filter((index, position, all) => all.indexOf(index) === position)
           .map((index) => ({ index, label: points[index].label }));
   const hover = hoverIndex === null ? null : points[hoverIndex];
-  const hoverX =
-    hoverIndex === null || points.length === 0
-      ? null
-      : points.length === 1
-        ? padLeft + (width - padLeft - padRight) / 2
-        : padLeft + (hoverIndex / (points.length - 1)) * (width - padLeft - padRight);
+  const xFor = (index: number) =>
+    points.length === 1
+      ? padLeft + (width - padLeft - padRight) / 2
+      : padLeft + (index / (points.length - 1)) * (width - padLeft - padRight);
+  const hoverX = hoverIndex === null || points.length === 0 ? null : xFor(hoverIndex);
+  const hitWidth = points.length <= 1 ? 48 : Math.max(8, (width - padLeft - padRight) / (points.length - 1));
+  // Lines draw in once per data change (slow); never on hover re-renders.
+  const drawKey = `${mode}-${points.length}-${points[points.length - 1]?.key ?? ""}`;
+  const tooltipRows: Array<{ key: SeriesKey; label: string; color: string; price: number; detail?: string }> = hover
+    ? [
+        { key: "lifetimePrice", label: "Lifetime", color: colors[0], price: hover.lifetimePrice, detail: `${formatCount(hover.lifetimeApplied)} applied · ${formatCount(hover.lifetimeInterviews)} interviews` },
+        { key: "todayPrice", label: "Today", color: colors[1], price: hover.todayPrice, detail: `${formatCount(hover.todayApplied)} applied · ${formatCount(hover.todayInterviews)} interviews` },
+        { key: "mainPrice", label: "Main", color: colors[2], price: hover.mainPrice, detail: `${formatCount(hover.mainApplied)} applied · ${formatCount(hover.mainInterviews)} interviews` },
+        { key: "archivedPrice", label: "Archived", color: colors[3], price: hover.archivedPrice },
+      ]
+    : [];
+  const tooltipWidth = 236;
 
   return (
-    <ChartPanel>
-      <Stack spacing={1.5}>
-        <Stack
-          direction={{ xs: "column", sm: "row" }}
-          spacing={1.5}
-          sx={{ alignItems: { sm: "flex-start" }, justifyContent: "space-between" }}
+    <SectionCard
+      icon={<ChartLine size={17} />}
+      title="Performance"
+      description="Hourly snapshots of workspace price. Switch to daily for the last value each day; hover a point for detail."
+      actions={
+        <ToggleButtonGroup
+          exclusive
+          size="small"
+          value={mode}
+          onChange={(_event, next: RangeMode | null) => {
+            if (next) {
+              setMode(next);
+              setHoverIndex(null);
+            }
+          }}
+          aria-label="Performance chart range"
         >
-          <Stack spacing={0.25}>
-            <Typography variant="h6" component="h2">
-              Performance
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Hourly snapshots of workspace price. Switch to daily for the last value each day. Hover a
-              point for Applied, Interviews, and price detail.
-            </Typography>
-          </Stack>
-          <ToggleButtonGroup
-            exclusive
-            size="small"
-            value={mode}
-            onChange={(_event, next: RangeMode | null) => {
-              if (next) {
-                setMode(next);
-                setHoverIndex(null);
-              }
-            }}
-            aria-label="Performance chart range"
-          >
-            <ToggleButton value="hourly">Hourly</ToggleButton>
-            <ToggleButton value="daily">Daily</ToggleButton>
-          </ToggleButtonGroup>
-        </Stack>
-        <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap" }}>
-          {series.map((item) => (
-            <Stack key={item.key} direction="row" spacing={0.75} sx={{ alignItems: "center" }}>
-              <Box sx={{ width: 14, height: 3, backgroundColor: item.color, borderRadius: 999 }} />
-              <Typography variant="caption" color="text.secondary">
-                {item.label}
-              </Typography>
-            </Stack>
-          ))}
-        </Stack>
+          <ToggleButton value="hourly">Hourly</ToggleButton>
+          <ToggleButton value="daily">Daily</ToggleButton>
+        </ToggleButtonGroup>
+      }
+    >
+      <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap", mb: 1.5 }} aria-label="Legend">
+        {series.map((item) => (
+          <Box key={item.key} sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, fontSize: 12.5, color: "text.secondary", fontWeight: 550 }}>
+            <Box component="span" aria-hidden sx={{ width: 14, height: 3, bgcolor: item.color, borderRadius: 999 }} />
+            {item.label}
+          </Box>
+        ))}
+      </Box>
+      <Box ref={frameRef} sx={{ position: "relative", width: "100%", minHeight: height }} onMouseLeave={() => setHoverIndex(null)}>
         {loading ? (
-          <Typography variant="body2" color="text.secondary">
-            Loading…
-          </Typography>
+          <Box role="status" aria-label="Loading chart" sx={{ height, display: "grid", alignContent: "space-between", py: 1 }}>
+            {[0, 1, 2, 3, 4].map((line) => (
+              <Bone key={line} height={8} width={line === 4 ? "100%" : `${92 - line * 9}%`} />
+            ))}
+          </Box>
         ) : points.length === 0 ? (
-          <Typography variant="body2" color="text.secondary">
-            No history yet. Open this tab or refresh to save the first hourly snapshot.
-          </Typography>
+          <EmptyState compact animated={false} icon={ChartLine} title="No history yet" description="Open this tab or refresh to save the first hourly snapshot." />
         ) : (
-          <ChartFrame
-            onMouseLeave={() => setHoverIndex(null)}
-          >
-            <ChartSvg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Financial price over time">
+          <>
+            <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Financial price over time" style={{ display: "block", overflow: "visible" }}>
               {yTicks.map((tick) => (
                 <g key={tick.ratio}>
-                  <line
-                    x1={padLeft}
-                    x2={width - padRight}
-                    y1={tick.y}
-                    y2={tick.y}
-                    stroke={theme.palette.divider}
-                    strokeWidth={1}
-                  />
-                  <text
-                    x={padLeft - 8}
-                    y={tick.y + 3}
-                    textAnchor="end"
-                    fill={theme.palette.text.secondary}
-                    fontSize="11"
-                  >
+                  <line x1={padLeft} x2={width - padRight} y1={tick.y} y2={tick.y} stroke={theme.palette.divider} strokeWidth={1} strokeDasharray={tick.ratio === 0 ? undefined : "3 4"} />
+                  <text x={padLeft - 10} y={tick.y + 4} textAnchor="end" fill={theme.palette.text.secondary} fontSize="11.5" style={{ fontVariantNumeric: "tabular-nums" }}>
                     {formatPrice(tick.value)}
                   </text>
                 </g>
               ))}
               {seriesCoords.map((item) => (
-                <g key={item.key}>
+                <g key={`${item.key}-${drawKey}`}>
                   {item.key === "lifetimePrice" ? (
-                    <path
+                    <motion.path
                       d={areaPath(item.coords, baselineY)}
                       fill={item.color}
-                      opacity={0.08}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: theme.palette.mode === "dark" ? 0.14 : 0.08 }}
+                      transition={reduced ? { duration: 0 } : { ...transition.slow, delay: 0.15 }}
                     />
                   ) : null}
-                  <path
+                  <motion.path
                     d={linePath(item.coords)}
                     fill="none"
                     stroke={item.color}
-                    strokeWidth={item.key === "lifetimePrice" ? 2.75 : 2}
+                    strokeWidth={item.key === "lifetimePrice" ? 2.5 : 2}
                     strokeLinejoin="round"
                     strokeLinecap="round"
+                    initial={reduced ? false : { pathLength: 0 }}
+                    animate={{ pathLength: 1 }}
+                    transition={transition.slow}
                   />
-                  {item.coords.map((coord, index) => (
-                    <circle
-                      key={`${item.key}-${coord.point.key}`}
-                      cx={coord.x}
-                      cy={coord.y}
-                      r={hoverIndex === index ? 5 : points.length === 1 ? 5 : 3.5}
-                      fill={theme.palette.background.paper}
-                      stroke={item.color}
-                      strokeWidth={2}
-                    />
-                  ))}
+                  {item.coords.map((coord, index) =>
+                    hoverIndex === index || points.length === 1 || points.length <= 24 ? (
+                      <circle
+                        key={`${item.key}-${coord.point.key}`}
+                        cx={coord.x}
+                        cy={coord.y}
+                        r={hoverIndex === index ? 4.5 : points.length === 1 ? 4.5 : 2.5}
+                        fill={hoverIndex === index ? item.color : theme.palette.background.paper}
+                        stroke={hoverIndex === index ? theme.palette.background.paper : item.color}
+                        strokeWidth={hoverIndex === index ? 2 : 1.75}
+                      />
+                    ) : null,
+                  )}
                 </g>
               ))}
-              {xLabels.map((item) => {
-                const x =
-                  points.length === 1
-                    ? padLeft + (width - padLeft - padRight) / 2
-                    : padLeft + (item.index / (points.length - 1)) * (width - padLeft - padRight);
-                return (
-                  <text
-                    key={`${item.index}-${item.label}`}
-                    x={x}
-                    y={height - 10}
-                    textAnchor="middle"
-                    fill={theme.palette.text.secondary}
-                    fontSize="11"
-                  >
-                    {item.label}
-                  </text>
-                );
-              })}
-              {points.map((point, index) => {
-                const x =
-                  points.length === 1
-                    ? padLeft + (width - padLeft - padRight) / 2
-                    : padLeft + (index / (points.length - 1)) * (width - padLeft - padRight);
-                return (
-                  <rect
-                    key={`hit-${point.key}`}
-                    x={x - 12}
-                    y={padTop}
-                    width={24}
-                    height={height - padTop - padBottom}
-                    fill="transparent"
-                    onMouseEnter={() => setHoverIndex(index)}
-                  />
-                );
-              })}
+              {xLabels.map((item, position) => (
+                <text
+                  key={`${item.index}-${item.label}`}
+                  x={xFor(item.index)}
+                  y={height - 8}
+                  textAnchor={xLabels.length > 1 && position === 0 ? "start" : xLabels.length > 1 && position === xLabels.length - 1 ? "end" : "middle"}
+                  fill={theme.palette.text.secondary}
+                  fontSize="11.5"
+                >
+                  {item.label}
+                </text>
+              ))}
               {hoverX !== null ? (
-                <line
-                  x1={hoverX}
-                  x2={hoverX}
-                  y1={padTop}
-                  y2={baselineY}
-                  stroke={theme.palette.text.secondary}
-                  strokeDasharray="4 4"
-                  strokeWidth={1}
-                />
+                <line x1={hoverX} x2={hoverX} y1={padTop} y2={baselineY} stroke={theme.palette.text.secondary} strokeOpacity={0.6} strokeDasharray="4 4" strokeWidth={1} />
               ) : null}
-            </ChartSvg>
+              {points.map((point, index) => (
+                <rect
+                  key={`hit-${point.key}`}
+                  x={xFor(index) - hitWidth / 2}
+                  y={padTop}
+                  width={hitWidth}
+                  height={height - padTop - padBottom}
+                  fill="transparent"
+                  onMouseEnter={() => setHoverIndex(index)}
+                  onClick={() => setHoverIndex(index)}
+                />
+              ))}
+            </svg>
             {hover && hoverX !== null ? (
-              <TooltipCard
+              <Box
+                role="tooltip"
+                sx={{
+                  position: "absolute",
+                  zIndex: 2,
+                  width: tooltipWidth,
+                  pointerEvents: "none",
+                  border: `1px solid ${theme.palette.divider}`,
+                  borderRadius: "10px",
+                  bgcolor: "background.paper",
+                  boxShadow: theme.palette.mode === "dark" ? shadows.menuDark : shadows.menu,
+                  p: "10px 12px",
+                  display: "grid",
+                  gap: "6px",
+                }}
                 style={{
-                  left: Math.min(Math.max(hoverX - 90, 8), width - 200),
-                  top: 12,
+                  left: hoverX + 16 + tooltipWidth > width ? Math.max(0, hoverX - 16 - tooltipWidth) : hoverX + 16,
+                  top: padTop,
                 }}
               >
-                <Stack spacing={0.5}>
-                  <Typography variant="subtitle2">{hover.label}</Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    Lifetime {formatPrice(hover.lifetimePrice)} ·{" "}
-                    {formatCount(hover.lifetimeApplied)} applied ·{" "}
-                    {formatCount(hover.lifetimeInterviews)} interviews
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    Today {formatPrice(hover.todayPrice)} · {formatCount(hover.todayApplied)} applied ·{" "}
-                    {formatCount(hover.todayInterviews)} interviews
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    Main {formatPrice(hover.mainPrice)} · {formatCount(hover.mainApplied)} applied ·{" "}
-                    {formatCount(hover.mainInterviews)} interviews
-                  </Typography>
-                  <Typography variant="caption" color="text.secondary">
-                    Archived {formatPrice(hover.archivedPrice)}
-                  </Typography>
-                </Stack>
-              </TooltipCard>
+                <Box sx={{ fontSize: 12.5, fontWeight: 650 }}>{hover.label}</Box>
+                {tooltipRows.map((row) => (
+                  <Box key={row.key} sx={{ display: "grid", gridTemplateColumns: "10px 1fr auto", columnGap: 1, alignItems: "center", fontSize: 12.5 }}>
+                    <Box component="span" aria-hidden sx={{ width: 8, height: 8, borderRadius: "2px", bgcolor: row.color }} />
+                    <Box component="span" sx={{ color: "text.secondary" }}>{row.label}</Box>
+                    <Box component="span" sx={{ fontWeight: 650, fontVariantNumeric: "tabular-nums", textAlign: "right" }}>{formatPrice(row.price)}</Box>
+                    {row.detail ? (
+                      <Box component="span" sx={{ gridColumn: "2 / -1", fontSize: 11.5, color: "text.secondary", fontVariantNumeric: "tabular-nums" }}>{row.detail}</Box>
+                    ) : null}
+                  </Box>
+                ))}
+              </Box>
             ) : null}
-          </ChartFrame>
+          </>
         )}
-      </Stack>
-    </ChartPanel>
+      </Box>
+    </SectionCard>
   );
 }

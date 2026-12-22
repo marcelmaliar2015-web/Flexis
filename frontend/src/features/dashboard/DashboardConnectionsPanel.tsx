@@ -1,14 +1,13 @@
 import Box from "@mui/material/Box";
-import Link from "@mui/material/Link";
-import Typography from "@mui/material/Typography";
 import { useQuery } from "@tanstack/react-query";
-import { Link as RouterLink } from "react-router-dom";
+import { Cloud, Inbox, KeyRound, Mail, Plug, Sheet } from "lucide-react";
 import { relativeTime, type ServiceState } from "@/features/dashboard/dashboardStats";
-import { LinesSkeleton, Panel, PanelHeader, StatusBadge } from "@/features/dashboard/dashboardUi";
+import { LinesSkeleton, PanelLink, StateChip } from "@/features/dashboard/dashboardUi";
 import { getGoogleConnection, googleConnectionQueryKey } from "@/shared/api/google";
 import { getMailCheckMailbox, mailCheckMailboxQueryKey } from "@/shared/api/mailCheck";
 import { usePermissions } from "@/shared/auth/AuthProvider";
 import { appPaths } from "@/shared/config/paths";
+import { SectionCard } from "@/ui/page";
 
 type ConnectionCell = {
   id: string;
@@ -130,47 +129,44 @@ export function ConnectionsPanel({ now }: { now: number }) {
 
   const loading = (google.isPending || mailbox.isPending) && cells.length === 0;
   return (
-    <Panel>
-      <PanelHeader title="Connections" caption="Accounts and apps Flexis uses to read sheets and mail" />
+    <SectionCard icon={<Plug size={17} />} title="Connections" description="Accounts and apps Flexis uses to read sheets and mail">
       {loading ? (
         <LinesSkeleton lines={2} />
       ) : (
         <Box
           role="list"
           aria-label="Connections"
-          sx={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
-            gap: 1.5,
-          }}
+          sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 1.5 }}
         >
-          {cells.map((cell) => (
-            <Box
-              key={cell.id}
-              role="listitem"
-              sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1.5, minWidth: 0 }}
-            >
-              <Box sx={{ display: "flex", alignItems: "center", gap: 1, justifyContent: "space-between" }}>
-                <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
-                  {cell.name}
-                </Typography>
-                <StatusBadge state={cell.state} label={cell.stateLabel} />
-              </Box>
-              <Typography
-                variant="body2"
-                color="text.secondary"
-                title={cell.detail}
-                sx={{ mt: 0.5, overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}
+          {cells.map((cell) => {
+            const Icon = cell.id.startsWith("mailbox") ? Mail : cell.id === "microsoft" ? KeyRound : cell.id === "google-client" ? Cloud : cell.id === "mailboxes" ? Inbox : Sheet;
+            return (
+              <Box
+                key={cell.id}
+                role="listitem"
+                sx={{ border: "1px solid", borderColor: "divider", borderRadius: "10px", p: 1.75, minWidth: 0, display: "flex", flexDirection: "column", gap: 0.75 }}
               >
-                {cell.detail}
-              </Typography>
-              <Link component={RouterLink} to={cell.to} underline="hover" variant="body2" sx={{ fontWeight: 500, mt: 0.5, display: "inline-block" }}>
-                {cell.action} →
-              </Link>
-            </Box>
-          ))}
+                <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, minWidth: 0 }}>
+                  <Box aria-hidden sx={{ width: 28, height: 28, borderRadius: "8px", display: "grid", placeItems: "center", bgcolor: "surface.subtle", color: "text.secondary", flexShrink: 0 }}>
+                    <Icon size={15} />
+                  </Box>
+                  <Box sx={{ fontSize: 14, fontWeight: 600, flex: 1, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{cell.name}</Box>
+                  <StateChip state={cell.state} label={cell.stateLabel} />
+                </Box>
+                <Box
+                  title={cell.detail}
+                  sx={{ fontSize: 13, color: "text.secondary", overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", flex: 1 }}
+                >
+                  {cell.detail}
+                </Box>
+                <Box>
+                  <PanelLink to={cell.to}>{cell.action}</PanelLink>
+                </Box>
+              </Box>
+            );
+          })}
         </Box>
       )}
-    </Panel>
+    </SectionCard>
   );
 }

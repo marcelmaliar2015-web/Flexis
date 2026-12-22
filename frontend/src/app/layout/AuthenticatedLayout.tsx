@@ -1,118 +1,35 @@
 import Box from "@mui/material/Box";
-import List from "@mui/material/List";
-import ListItem from "@mui/material/ListItem";
-import ListItemButton from "@mui/material/ListItemButton";
-import ListItemText from "@mui/material/ListItemText";
-import { styled } from "@mui/material/styles";
-import { useIsMutating } from "@tanstack/react-query";
-import { Link as RouterLink, Outlet, useLocation } from "react-router-dom";
-import { MailCheckRunProvider, useMailCheckRunState } from "@/app/providers/MailCheckRunProvider";
-import { PipelineBulkRunProvider, usePipelineBulkRunState } from "@/app/providers/PipelineBulkRunProvider";
-import { useResumeRuns } from "@/features/jobApplication/useResumeRuns";
-import { jobPipelineRunMutationKey } from "@/shared/api/pipeline";
-import { appPaths } from "@/shared/config/paths";
-import { useAutomationRun } from "@/features/automation/useAutomationRun";
-import { BusyLabel } from "@/shared/ui/BusyLabel";
+import useMediaQuery from "@mui/material/useMediaQuery";
+import { useTheme } from "@mui/material/styles";
+import { useQuery } from "@tanstack/react-query";
+import { Bug, CircleHelp, LogOut, Settings, UserRoundX } from "lucide-react";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate, useOutlet } from "react-router-dom";
+import { Bone, CardSkeleton } from "@/ui/page";
+import { NotificationBell } from "@/app/layout/notifications/NotificationBell";
+import { GoogleSyncStatus } from "@/app/layout/topbar/GoogleSyncStatus";
+import { MailCheckAutoStatus } from "@/app/layout/topbar/MailCheckAutoStatus";
+import { TimeZoneClock } from "@/app/layout/topbar/TimeZoneClock";
+import { breadcrumbsFor, useShellNavigation } from "@/app/layout/useShellNavigation";
+import { useColorMode } from "@/app/providers/ColorModeProvider";
+import { ErrorBoundary } from "@/app/providers/ErrorBoundary";
+import { MailCheckRunProvider } from "@/app/providers/MailCheckRunProvider";
+import { PipelineBulkRunProvider } from "@/app/providers/PipelineBulkRunProvider";
+import { setPendingSignInNotice } from "@/app/router/signInNotice";
+import { AssistantLauncher, openAssistant } from "@/features/assistant";
 import { DesktopAppPromo } from "@/features/desktop/DesktopAppPromo";
-import { usePermissions } from "@/shared/auth/AuthProvider";
-import type { PermissionArea } from "@/shared/types/groups";
-
-const AuthenticatedRoot = styled(Box)({
-  flex: 1,
-  display: "flex",
-  minHeight: 0,
-  overflow: "hidden",
-});
-
-const SidePanel = styled("nav")(({ theme }) => ({
-  width: 240,
-  flexShrink: 0,
-  padding: theme.spacing(1),
-  borderRight: `1px solid ${theme.palette.divider}`,
-  backgroundColor: theme.palette.background.paper,
-  overflowY: "auto",
-  display: "flex",
-  flexDirection: "column",
-}));
-
-const ViewBadge = styled("span")(({ theme }) => ({
-  marginLeft: theme.spacing(1),
-  padding: "1px 7px",
-  borderRadius: 999,
-  fontSize: "0.68rem",
-  fontWeight: 600,
-  letterSpacing: "0.04em",
-  color: theme.palette.text.secondary,
-  border: `1px solid ${theme.palette.divider}`,
-}));
-
-const MainPane = styled("section")({
-  flex: 1,
-  minWidth: 0,
-  minHeight: 0,
-  overflow: "auto",
-  scrollbarGutter: "stable",
-});
-
-type AppNavItem = { label: string; path: AppNavPath; area?: PermissionArea };
-
-// Items with an area are hidden when the user's access to it in the active group is Hidden (ADR 061).
-const appNavItems: AppNavItem[] = [
-  { label: "Dashboard", path: appPaths.dashboard },
-  { label: "Job Application", path: appPaths.jobApplication, area: "JobApplication" },
-  { label: "Statistics", path: appPaths.statistics, area: "Statistics" },
-  { label: "Mail Check", path: appPaths.mailCheck, area: "MailCheck" },
-  { label: "Automation", path: appPaths.automation, area: "Automation" },
-  { label: "Usage", path: appPaths.usage, area: "Usage" },
-  { label: "Logs", path: appPaths.logs, area: "Logs" },
-  { label: "Settings", path: appPaths.settings },
-  { label: "Help", path: appPaths.help },
-];
-
-function isAppNavActive(pathname: string, path: string) {
-  return pathname === path || pathname.startsWith(`${path}/`);
-}
-
-type AppNavPath =
-  | typeof appPaths.dashboard
-  | typeof appPaths.jobApplication
-  | typeof appPaths.statistics
-  | typeof appPaths.mailCheck
-  | typeof appPaths.automation
-  | typeof appPaths.usage
-  | typeof appPaths.logs
-  | typeof appPaths.settings
-  | typeof appPaths.help;
-
-type NavActivity = {
-  busy: boolean;
-  busyTitle: string;
-};
-
-function useNavActivity(): Partial<Record<AppNavPath, NavActivity>> {
-  const bulkRun = usePipelineBulkRunState();
-  const mailCheckRun = useMailCheckRunState();
-  const pipelineRowRuns = useIsMutating({ mutationKey: jobPipelineRunMutationKey });
-  const resumeRuns = useResumeRuns();
-  const automation = useAutomationRun(usePermissions().canView("Automation"));
-  const pipelineBusy = bulkRun.running || pipelineRowRuns > 0 || automation.running !== null;
-
-  return {
-    [appPaths.jobApplication]: {
-      busy: pipelineBusy || resumeRuns.running,
-      busyTitle: pipelineBusy ? "Pipeline run in progress" : "Resume generation in progress",
-    },
-    [appPaths.mailCheck]: {
-      busy: mailCheckRun.checking,
-      busyTitle: "Manual check in progress",
-    },
-    [appPaths.automation]: {
-      busy: automation.running !== null,
-      busyTitle:
-        automation.running?.trigger === "schedule" ? "Scheduled pipeline run in progress" : "Pipeline run in progress",
-    },
-  };
-}
+import { adminGroupsQueryKey, listAdminGroups } from "@/shared/api/groups";
+import { useAuth, usePermissions } from "@/shared/auth/AuthProvider";
+import { readOriginalSession } from "@/shared/auth/tokenStorage";
+import { userInitials } from "@/shared/auth/userInitials";
+import { appPaths } from "@/shared/config/paths";
+import { IssueLogButton } from "@/shared/notifications/IssueLogDrawer";
+import { openIssueLog } from "@/shared/notifications/issueLogStore";
+import { AppShell } from "@/ui/shell/AppShell";
+import { layout } from "@/ui/theme/tokens";
+import { usePersistentSidebarCollapsed } from "@/ui/shell/Sidebar";
+import type { ShellGroup, ShellImpersonation, ShellMenuAction } from "@/ui/shell/types";
+import type { UserMenuProps } from "@/ui/shell/UserMenu";
 
 export function AuthenticatedLayout() {
   return (
@@ -124,44 +41,208 @@ export function AuthenticatedLayout() {
   );
 }
 
+function minutesLeft(expiresAt: string, now: number): number {
+  return Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now) / 60_000));
+}
+
+/** Impersonation strip data (ADR 061): who, which group, time left; refreshed every 30 s. */
+function useImpersonation(): ShellImpersonation | null {
+  const { session } = useAuth();
+  const expiresAt = session?.impersonation?.expiresAt ?? null;
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!expiresAt) return undefined;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [expiresAt]);
+
+  if (!session?.impersonation) return null;
+  return {
+    personName: session.user.displayName,
+    groupName: session.activeGroup?.name ?? null,
+    detail: `Started by ${session.impersonation.impersonatorName} · ends in ${minutesLeft(session.impersonation.expiresAt, now)} min · changes are recorded`,
+  };
+}
+
+/** Group switcher data: member groups, plus every other group for a Super Admin (loaded when the menu opens). */
+function useGroupSwitcher() {
+  const { session, switchGroup } = useAuth();
+  const [menuOpened, setMenuOpened] = useState(false);
+  const isSuperAdmin = Boolean(session?.isSuperAdmin) && !session?.impersonation;
+  const allGroupsQuery = useQuery({ queryKey: adminGroupsQueryKey, queryFn: listAdminGroups, enabled: isSuperAdmin && menuOpened });
+
+  const memberGroups: ShellGroup[] = useMemo(
+    () => (session?.groups ?? []).filter((group) => group.isMember).map((group) => ({ id: group.id, name: group.name, role: group.role })),
+    [session],
+  );
+  const active = session?.activeGroup ?? null;
+  // The active group may be one the Super Admin is not a member of: keep it findable for the trigger.
+  const groups = active && !memberGroups.some((group) => group.id === active.id)
+    ? [...memberGroups, { id: active.id, name: active.name, role: active.role ?? (session?.isSuperAdmin ? "Super Admin" : null) }]
+    : memberGroups.map((group) => (group.id === active?.id && !group.role && session?.isSuperAdmin ? { ...group, role: "Super Admin" } : group));
+  const otherGroups: ShellGroup[] | undefined = isSuperAdmin
+    ? (allGroupsQuery.data ?? [])
+        .filter((group) => !groups.some((member) => member.id === group.id))
+        .map((group) => ({ id: group.id, name: group.name, detail: `${group.memberCount} ${group.memberCount === 1 ? "member" : "members"}` }))
+    : undefined;
+
+  return {
+    groups: active ? groups : [],
+    activeGroupId: active?.id ?? null,
+    onSwitchGroup: (groupId: string) => void switchGroup(groupId),
+    groupSwitcherProps: {
+      otherGroups,
+      otherGroupsLabel: "Other groups (Super Admin)",
+      otherGroupsLoading: isSuperAdmin && allGroupsQuery.isPending && menuOpened,
+      onOpen: () => setMenuOpened(true),
+      groupsLabel: "Your groups",
+    },
+  };
+}
+
+/** Bottom offset for the assistant button while a sticky save bar is on screen. */
+function useSaveBarOffset(): number {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const check = () => setVisible(document.querySelector('[role="region"][aria-label="Unsaved changes"]') !== null);
+    check();
+    const observer = new MutationObserver(check);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
+  return visible ? 64 : 0;
+}
+
 function AuthenticatedShell() {
+  const theme = useTheme();
+  const narrow = useMediaQuery(theme.breakpoints.down("md"), { noSsr: true });
   const location = useLocation();
-  const navActivity = useNavActivity();
+  const navigate = useNavigate();
+  const outlet = useOutlet();
+  const auth = useAuth();
   const permissions = usePermissions();
-  const visibleItems = appNavItems.filter((item) => !item.area || permissions.canView(item.area));
+  const colorMode = useColorMode();
+  const [collapsed, setCollapsed] = usePersistentSidebarCollapsed();
+  const [exiting, setExiting] = useState(false);
+  const navigation = useShellNavigation();
+  const groupSwitcher = useGroupSwitcher();
+  const impersonation = useImpersonation();
+  const saveBarOffset = useSaveBarOffset();
+  const canSearch = permissions.canView("JobApplication");
+  const session = auth.session;
+  const user = auth.user;
+
+  // Toasts sit bottom-left, just right of the sidebar (bottom-right belongs to the assistant).
+  useEffect(() => {
+    const root = document.documentElement;
+    if (narrow) {
+      root.style.removeProperty("--fx-toast-left");
+    } else {
+      root.style.setProperty("--fx-toast-left", `${(collapsed ? layout.sidebarCollapsedWidth : layout.sidebarWidth) + 24}px`);
+    }
+    return () => {
+      root.style.removeProperty("--fx-toast-left");
+    };
+  }, [narrow, collapsed]);
+
+  const exitImpersonation = () => {
+    setExiting(true);
+    if (!readOriginalSession()) {
+      setPendingSignInNotice("impersonation-ended");
+    }
+    void auth.exitImpersonation().catch(() => setExiting(false));
+  };
+
+  const actions: ShellMenuAction[] = [
+    { id: "settings", label: "Settings", icon: Settings, onSelect: () => navigate(appPaths.settings) },
+    { id: "help", label: "Help", icon: CircleHelp, onSelect: () => navigate(appPaths.help) },
+    { id: "issues", label: "Issue log", icon: Bug, onSelect: openIssueLog },
+    session?.impersonation
+      ? { id: "exit-impersonation", label: "Exit impersonation", icon: UserRoundX, onSelect: exitImpersonation, tone: "danger", dividerBefore: true }
+      : {
+          id: "sign-out",
+          label: "Sign out",
+          icon: LogOut,
+          tone: "danger",
+          dividerBefore: true,
+          onSelect: () => {
+            setPendingSignInNotice("signed-out");
+            auth.signOut();
+          },
+        },
+  ];
+
+  const roleLabel = session?.isSuperAdmin
+    ? ["Super Admin", session.activeGroup?.name].filter(Boolean).join(" · ")
+    : [session?.activeGroup?.role ?? "No group", session?.activeGroup?.name].filter(Boolean).join(" · ");
+
+  const userMenu: UserMenuProps | undefined = user
+    ? {
+        user: { name: user.displayName || user.email, email: user.email, roleLabel, initials: userInitials(user) },
+        actions,
+        colorMode: colorMode.preference,
+        onColorModeChange: colorMode.setPreference,
+      }
+    : undefined;
 
   return (
-    <AuthenticatedRoot>
-      <SidePanel>
-        <List>
-          {visibleItems.map((item) => (
-            <ListItem key={item.path} disablePadding>
-              <ListItemButton
-                component={RouterLink}
-                to={item.path}
-                selected={isAppNavActive(location.pathname, item.path)}
-              >
-                <ListItemText
-                  primary={
-                    <BusyLabel
-                      label={item.label}
-                      busy={navActivity[item.path]?.busy ?? false}
-                      busyTitle={navActivity[item.path]?.busyTitle ?? ""}
-                    />
-                  }
-                />
-                {item.area && !permissions.canEdit(item.area) ? <ViewBadge title="View only">View</ViewBadge> : null}
-              </ListItemButton>
-            </ListItem>
-          ))}
-        </List>
-        <Box sx={{ mt: "auto", pt: 2, pb: 0.5 }}>
-          <DesktopAppPromo />
-        </Box>
-      </SidePanel>
-      <MainPane>
-        <Outlet />
-      </MainPane>
-    </AuthenticatedRoot>
+    <>
+      <AppShell
+        pathname={location.pathname}
+        routeKey={location.pathname}
+        contentKey={groupSwitcher.activeGroupId ?? ""}
+        collapsed={collapsed}
+        onCollapsedChange={setCollapsed}
+        sidebar={{
+          sections: navigation.sections,
+          footerItems: navigation.footerItems,
+          homePath: appPaths.dashboard,
+          groups: groupSwitcher.groups,
+          activeGroupId: groupSwitcher.activeGroupId,
+          onSwitchGroup: groupSwitcher.onSwitchGroup,
+          groupSwitcherProps: groupSwitcher.groupSwitcherProps,
+          user: narrow ? undefined : userMenu,
+          promo: <DesktopAppPromo />,
+          promoRail: <DesktopAppPromo variant="rail" />,
+        }}
+        topBar={{
+          breadcrumbs: breadcrumbsFor(location.pathname, location.search),
+          onOpenSearch: canSearch ? () => openAssistant("search") : undefined,
+          actions: (
+            <>
+              <IssueLogButton />
+              <MailCheckAutoStatus />
+              {permissions.canView("JobApplication") ? <GoogleSyncStatus /> : null}
+              <Box sx={{ display: { xs: "none", sm: "flex" } }}>
+                <TimeZoneClock />
+              </Box>
+            </>
+          ),
+          notifications: <NotificationBell />,
+          user: narrow ? userMenu : undefined,
+        }}
+        impersonation={impersonation}
+        onExitImpersonation={exitImpersonation}
+        exitingImpersonation={exiting}
+      >
+        <ErrorBoundary compact resetKey={location.pathname}>
+          <Suspense fallback={<PageSkeleton />}>{outlet}</Suspense>
+        </ErrorBoundary>
+      </AppShell>
+      {canSearch ? <AssistantLauncher bottomOffset={saveBarOffset} /> : null}
+    </>
+  );
+}
+
+/** Shown while a page's code loads (pages are split per route). */
+function PageSkeleton() {
+  return (
+    <Box aria-busy="true" aria-label="Loading page" sx={{ px: { xs: 2, md: 4 }, py: { xs: 2.5, md: 4 }, display: "grid", gap: 2.5 }}>
+      <Bone width={220} height={28} radius={8} />
+      <Bone width="min(520px, 80%)" height={14} />
+      <CardSkeleton lines={4} />
+    </Box>
   );
 }

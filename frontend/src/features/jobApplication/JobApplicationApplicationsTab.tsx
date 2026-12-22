@@ -1,21 +1,22 @@
 import Alert from "@mui/material/Alert";
-import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import ButtonBase from "@mui/material/ButtonBase";
+import Chip from "@mui/material/Chip";
+import CircularProgress from "@mui/material/CircularProgress";
+import FormControlLabel from "@mui/material/FormControlLabel";
+import InputAdornment from "@mui/material/InputAdornment";
 import Link from "@mui/material/Link";
 import MenuItem from "@mui/material/MenuItem";
-import Skeleton from "@mui/material/Skeleton";
 import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
-import FormControlLabel from "@mui/material/FormControlLabel";
 import TextField from "@mui/material/TextField";
-import ToggleButton from "@mui/material/ToggleButton";
-import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
-import { alpha, styled } from "@mui/material/styles";
+import { alpha, styled, useTheme } from "@mui/material/styles";
 import { useQuery } from "@tanstack/react-query";
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { FileText, Inbox, MailCheck, Search, SearchX, X } from "lucide-react";
+import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   applicationsQueryKey,
@@ -40,6 +41,10 @@ import {
   type ColumnKind,
 } from "@/features/jobApplication/ApplicationsColumnFilter";
 import { useTimeZone } from "@/shared/time/useTimeZone";
+import { userFacingError } from "@/shared/api/errors";
+import { EmptyState, ErrorState, StatusChip, TableSkeleton } from "@/ui/page";
+import { statusColors, type StatusTone } from "@/ui/status";
+import { cssTransition } from "@/ui/motion";
 
 type View = "all" | "applied" | "confirmed" | "no-mail" | "not-marked" | "rejected" | "mails";
 
@@ -59,12 +64,12 @@ const COLUMNS: { key: ColumnKey; label: string; kind: ColumnKind }[] = [
 
 type Filters = Partial<Record<ColumnKey, ColumnFilter>>;
 
-const CHECK: Record<Exclude<ApplicationCheck, "none">, { label: string; color: string; hint: string }> = {
-  confirmed: { label: "Confirmed", color: "#1e7a46", hint: "Status is Applied and an applied mail was received." },
-  "no-mail": { label: "No mail", color: "#a15c00", hint: "Status is Applied, but no applied mail matches this row." },
+const CHECK: Record<Exclude<ApplicationCheck, "none">, { label: string; tone: StatusTone; hint: string }> = {
+  confirmed: { label: "Confirmed", tone: "green", hint: "Status is Applied and an applied mail was received." },
+  "no-mail": { label: "No mail", tone: "amber", hint: "Status is Applied, but no applied mail matches this row." },
   "not-marked": {
     label: "Not marked",
-    color: "#1757ac",
+    tone: "sky",
     hint: "An applied mail matches this row, but its Status isn't Applied.",
   },
 };
@@ -75,18 +80,19 @@ const UNMATCHED_REASON: Record<ApplicationUnmatchedMail["reason"], string> = {
   "no-row": "No row for this company",
 };
 
+/**
+ * Sheet-like table in the DataTable style: sticky header on surface.subtle, 44 px rows, hover highlight,
+ * sticky row-number gutter. Plain <table> on purpose: it renders every row of the sheet (hundreds), and the
+ * ADR says sheet-like tables don't animate.
+ */
 const Sheet = styled(Box)(({ theme }) => ({
-  border: `1px solid ${theme.palette.divider}`,
-  borderRadius: theme.shape.borderRadius,
-  backgroundColor: theme.palette.background.paper,
   overflow: "auto",
-  maxHeight: "calc(100vh - 290px)",
-  minHeight: 240,
-  "& table": { borderCollapse: "separate", borderSpacing: 0, width: "100%", fontSize: 13 },
+  maxHeight: "calc(100vh - 300px)",
+  minHeight: 280,
+  "& table": { borderCollapse: "separate", borderSpacing: 0, width: "100%", fontSize: 13, lineHeight: "18px" },
   "& th, & td": {
-    borderRight: `1px solid ${theme.palette.divider}`,
     borderBottom: `1px solid ${theme.palette.divider}`,
-    padding: "6px 10px",
+    padding: "11px 12px",
     textAlign: "left",
     verticalAlign: "top",
     whiteSpace: "nowrap",
@@ -95,7 +101,9 @@ const Sheet = styled(Box)(({ theme }) => ({
     position: "sticky",
     top: 0,
     zIndex: 2,
-    backgroundColor: theme.palette.mode === "light" ? "#f4f5f7" : theme.palette.background.default,
+    padding: "9px 12px",
+    verticalAlign: "middle",
+    backgroundColor: theme.palette.surface.subtle,
     fontWeight: 600,
     fontSize: 12,
     color: theme.palette.text.secondary,
@@ -104,18 +112,106 @@ const Sheet = styled(Box)(({ theme }) => ({
     position: "sticky",
     left: 0,
     zIndex: 1,
-    width: 44,
+    width: 48,
     textAlign: "right",
-    color: theme.palette.text.secondary,
-    backgroundColor: theme.palette.mode === "light" ? "#f4f5f7" : theme.palette.background.default,
+    color: theme.palette.surface.tertiaryText,
+    backgroundColor: theme.palette.background.paper,
+    borderRight: `1px solid ${theme.palette.divider}`,
     fontVariantNumeric: "tabular-nums",
     fontSize: 12,
   },
-  "& th.gutter": { zIndex: 3 },
-  "& tbody tr:hover td:not(.gutter)": { backgroundColor: alpha(theme.palette.primary.main, 0.04) },
+  "& th.gutter": { zIndex: 3, backgroundColor: theme.palette.surface.subtle },
+  "& tbody tr td": { transition: cssTransition("instant", "background-color") },
+  "& tbody tr:hover td": { backgroundColor: alpha(theme.palette.primary.main, theme.palette.mode === "dark" ? 0.07 : 0.035) },
+  "& tbody tr:hover td.gutter": { backgroundColor: theme.palette.surface.subtle },
+  "& tbody tr:last-of-type td": { borderBottom: 0 },
   "& .wrap": { whiteSpace: "normal", minWidth: 180, maxWidth: 300 },
   "& .num": { fontVariantNumeric: "tabular-nums" },
+  "& td.chip": { paddingTop: 9, paddingBottom: 9 },
 }));
+
+/** Bordered frame around the sheet with an optional footer. */
+function SheetFrame({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <Box sx={{ border: `1px solid ${theme.palette.divider}`, borderRadius: "12px", bgcolor: "background.paper", overflow: "hidden" }}>
+      <Sheet>{children}</Sheet>
+      {footer ? (
+        <Box sx={{ borderTop: `1px solid ${theme.palette.divider}`, px: 2, py: 1.25, fontSize: 13, color: "text.secondary", fontVariantNumeric: "tabular-nums" }}>
+          {footer}
+        </Box>
+      ) : null}
+    </Box>
+  );
+}
+
+/** Segmented filter: one pill per view with its count; the selected one gets the primary tint. */
+export function ViewChips<T extends string>({
+  items,
+  value,
+  onChange,
+  label = "Rows to show",
+}: {
+  label?: string;
+  items: { value: T; label: string; count: ReactNode; tone?: StatusTone }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const theme = useTheme();
+  const mode = theme.palette.mode;
+  return (
+    <Box role="radiogroup" aria-label={label} sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
+      {items.map((item) => {
+        const selected = item.value === value;
+        const tone = item.tone ? statusColors(item.tone, mode) : null;
+        return (
+          <ButtonBase
+            key={item.value}
+            role="radio"
+            aria-checked={selected}
+            onClick={() => onChange(item.value)}
+            sx={{
+              height: 32,
+              px: 1.25,
+              gap: 1,
+              borderRadius: "8px",
+              fontSize: 13,
+              fontWeight: selected ? 650 : 550,
+              whiteSpace: "nowrap",
+              color: selected ? "primary.main" : "text.secondary",
+              bgcolor: selected ? alpha(theme.palette.primary.main, mode === "dark" ? 0.16 : 0.08) : "background.paper",
+              border: `1px solid ${selected ? alpha(theme.palette.primary.main, 0.4) : theme.palette.divider}`,
+              transition: cssTransition("fast", "background-color", "border-color", "color"),
+              "&:hover": { color: selected ? "primary.main" : "text.primary", borderColor: selected ? undefined : theme.palette.surface.strongDivider },
+              "&.Mui-focusVisible": { outline: `2px solid ${theme.palette.surface.focusRing}`, outlineOffset: 2 },
+            }}
+          >
+            {tone ? <Box component="span" aria-hidden sx={{ width: 6, height: 6, borderRadius: "50%", bgcolor: tone.solid }} /> : null}
+            {item.label}
+            <Box
+              component="span"
+              sx={{
+                minWidth: 20,
+                height: 18,
+                px: "6px",
+                borderRadius: 99,
+                display: "inline-grid",
+                placeItems: "center",
+                fontSize: 11.5,
+                fontWeight: 650,
+                fontVariantNumeric: "tabular-nums",
+                color: selected ? "primary.main" : "text.secondary",
+                bgcolor: selected ? alpha(theme.palette.primary.main, 0.14) : theme.palette.surface.subtle,
+              }}
+            >
+              {item.count}
+            </Box>
+          </ButtonBase>
+        );
+      })}
+    </Box>
+  );
+}
 
 function matchNote(mail: ApplicationMail): string[] {
   const notes: string[] = [];
@@ -342,35 +438,31 @@ export function JobApplicationApplicationsTab() {
   }
 
   const pending = board?.summary.mailsPending ?? 0;
-  const views: { value: View; label: string }[] = [
+  const views: { value: View; label: string; tone?: StatusTone }[] = [
     { value: "all", label: "All rows" },
-    { value: "applied", label: "Applied" },
-    { value: "confirmed", label: "Confirmed" },
-    { value: "no-mail", label: "Applied, no mail" },
-    { value: "not-marked", label: "Mail, not marked Applied" },
-    { value: "rejected", label: "Rejected" },
-    { value: "mails", label: "Mails with no row" },
+    { value: "applied", label: "Applied", tone: "indigo" },
+    { value: "confirmed", label: "Confirmed", tone: CHECK.confirmed.tone },
+    { value: "no-mail", label: "Applied, no mail", tone: CHECK["no-mail"].tone },
+    { value: "not-marked", label: "Mail, not marked Applied", tone: CHECK["not-marked"].tone },
+    { value: "rejected", label: "Rejected", tone: "red" },
+    { value: "mails", label: "Mails with no row", tone: "gray" },
   ];
 
   return (
     <Stack spacing={2}>
-      <Stack
-        direction={{ xs: "column", md: "row" }}
-        spacing={2}
-        sx={{ alignItems: { md: "flex-end" }, justifyContent: "space-between" }}
-      >
-        <Stack spacing={0.5}>
-          <Typography variant="h6" component="h2">
+      <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap", alignItems: "flex-start", justifyContent: "space-between" }}>
+        <Box sx={{ flex: "1 1 360px", minWidth: 0 }}>
+          <Typography variant="sectionTitle" component="h2" sx={{ m: 0 }}>
             Applications
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.25 }}>
             Your profile sheet, checked against the “applied” mails Mail Check found.
             {board?.trackingSince
               ? ` Status changes are tracked since ${formatDateTime(board.trackingSince, timeZone)}.`
               : ""}
           </Typography>
-        </Stack>
-        <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+        </Box>
+        <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center", width: { xs: "100%", sm: "auto" } }}>
           {board && board.profiles.length > 1 ? (
             <TextField
               select
@@ -378,7 +470,7 @@ export function JobApplicationApplicationsTab() {
               label="Profile"
               value={board.profileId ?? ""}
               onChange={(event) => setProfileId(event.target.value)}
-              sx={{ minWidth: 180 }}
+              sx={{ minWidth: 180, flex: { xs: "1 1 100%", sm: "0 0 auto" } }}
             >
               {board.profiles.map((profile) => (
                 <MenuItem key={profile.id} value={profile.id}>
@@ -392,66 +484,60 @@ export function JobApplicationApplicationsTab() {
             placeholder="Search ID, company, role, mail…"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            sx={{ width: 260 }}
+            sx={{ width: { xs: "100%", sm: 280 } }}
+            slotProps={{
+              htmlInput: { "aria-label": "Search applications" },
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <Search size={16} />
+                  </InputAdornment>
+                ),
+                endAdornment: search ? (
+                  <InputAdornment position="end">
+                    <Box
+                      component="button"
+                      type="button"
+                      aria-label="Clear search"
+                      onClick={() => setSearch("")}
+                      sx={{ display: "grid", placeItems: "center", p: 0.25, border: 0, bgcolor: "transparent", color: "text.secondary", cursor: "pointer", borderRadius: "4px", "&:hover": { color: "text.primary" } }}
+                    >
+                      <X size={14} />
+                    </Box>
+                  </InputAdornment>
+                ) : null,
+              },
+            }}
           />
-        </Stack>
-      </Stack>
+        </Box>
+      </Box>
 
-      <Stack
-        direction={{ xs: "column", lg: "row" }}
-        spacing={1.5}
-        sx={{ alignItems: { lg: "center" }, justifyContent: "space-between" }}
-      >
-        <ToggleButtonGroup
-          exclusive
-          size="small"
+      <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
+        <ViewChips
+          items={views.map((item) => ({ ...item, count: board ? counts[item.value] : "–" }))}
           value={view}
-          onChange={(_event, value: View | null) => value && setView(value)}
-          sx={{ flexWrap: "wrap", "& .MuiToggleButton-root": { textTransform: "none", px: 1.75, gap: 1 } }}
-        >
-          {views.map((filter) => (
-            <ToggleButton key={filter.value} value={filter.value}>
-              {filter.label}
-              <Box
-                component="span"
-                sx={{
-                  fontVariantNumeric: "tabular-nums",
-                  fontWeight: 700,
-                  color:
-                    filter.value === "confirmed"
-                      ? CHECK.confirmed.color
-                      : filter.value === "no-mail"
-                        ? CHECK["no-mail"].color
-                        : filter.value === "not-marked"
-                          ? CHECK["not-marked"].color
-                          : filter.value === "rejected"
-                            ? "#b3261e"
-                            : "text.primary",
-                }}
-              >
-                {board ? counts[filter.value] : "–"}
-              </Box>
-            </ToggleButton>
-          ))}
-        </ToggleButtonGroup>
-        <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
+          onChange={setView}
+        />
+        <Box sx={{ display: "flex", gap: 2, alignItems: "center", flexWrap: "wrap" }}>
           {pending > 0 ? (
-            <Typography variant="caption" color="text.secondary">
-              Reading company and role from {pending} new mail{pending === 1 ? "" : "s"}…
-            </Typography>
+            <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, fontSize: 12.5, color: "text.secondary" }}>
+              <CircularProgress size={12} thickness={5} color="inherit" />
+              Reading {pending} new mail{pending === 1 ? "" : "s"}…
+            </Box>
           ) : null}
           {view !== "mails" ? (
             <FormControlLabel
+              sx={{ mr: 0 }}
               control={<Switch size="small" checked={includeArchive} onChange={(event) => setIncludeArchive(event.target.checked)} />}
-              label={<Typography variant="body2">Archived tabs</Typography>}
+              label={<Typography variant="body2" sx={{ whiteSpace: "nowrap" }}>Archived tabs</Typography>}
             />
           ) : null}
-        </Stack>
-      </Stack>
+        </Box>
+      </Box>
 
       {view !== "mails" && activeFilters.length > 0 ? (
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", alignItems: "center" }}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{ color: "text.secondary", fontVariantNumeric: "tabular-nums" }}>
             Showing {rows.length} of {inView.length} rows
           </Typography>
           {activeFilters.map((column) => (
@@ -465,14 +551,14 @@ export function JobApplicationApplicationsTab() {
               sx={{ maxWidth: 360 }}
             />
           ))}
-          <Button size="small" onClick={() => setFilters({})}>
+          <Button size="small" variant="text" onClick={() => setFilters({})}>
             Clear all filters
           </Button>
         </Stack>
       ) : null}
 
       {pending > 0 ? (
-        <Alert severity="info" variant="outlined">
+        <Alert severity="info">
           Reading the company and role from {pending} of {board?.summary.mails ?? pending} applied mails (about{" "}
           {Math.max(1, Math.ceil(pending / 25) * 2)} min). Until then, Applied rows without a matched mail show
           “Checking mails…”. This page updates by itself.
@@ -480,13 +566,21 @@ export function JobApplicationApplicationsTab() {
       ) : null}
 
       {boardQuery.isPending ? (
-        <Box>
-          {Array.from({ length: 8 }).map((_, index) => (
-            <Skeleton key={index} height={34} />
-          ))}
-        </Box>
+        <SheetFrame>
+          <TableSkeleton rows={8} columns={7} />
+        </SheetFrame>
+      ) : boardQuery.isError && !board ? (
+        <SheetFrame>
+          <ErrorState
+            message="The applications couldn't be loaded."
+            detail={userFacingError(boardQuery.error) ?? undefined}
+            onRetry={() => void boardQuery.refetch()}
+            retrying={boardQuery.isFetching}
+            compact
+          />
+        </SheetFrame>
       ) : view === "mails" ? (
-        <Sheet>
+        <SheetFrame footer={mails.length > 0 ? `${mails.length.toLocaleString()} mail${mails.length === 1 ? "" : "s"}` : undefined}>
           <table>
             <thead>
               <tr>
@@ -505,32 +599,44 @@ export function JobApplicationApplicationsTab() {
                       {formatDateTime(mail.receivedAt, timeZone)}
                     </Link>
                   </td>
-                  <td>{mail.company || <Muted>—</Muted>}</td>
+                  <td>{mail.company ? <Box component="span" sx={{ fontWeight: 600 }}>{mail.company}</Box> : <Muted>—</Muted>}</td>
                   <td className="wrap">{mail.role || <Muted>—</Muted>}</td>
                   <td className="wrap">{mail.subject}</td>
-                  <td>
-                    <Typography variant="body2" sx={{ fontSize: 13, color: mail.reason === "pending" ? "text.secondary" : "#a15c00" }}>
-                      {UNMATCHED_REASON[mail.reason]}
-                    </Typography>
+                  <td className="chip">
+                    <StatusChip status={UNMATCHED_REASON[mail.reason]} tone={mail.reason === "pending" ? "gray" : "amber"} plain={mail.reason === "pending"} />
                   </td>
                 </tr>
               ))}
               {mails.length === 0 ? (
                 <tr>
-                  <td colSpan={5}>
-                    <Muted>Every applied mail matches a row.</Muted>
+                  <td colSpan={5} style={{ whiteSpace: "normal" }}>
+                    <EmptyState
+                      compact
+                      animated={false}
+                      icon={query ? SearchX : MailCheck}
+                      title={query ? "No mails match your search" : "Every applied mail matches a row"}
+                      description={query ? "Try a different company, role or subject." : "Nothing to reconcile right now."}
+                    />
                   </td>
                 </tr>
               ) : null}
             </tbody>
           </table>
-        </Sheet>
+        </SheetFrame>
       ) : (
-        <Sheet>
+        <SheetFrame
+          footer={
+            rows.length > 0
+              ? rows.length === inView.length
+                ? `${rows.length.toLocaleString()} row${rows.length === 1 ? "" : "s"}`
+                : `Showing ${rows.length.toLocaleString()} of ${inView.length.toLocaleString()} rows`
+              : undefined
+          }
+        >
           <table>
             <thead>
               <tr>
-                <th className="gutter" />
+                <th className="gutter" aria-label="Sheet row" />
                 {COLUMNS.map((column) => (
                   <th key={column.key}>
                     <FilterHeader
@@ -551,19 +657,30 @@ export function JobApplicationApplicationsTab() {
                 const check = row.check === "none" || waiting ? null : CHECK[row.check];
                 const notes = row.mail ? matchNote(row.mail) : [];
                 const linkInfo = row.link ? jobLinkInfo(row.link) : null;
+                const mailEarly = row.mail && row.markedAppliedAt ? new Date(row.mail.receivedAt) < new Date(row.markedAppliedAt) : false;
                 return (
                   <tr key={`${row.tab}:${row.rowNumber}`}>
                     <td className="gutter">{rowLabel(row)}</td>
                     <td className="num">
                       {row.listingId ? (
-                        <Box component="span" sx={{ display: "inline-flex", gap: 1, alignItems: "baseline" }}>
+                        <Box component="span" sx={{ display: "inline-flex", gap: 1, alignItems: "center" }}>
                           <Box component="span" sx={{ fontWeight: 600 }}>
                             {row.listingId}
                           </Box>
                           {row.resumeUrl ? (
-                            <Link href={row.resumeUrl} target="_blank" rel="noreferrer" underline="hover" sx={{ fontSize: 12 }}>
-                              Resume
-                            </Link>
+                            <Tooltip title="Open resume">
+                              <Link
+                                href={row.resumeUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                underline="none"
+                                aria-label={`Resume for ${row.listingId}`}
+                                sx={{ display: "inline-flex", alignItems: "center", gap: 0.4, fontSize: 12, fontWeight: 550 }}
+                              >
+                                <FileText size={13} />
+                                Resume
+                              </Link>
+                            </Tooltip>
                           ) : null}
                         </Box>
                       ) : (
@@ -572,7 +689,7 @@ export function JobApplicationApplicationsTab() {
                     </td>
                     <td className="wrap">
                       {row.link ? (
-                        <Link href={row.link} target="_blank" rel="noreferrer" underline="hover" sx={{ fontWeight: 600, fontSize: 13 }}>
+                        <Link href={row.link} target="_blank" rel="noreferrer" underline="hover" sx={{ fontWeight: 600, fontSize: 13, color: "text.primary" }}>
                           {row.company}
                         </Link>
                       ) : (
@@ -595,39 +712,40 @@ export function JobApplicationApplicationsTab() {
                         <Muted>—</Muted>
                       )}
                     </td>
-                    <td>{row.salaryRange || <Muted>—</Muted>}</td>
-                    <td>
+                    <td className="num">{row.salaryRange || <Muted>—</Muted>}</td>
+                    <td className="chip">
                       {row.rejection ? (
                         <Tooltip
                           title={`Rejected by mail on ${formatDateTime(row.rejection.receivedAt, timeZone)}${
                             row.status && displayStatus(row) !== row.status ? ` (the sheet says ${row.status})` : ""
                           }. Click to read the mail.`}
                         >
-                          <Link
-                            component="button"
-                            underline="hover"
+                          <ButtonBase
                             onClick={() => openMail(row.rejection!)}
-                            sx={{ fontSize: 13, fontWeight: 600, color: "#b3261e", textAlign: "left" }}
+                            aria-label="Rejected, read the rejection mail"
+                            sx={{ borderRadius: "6px", "&:hover": { filter: "brightness(0.97)" } }}
                           >
-                            Rejected
-                          </Link>
+                            <StatusChip status="Rejected" />
+                          </ButtonBase>
                         </Tooltip>
+                      ) : row.status ? (
+                        <StatusChip status={row.status} />
                       ) : (
-                        row.status || <Muted>—</Muted>
+                        <Muted>—</Muted>
                       )}
                     </td>
                     <td className="num">
                       {row.markedAppliedAt ? (
-                        <Box component="span" sx={{ display: "inline-flex", gap: 0.75, alignItems: "baseline" }}>
-                          {formatDateTime(row.markedAppliedAt, timeZone)}
+                        <Stack spacing={0.25}>
+                          <span>{formatDateTime(row.markedAppliedAt, timeZone)}</span>
                           {addedToApplied(row) !== null ? (
                             <Tooltip title="Time from when the row was added to the sheet until its Status became Applied.">
-                              <Typography component="span" sx={{ fontSize: 13, fontWeight: 600, color: "#1757ac" }}>
-                                ({durationText(addedToApplied(row)!)} after added)
+                              <Typography component="span" sx={{ fontSize: 12, fontWeight: 550, color: "primary.main", width: "fit-content" }}>
+                                {durationText(addedToApplied(row)!)} after added
                               </Typography>
                             </Tooltip>
                           ) : null}
-                        </Box>
+                        </Stack>
                       ) : row.appliedBeforeTracking ? (
                         <Tooltip title="This row was already Applied when Flexis started tracking Status changes.">
                           <span>
@@ -641,12 +759,11 @@ export function JobApplicationApplicationsTab() {
                     <td className="num">
                       {row.mail ? (
                         <Stack spacing={0.25}>
-                          <Box component="span" sx={{ display: "inline-flex", gap: 0.75, alignItems: "baseline" }}>
                           <Link
                             component="button"
                             underline="hover"
                             onClick={() => openMail(row.mail!)}
-                            sx={{ fontSize: 13, textAlign: "left" }}
+                            sx={{ fontSize: 13, textAlign: "left", width: "fit-content" }}
                           >
                             {formatDateTime(row.mail.receivedAt, timeZone)}
                             {row.mailCount > 1 ? ` (+${row.mailCount - 1} more)` : ""}
@@ -654,29 +771,21 @@ export function JobApplicationApplicationsTab() {
                           {gapLabel(row.markedAppliedAt, row.mail.receivedAt) ? (
                             <Tooltip
                               title={
-                                new Date(row.mail.receivedAt) < new Date(row.markedAppliedAt!)
+                                mailEarly
                                   ? "The mail arrived before Flexis saw the Status change to Applied (Flexis checks the sheet every 5 minutes)."
                                   : "Time from the Status change to Applied until the applied mail arrived."
                               }
                             >
                               <Typography
                                 component="span"
-                                sx={{
-                                  fontSize: 13,
-                                  fontWeight: 600,
-                                  color:
-                                    new Date(row.mail.receivedAt) < new Date(row.markedAppliedAt!)
-                                      ? "#a15c00"
-                                      : "text.primary",
-                                }}
+                                sx={{ fontSize: 12, fontWeight: 550, width: "fit-content", color: mailEarly ? "warning.main" : "text.secondary" }}
                               >
                                 {gapLabel(row.markedAppliedAt, row.mail.receivedAt)}
                               </Typography>
                             </Tooltip>
                           ) : null}
-                          </Box>
                           {notes.map((note) => (
-                            <Typography key={note} variant="caption" color="text.secondary" sx={{ lineHeight: 1.3 }}>
+                            <Typography key={note} variant="caption" sx={{ color: "text.secondary", lineHeight: 1.35, maxWidth: 280, whiteSpace: "normal" }}>
                               {note}
                             </Typography>
                           ))}
@@ -685,28 +794,18 @@ export function JobApplicationApplicationsTab() {
                         <Muted>—</Muted>
                       )}
                     </td>
-                    <td>
+                    <td className="chip">
                       {waiting ? (
                         <Tooltip title="Flexis is still reading the company and role from your applied mails. This row's mail may be one of them.">
                           <span>
-                            <Muted>Checking mails…</Muted>
+                            <StatusChip status="Checking mails…" tone="gray" plain />
                           </span>
                         </Tooltip>
                       ) : check ? (
                         <Tooltip title={check.hint}>
-                          <Box
-                            component="span"
-                            sx={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: 0.75,
-                              fontWeight: 600,
-                              color: check.color,
-                            }}
-                          >
-                            <Box component="span" sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: check.color }} />
-                            {check.label}
-                          </Box>
+                          <span>
+                            <StatusChip status={check.label} tone={check.tone} />
+                          </span>
                         </Tooltip>
                       ) : null}
                     </td>
@@ -716,14 +815,35 @@ export function JobApplicationApplicationsTab() {
               {rows.length === 0 ? (
                 <tr>
                   <td className="gutter" />
-                  <td colSpan={COLUMNS.length}>
-                    <Muted>{activeFilters.length > 0 ? "No rows match these filters." : "No rows here."}</Muted>
+                  <td colSpan={COLUMNS.length} style={{ whiteSpace: "normal" }}>
+                    <Box sx={{ position: "sticky", left: 48, width: "min(100%, calc(100vw - 120px))" }}>
+                      <EmptyState
+                        compact
+                        animated={false}
+                        icon={activeFilters.length > 0 || query ? SearchX : Inbox}
+                        title={activeFilters.length > 0 || query ? "No rows match" : "No rows here"}
+                        description={
+                          activeFilters.length > 0
+                            ? "No rows match these filters. Clear a filter to see more."
+                            : query
+                              ? "Try a different ID, company, role or mail."
+                              : "Rows from your profile sheet show up here."
+                        }
+                        action={
+                          activeFilters.length > 0 ? (
+                            <Button variant="outlined" size="small" onClick={() => setFilters({})}>
+                              Clear all filters
+                            </Button>
+                          ) : undefined
+                        }
+                      />
+                    </Box>
                   </td>
                 </tr>
               ) : null}
             </tbody>
           </table>
-        </Sheet>
+        </SheetFrame>
       )}
 
       <MailReaderDrawer target={reading} onClose={() => setReading(null)} />
@@ -731,7 +851,7 @@ export function JobApplicationApplicationsTab() {
   );
 }
 
-function Muted({ children }: { children: React.ReactNode }) {
+function Muted({ children }: { children: ReactNode }) {
   return (
     <Box component="span" sx={{ color: "text.disabled" }}>
       {children}

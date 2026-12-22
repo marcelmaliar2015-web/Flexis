@@ -1,40 +1,67 @@
-import { Navigate, createBrowserRouter } from "react-router-dom";
-import { AutomationPage } from "@/features/automation/AutomationPage";
-import { UsagePage } from "@/features/usage/UsagePage";
+import { lazy, Suspense } from "react";
+import { Navigate, createBrowserRouter, useLocation } from "react-router-dom";
 import { AppLayout } from "@/app/layout/AppLayout";
 import { AuthenticatedLayout } from "@/app/layout/AuthenticatedLayout";
 import { RequireAuth, RequireGuest } from "@/app/router/routeGuards";
-import { SignInPage } from "@/features/auth/SignInPage";
-import { DashboardPage } from "@/features/dashboard/DashboardPage";
-import { HealthPage } from "@/features/health/HealthPage";
-import { HelpPage } from "@/features/help/HelpPage";
-import { DesktopPairPage } from "@/features/desktop/DesktopPairPage";
-import { HomePage } from "@/features/home/HomePage";
-import { JobApplicationPage } from "@/features/jobApplication/JobApplicationPage";
-import { JobApplicationPipelineEntryPage } from "@/features/jobApplication/JobApplicationPipelineEntryPage";
-import { JobApplicationProfilePage } from "@/features/jobApplication/JobApplicationProfilePage";
-import { LogsPage } from "@/features/logs/LogsPage";
-import { MailCheckPage } from "@/features/mailCheck/MailCheckPage";
-import { SettingsPage } from "@/features/settings/SettingsPage";
-import { StatisticsPage } from "@/features/statistics/StatisticsPage";
+import { NotFoundPage, RouteErrorPage } from "@/app/router/RouteFallbacks";
+import { SignInPage } from "@/app/router/SignInRoute";
 import { appPaths } from "@/shared/config/paths";
 import { AreaGate } from "@/shared/auth/AreaGate";
+
+// Pages load on demand so the landing and sign-in screens stay light; the shell shows a skeleton meanwhile.
+const AutomationPage = lazy(() => import("@/features/automation/AutomationPage").then((m) => ({ default: m.AutomationPage })));
+const UsagePage = lazy(() => import("@/features/usage/UsagePage").then((m) => ({ default: m.UsagePage })));
+const DashboardPage = lazy(() => import("@/features/dashboard/DashboardPage").then((m) => ({ default: m.DashboardPage })));
+const HealthPage = lazy(() => import("@/features/health/HealthPage").then((m) => ({ default: m.HealthPage })));
+const HelpPage = lazy(() => import("@/features/help/HelpPage").then((m) => ({ default: m.HelpPage })));
+const DesktopPairPage = lazy(() => import("@/features/desktop/DesktopPairPage").then((m) => ({ default: m.DesktopPairPage })));
+const JobApplicationPage = lazy(() => import("@/features/jobApplication/JobApplicationPage").then((m) => ({ default: m.JobApplicationPage })));
+const JobApplicationPipelineEntryPage = lazy(() => import("@/features/jobApplication/JobApplicationPipelineEntryPage").then((m) => ({ default: m.JobApplicationPipelineEntryPage })));
+const JobApplicationProfilePage = lazy(() => import("@/features/jobApplication/JobApplicationProfilePage").then((m) => ({ default: m.JobApplicationProfilePage })));
+const LogsPage = lazy(() => import("@/features/logs/LogsPage").then((m) => ({ default: m.LogsPage })));
+const MailCheckPage = lazy(() => import("@/features/mailCheck/MailCheckPage").then((m) => ({ default: m.MailCheckPage })));
+const SettingsPage = lazy(() => import("@/features/settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
+const StatisticsPage = lazy(() => import("@/features/statistics/StatisticsPage").then((m) => ({ default: m.StatisticsPage })));
+const LandingPage = lazy(() => import("@/features/landing/LandingPage"));
+
+function LandingRoute() {
+  return (
+    <Suspense fallback={<div style={{ minHeight: "100dvh", background: "#1e1b4b" }} />}>
+      <LandingPage signInPath={appPaths.signIn} helpPath="#help" />
+    </Suspense>
+  );
+}
+
+/** Old sign-in paths (/login, /signin) keep working: same query and state. */
+function SignInAlias() {
+  const location = useLocation();
+  return <Navigate to={{ pathname: appPaths.signIn, search: location.search }} replace state={location.state} />;
+}
 
 export const appRouter = createBrowserRouter([
   {
     path: appPaths.home,
     element: <AppLayout />,
+    errorElement: <RouteErrorPage />,
     children: [
       {
         element: <RequireGuest />,
         children: [
           {
             index: true,
-            element: <HomePage />,
+            element: <LandingRoute />,
           },
           {
             path: "sign-in",
             element: <SignInPage />,
+          },
+          {
+            path: "login",
+            element: <SignInAlias />,
+          },
+          {
+            path: "signin",
+            element: <SignInAlias />,
           },
         ],
       },
@@ -131,6 +158,10 @@ export const appRouter = createBrowserRouter([
               {
                 path: "users",
                 element: <Navigate to={appPaths.settings} replace />,
+              },
+              {
+                path: "*",
+                element: <NotFoundPage />,
               },
             ],
           },

@@ -52,17 +52,17 @@ export function DesktopDevicesSettings() {
               <Button variant="contained" href={latest.downloadUrl}>
                 Download {latest.version}
               </Button>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 {latest.fileName} · {megabytes(latest.size)} · released {formatDateTime(latest.publishedAt, timeZone)}
               </Typography>
             </>
           ) : (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               {releasesQuery.isPending ? "Checking for a release…" : "No version has been published to this server yet."}
             </Typography>
           )}
         </Stack>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 2 }}>
           To sign in: open the app, enter this server&apos;s address, and approve the code it shows on the{" "}
           <RouterLink to="/devices/pair">device sign-in page</RouterLink>. The app never asks for your password.
         </Typography>
@@ -73,7 +73,7 @@ export function DesktopDevicesSettings() {
         {devicesQuery.isError ? <Alert severity="error" sx={{ mt: 2 }}>Could not load devices.</Alert> : null}
         {revoke.isError ? <Alert severity="error" sx={{ mt: 2 }}>Could not sign that device out.</Alert> : null}
         {devicesQuery.isSuccess && devices.length === 0 ? (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mt: 2 }}>
             No devices yet.
           </Typography>
         ) : null}
@@ -105,7 +105,7 @@ export function DesktopDevicesSettings() {
                     <TableCell align="left">
                       {device.lastSeenAt ? formatDateTime(device.lastSeenAt, timeZone) : "—"}
                       {device.lastIp ? (
-                        <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                        <Typography variant="caption" color="textSecondary" sx={{ display: "block" }}>
                           {device.lastIp}
                         </Typography>
                       ) : null}

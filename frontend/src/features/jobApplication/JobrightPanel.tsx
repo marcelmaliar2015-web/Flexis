@@ -1,20 +1,17 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
-import DialogTitle from "@mui/material/DialogTitle";
-import Divider from "@mui/material/Divider";
 import LinearProgress from "@mui/material/LinearProgress";
 import Link from "@mui/material/Link";
-import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
+import { alpha, useTheme } from "@mui/material/styles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { CircleCheck, ExternalLink, KeyRound, PlugZap, Radar, ShieldCheck, Unplug } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { userFacingError } from "@/shared/api/errors";
 import { appPaths } from "@/shared/config/paths";
@@ -32,19 +29,43 @@ import { useTimeZone } from "@/shared/time/useTimeZone";
 import type { JobrightFilters, JobrightStatus } from "@/shared/types/jobright";
 import { scheduleLabel } from "@/features/automation/SourceAutomationCard";
 import { JobrightFiltersSection, onePerCompanyDaysValid } from "@/features/jobApplication/JobrightFiltersSection";
+import { ConfirmDialog, DialogHeading } from "@/features/jobApplication/jobApplicationUi";
+import { CardSkeleton, ErrorState, SaveBar, SectionCard, StatusChip } from "@/ui/page";
+import { monoFamily } from "@/ui/theme/tokens";
 
-const Card = styled(Box)(({ theme }) => ({
-  border: `1px solid ${theme.palette.divider}`,
-  backgroundColor: theme.palette.background.paper,
-  borderRadius: theme.shape.borderRadius,
-  padding: theme.spacing(2.5),
-}));
-
-const Steps = styled("ol")(({ theme }) => ({
-  margin: 0,
-  paddingLeft: theme.spacing(2.5),
-  "& li": { marginBottom: theme.spacing(0.75) },
-}));
+/** Numbered step block inside the panel. */
+function Step({ number, title, actions, children }: { number: number; title: string; actions?: ReactNode; children: ReactNode }) {
+  const theme = useTheme();
+  return (
+    <Box sx={{ display: "grid", gridTemplateColumns: "28px minmax(0, 1fr)", columnGap: 1.5, "& + &": { pt: 2.5, mt: 2.5, borderTop: `1px solid ${theme.palette.divider}` } }}>
+      <Box
+        aria-hidden
+        sx={{
+          width: 28,
+          height: 28,
+          borderRadius: "8px",
+          display: "grid",
+          placeItems: "center",
+          fontSize: 13,
+          fontWeight: 700,
+          color: "primary.main",
+          bgcolor: alpha(theme.palette.primary.main, theme.palette.mode === "dark" ? 0.16 : 0.1),
+        }}
+      >
+        {number}
+      </Box>
+      <Box sx={{ minWidth: 0, display: "grid", gap: 1.25 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", minHeight: 28 }}>
+          <Typography component="h3" sx={{ fontSize: 15, fontWeight: 650, m: 0, flex: 1 }}>
+            {title}
+          </Typography>
+          {actions}
+        </Box>
+        {children}
+      </Box>
+    </Box>
+  );
+}
 
 const JOBRIGHT_FEED_URL = "https://jobright.ai/jobs/recommend";
 
@@ -103,12 +124,12 @@ export function JobrightPanel({ actionsEnabled }: { actionsEnabled: boolean }) {
   });
 
   if (!status || !filters) {
-    return (
-      <Card>
-        <Typography variant="body2" color="text.secondary">
-          {statusQuery.isError ? userFacingError(statusQuery.error) : "Loading jobright…"}
-        </Typography>
-      </Card>
+    return statusQuery.isError ? (
+      <SectionCard icon={<Radar size={17} />} title="jobright.ai fetch engine">
+        <ErrorState compact message={userFacingError(statusQuery.error) ?? "jobright could not be loaded."} onRetry={() => void statusQuery.refetch()} retrying={statusQuery.isFetching} />
+      </SectionCard>
+    ) : (
+      <CardSkeleton lines={6} />
     );
   }
 
@@ -122,46 +143,57 @@ export function JobrightPanel({ actionsEnabled }: { actionsEnabled: boolean }) {
     setDraft(next);
   }
 
+  const saveFilters = () =>
+    settingsMutation.mutate({
+      sourceId: status.sourceId,
+      locationSheetId: status.locationSheetId,
+      maxNewJobs: status.maxNewJobs,
+      intervalHours: status.intervalHours,
+      // Order and fetch history are edited on Automation → Sources; keep the saved values.
+      filters: {
+        ...filters,
+        sort: status.filters.sort,
+        catchUpShortfall: status.filters.catchUpShortfall,
+        rememberChecked: status.filters.rememberChecked,
+        rememberDays: status.filters.rememberDays,
+      },
+    });
+
   return (
-    <Card>
-      <Stack spacing={2.5}>
-        <Stack direction="row" spacing={2} sx={{ alignItems: "flex-start", justifyContent: "space-between" }}>
-          <Stack spacing={0.5}>
-            <Typography variant="h6" component="h2">
-              jobright.ai fetch engine
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Connect jobright and choose which jobs count. When and where jobs are fetched is set on{" "}
-              <Link component={RouterLink} to={appPaths.automationSourcesTab}>
-                Automation → Sources
-              </Link>
-              .
-            </Typography>
-          </Stack>
-          <SessionChip status={status} />
-        </Stack>
-
-        <Divider />
-
-        {/* Step 1: session */}
-        <Stack spacing={1.25}>
-          <Typography variant="subtitle1">1. jobright session</Typography>
+    <SectionCard
+      icon={<Radar size={17} />}
+      title="jobright.ai fetch engine"
+      description={
+        <>
+          Connect jobright and choose which jobs count. When and where jobs are fetched is set on{" "}
+          <Link component={RouterLink} to={appPaths.automationSourcesTab}>
+            Automation → Sources
+          </Link>
+          .
+        </>
+      }
+      actions={<SessionChip status={status} />}
+    >
+      <Box>
+        <Step number={1} title="jobright session">
           {status.sessionState === "expired" ? (
             <Alert severity="warning">
               Your jobright session expired. Log in to jobright.ai in your browser and paste a fresh session.
             </Alert>
           ) : null}
           {status.hasSession ? (
-            <Stack spacing={1}>
-              <Typography variant="body2">
+            <>
+              <Typography variant="body2" color="textSecondary">
                 {status.sessionCheckedAt
                   ? `Last checked ${formatDateTime(status.sessionCheckedAt, timeZone)}.`
                   : "Session saved."}{" "}
                 Stored encrypted. It keeps working until it expires or you log out of jobright in your browser.
               </Typography>
-              <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", rowGap: 1 }}>
+              <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
                 <Button
                   variant="outlined"
+                  size="small"
+                  startIcon={<ShieldCheck size={15} />}
                   disabled={!actionsEnabled || checkMutation.isPending}
                   loading={checkMutation.isPending}
                   onClick={() => checkMutation.mutate()}
@@ -170,49 +202,50 @@ export function JobrightPanel({ actionsEnabled }: { actionsEnabled: boolean }) {
                 </Button>
                 <Button
                   variant={status.sessionState === "expired" ? "contained" : "outlined"}
+                  size="small"
+                  startIcon={<KeyRound size={15} />}
                   disabled={!actionsEnabled}
                   onClick={() => setSessionDialogOpen(true)}
                 >
                   Paste new session
                 </Button>
-                <Button variant="text" color="error" disabled={!actionsEnabled} onClick={() => setConfirmDisconnect(true)}>
+                <Button variant="text" size="small" color="error" startIcon={<Unplug size={15} />} disabled={!actionsEnabled} onClick={() => setConfirmDisconnect(true)}>
                   Disconnect
                 </Button>
-              </Stack>
-            </Stack>
+              </Box>
+            </>
           ) : (
-            <Stack direction="row" spacing={2} sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 1 }}>
-              <Button disabled={!actionsEnabled} onClick={() => setSessionDialogOpen(true)}>
+            <Box sx={{ display: "flex", gap: 2, alignItems: "center", flexWrap: "wrap" }}>
+              <Button startIcon={<PlugZap size={16} />} disabled={!actionsEnabled} onClick={() => setSessionDialogOpen(true)}>
                 Connect jobright
               </Button>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 You copy one value from your browser. It takes about a minute.
               </Typography>
-            </Stack>
+            </Box>
           )}
           {runError ? <Alert severity="error">{runError}</Alert> : null}
-        </Stack>
+        </Step>
 
-        <Divider />
-
-        {/* Fetching summary: the settings live on Automation → Sources */}
-        <Stack spacing={1}>
-          <Stack direction="row" spacing={1} sx={{ alignItems: "center", justifyContent: "space-between" }}>
-            <Typography variant="subtitle1">2. Fetching</Typography>
-            <Button variant="outlined" size="small" component={RouterLink} to={appPaths.automationSourcesTab}>
-              Open Automation → Sources
+        <Step
+          number={2}
+          title="Fetching"
+          actions={
+            <Button variant="text" size="small" component={RouterLink} to={appPaths.automationSourcesTab} endIcon={<ExternalLink size={14} />}>
+              Automation → Sources
             </Button>
-          </Stack>
+          }
+        >
           {running ? (
-            <Stack spacing={0.75}>
-              <LinearProgress />
-              <Typography variant="body2" color="text.secondary">
+            <Box sx={{ display: "grid", gap: 0.75 }}>
+              <LinearProgress aria-label="Fetching jobs" />
+              <Typography variant="body2" color="textSecondary" sx={{ fontVariantNumeric: "tabular-nums" }}>
                 {running.trigger === "schedule" ? "Scheduled fetch: " : "Fetching: "}
                 {running.message} · new {running.added}
               </Typography>
-            </Stack>
+            </Box>
           ) : (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               {savedTarget
                 ? `${scheduleLabel(status.intervalHours)} into ${savedSourceTitle} · ${status.locationName}, up to ${status.maxNewJobs} new job(s) per fetch.`
                 : "Not set up yet: choose the target tab and schedule on Automation → Sources."}
@@ -222,14 +255,20 @@ export function JobrightPanel({ actionsEnabled }: { actionsEnabled: boolean }) {
               {status.lastRun ? ` Last fetch ${formatDateTime(status.lastRun.at, timeZone)}: ${status.lastRun.status === "ok" ? `${status.lastRun.added} added` : status.lastRun.status}.` : ""}
             </Typography>
           )}
-        </Stack>
+        </Step>
 
-        <Divider />
-
-        {/* Step 3: filters */}
-        <Stack spacing={1.5}>
-          <Typography variant="subtitle1">3. Filters</Typography>
-          <Typography variant="body2" color="text.secondary">
+        <Step
+          number={3}
+          title="Filters"
+          actions={
+            !dirty && savedNotice ? (
+              <Box role="status" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, fontSize: 13, color: "success.main", fontWeight: 550 }}>
+                <CircleCheck size={15} /> Saved
+              </Box>
+            ) : undefined
+          }
+        >
+          <Typography variant="body2" color="textSecondary">
             jobright picks the jobs in your feed using your active jobright filter
             {status.filterName ? (
               <>
@@ -250,56 +289,18 @@ export function JobrightPanel({ actionsEnabled }: { actionsEnabled: boolean }) {
             onChange={update}
           />
           {settingsError ? <Alert severity="error">{settingsError}</Alert> : null}
-          <Stack
-            direction="row"
-            spacing={2}
-            sx={{
-              alignItems: "center",
-              position: "sticky",
-              bottom: 0,
-              py: 1,
-              zIndex: 1,
-              bgcolor: "background.paper",
-            }}
-          >
-            <Button
-              disabled={!canSave || settingsMutation.isPending}
-              loading={settingsMutation.isPending}
-              onClick={() =>
-                settingsMutation.mutate({
-                  sourceId: status.sourceId,
-                  locationSheetId: status.locationSheetId,
-                  maxNewJobs: status.maxNewJobs,
-                  intervalHours: status.intervalHours,
-                  // Order and fetch history are edited on Automation → Sources; keep the saved values.
-                  filters: {
-                    ...filters,
-                    sort: status.filters.sort,
-                    catchUpShortfall: status.filters.catchUpShortfall,
-                    rememberChecked: status.filters.rememberChecked,
-                    rememberDays: status.filters.rememberDays,
-                  },
-                })
-              }
-            >
-              Save filters
-            </Button>
-            {dirty ? (
-              <Button variant="text" onClick={() => setDraft(null)} disabled={settingsMutation.isPending}>
-                Undo changes
-              </Button>
-            ) : null}
-            <Typography variant="body2" color="text.secondary">
-              {dirty
-                ? "You have unsaved changes."
-                : savedNotice
-                  ? "Saved."
-                  : "No unsaved changes."}
-            </Typography>
-          </Stack>
-        </Stack>
+        </Step>
+      </Box>
 
-      </Stack>
+      <SaveBar
+        open={dirty}
+        message="Unsaved filter changes"
+        saveLabel="Save filters"
+        onSave={saveFilters}
+        onDiscard={() => setDraft(null)}
+        saving={settingsMutation.isPending}
+        saveDisabled={!canSave}
+      />
 
       <SessionDialog
         open={sessionDialogOpen}
@@ -310,48 +311,37 @@ export function JobrightPanel({ actionsEnabled }: { actionsEnabled: boolean }) {
         }}
       />
 
-      <Dialog open={confirmDisconnect} onClose={() => setConfirmDisconnect(false)} fullWidth maxWidth="xs">
-        <DialogTitle>Disconnect jobright</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2">
-            Flexis forgets the saved session and stops scheduled fetches. Your settings and the rows already in your
-            sheet stay.
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button variant="text" onClick={() => setConfirmDisconnect(false)} disabled={clearMutation.isPending}>
-            Cancel
-          </Button>
-          <Button
-            color="error"
-            loading={clearMutation.isPending}
-            disabled={clearMutation.isPending}
-            onClick={() => clearMutation.mutate()}
-          >
-            Disconnect
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-    </Card>
+      <ConfirmDialog
+        open={confirmDisconnect}
+        icon={Unplug}
+        title="Disconnect jobright?"
+        description="Flexis forgets the saved session and stops scheduled fetches. Your settings and the rows already in your sheet stay."
+        confirmLabel="Disconnect"
+        pending={clearMutation.isPending}
+        onClose={() => setConfirmDisconnect(false)}
+        onConfirm={() => clearMutation.mutate()}
+      />
+    </SectionCard>
   );
 }
 
 function SessionChip({ status }: { status: JobrightStatus }) {
   if (status.running) {
-    return <Chip label="Fetching…" color="info" size="small" />;
+    return <StatusChip status="Fetching…" tone="sky" />;
   }
 
   if (!status.hasSession) {
-    return <Chip label="Not connected" size="small" />;
+    return <StatusChip status="Not connected" tone="gray" />;
   }
 
   return status.sessionState === "expired" ? (
-    <Chip label="Session expired" color="warning" size="small" />
+    <StatusChip status="Session expired" tone="amber" />
   ) : (
-    <Chip label="Connected" color="success" size="small" />
+    <StatusChip status="Connected" tone="green" />
   );
 }
+
+const stepText = { fontSize: 13.5, lineHeight: "20px" } as const;
 
 function SessionDialog({
   open,
@@ -362,6 +352,7 @@ function SessionDialog({
   onClose: () => void;
   onSaved: (status: JobrightStatus) => void;
 }) {
+  const theme = useTheme();
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const mutation = useMutation({
@@ -373,6 +364,26 @@ function SessionDialog({
     },
     onError: (failure) => setError(userFacingError(failure)),
   });
+  const kbd = { fontFamily: monoFamily, fontSize: 12, px: 0.75, py: "1px", borderRadius: "4px", border: `1px solid ${theme.palette.divider}`, bgcolor: theme.palette.surface.subtle } as const;
+  const steps: ReactNode[] = [
+    <>
+      Open{" "}
+      <Link href={JOBRIGHT_FEED_URL} target="_blank" rel="noopener noreferrer">
+        jobright.ai/jobs/recommend
+      </Link>{" "}
+      in Chrome or Edge while logged in.
+    </>,
+    <>
+      Press <Box component="kbd" sx={kbd}>F12</Box>, open the <strong>Network</strong> tab, then press <Box component="kbd" sx={kbd}>F5</Box> to reload the page.
+    </>,
+    <>
+      In the Network filter box type <Box component="code" sx={kbd}>list/jobs</Box> and click the request that appears.
+    </>,
+    <>
+      Under <strong>Headers → Request Headers</strong>, find <strong>cookie</strong>. Right-click its value and choose <strong>Copy value</strong> (or select it all and press <Box component="kbd" sx={kbd}>Ctrl+C</Box>).
+    </>,
+    <>Paste it below and click Connect.</>,
+  ];
 
   return (
     <Dialog
@@ -382,42 +393,21 @@ function SessionDialog({
       maxWidth="sm"
       slotProps={{ transition: { onExited: () => setError(null) } }}
     >
-      <DialogTitle>Connect jobright</DialogTitle>
+      <DialogHeading icon={PlugZap} title="Connect jobright" description="Copy your jobright session from the browser once; Flexis checks it before saving." onClose={onClose} closeDisabled={mutation.isPending} />
       <DialogContent>
-        <Stack spacing={2} sx={{ pt: 0.5 }}>
-          <Steps>
-            <li>
-              <Typography variant="body2">
-                Open{" "}
-                <Link href={JOBRIGHT_FEED_URL} target="_blank" rel="noopener noreferrer">
-                  jobright.ai/jobs/recommend
-                </Link>{" "}
-                in Chrome or Edge while logged in.
-              </Typography>
-            </li>
-            <li>
-              <Typography variant="body2">
-                Press <strong>F12</strong>, open the <strong>Network</strong> tab, then press <strong>F5</strong> to
-                reload the page.
-              </Typography>
-            </li>
-            <li>
-              <Typography variant="body2">
-                In the Network filter box type <code>list/jobs</code> and click the request that appears.
-              </Typography>
-            </li>
-            <li>
-              <Typography variant="body2">
-                Under <strong>Headers → Request Headers</strong>, find <strong>cookie</strong>. Right-click its value
-                and choose <strong>Copy value</strong> (or select it all and press Ctrl+C).
-              </Typography>
-            </li>
-            <li>
-              <Typography variant="body2">Paste it below and click Connect.</Typography>
-            </li>
-          </Steps>
+        <Box sx={{ display: "grid", gap: 2, pt: 0.5 }}>
+          <Box component="ol" sx={{ m: 0, p: 0, listStyle: "none", display: "grid", gap: 1.25 }}>
+            {steps.map((step, index) => (
+              <Box component="li" key={index} sx={{ display: "grid", gridTemplateColumns: "22px minmax(0, 1fr)", gap: 1.25, alignItems: "start" }}>
+                <Box aria-hidden sx={{ width: 22, height: 22, borderRadius: "50%", display: "grid", placeItems: "center", fontSize: 12, fontWeight: 700, color: "primary.main", bgcolor: alpha(theme.palette.primary.main, theme.palette.mode === "dark" ? 0.16 : 0.1), mt: "-1px" }}>
+                  {index + 1}
+                </Box>
+                <Box sx={stepText}>{step}</Box>
+              </Box>
+            ))}
+          </Box>
           <TextField
-            label="cookie value"
+            label="Cookie value"
             placeholder="name=value; name=value; …"
             value={value}
             onChange={(event) => setValue(event.target.value)}
@@ -426,18 +416,18 @@ function SessionDialog({
             maxRows={8}
             fullWidth
             autoFocus
-            slotProps={{ htmlInput: { spellCheck: false, autoComplete: "off" } }}
+            slotProps={{ htmlInput: { spellCheck: false, autoComplete: "off", style: { fontFamily: monoFamily, fontSize: 12.5 } } }}
           />
           {error ? <Alert severity="error">{error}</Alert> : null}
-          <Alert severity="info">
+          <Alert severity="info" icon={<ShieldCheck size={18} />}>
             Flexis checks the session with jobright before saving and stores it encrypted. Treat it like a password: it
             gives access to your jobright account. Logging out of jobright in your browser ends this session, so close
             the tab instead of logging out.
           </Alert>
-        </Stack>
+        </Box>
       </DialogContent>
       <DialogActions>
-        <Button variant="text" onClick={onClose} disabled={mutation.isPending}>
+        <Button variant="text" color="inherit" onClick={onClose} disabled={mutation.isPending}>
           Cancel
         </Button>
         <Button

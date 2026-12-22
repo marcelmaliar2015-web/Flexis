@@ -2,30 +2,46 @@ import Alert from "@mui/material/Alert";
 import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
-import DialogTitle from "@mui/material/DialogTitle";
+import InputAdornment from "@mui/material/InputAdornment";
 import FormControl from "@mui/material/FormControl";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import InputLabel from "@mui/material/InputLabel";
 import Link from "@mui/material/Link";
 import MenuItem from "@mui/material/MenuItem";
 import Select from "@mui/material/Select";
-import Skeleton from "@mui/material/Skeleton";
 import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import TextField from "@mui/material/TextField";
-import ToggleButton from "@mui/material/ToggleButton";
-import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
+import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
+import { alpha, useTheme } from "@mui/material/styles";
+import {
+  Ban,
+  BellRing,
+  CalendarCheck,
+  CalendarClock,
+  CalendarPlus,
+  CalendarX2,
+  CircleCheck,
+  FileText,
+  Hourglass,
+  Mail,
+  Pencil,
+  Plus,
+  Search,
+  SearchX,
+  Trash2,
+  type LucideIcon,
+} from "lucide-react";
+import type { ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDeferredValue, useMemo, useState } from "react";
 import { ApiError } from "@/shared/api/client";
@@ -49,30 +65,86 @@ import {
 import { notificationsQueryKey } from "@/shared/api/notifications";
 import { jobFinancialQueryKey, jobStatisticsQueryKey } from "@/shared/api/financial";
 import { MailReaderDrawer, type MailReaderTarget } from "@/features/mailCheck/insights/MailReaderDrawer";
-import { Panel, PanelHeader, StatTile, TileGrid } from "@/shared/ui/charts";
+import {
+  DataTableFrame,
+  EmptyState,
+  ErrorState,
+  RowActionsMenu,
+  SectionCard,
+  StatTile,
+  StatTileSkeleton,
+  StatusChip as ToneChip,
+  TableSkeleton,
+} from "@/ui/page";
+import { statusColors, type StatusTone } from "@/ui/status";
+import { ConfirmDialog, DialogHeading } from "@/features/jobApplication/jobApplicationUi";
+import { ViewChips } from "@/features/jobApplication/JobApplicationApplicationsTab";
 import { formatDateTime, fromZonedInputValue, toZonedInputValue } from "@/shared/time/formatTime";
 import { useTimeZone } from "@/shared/time/useTimeZone";
 
-const STATUS: Record<InterviewStatus, { label: string; color: string; background: string }> = {
-  "not-started": { label: "Not started", color: "#1757ac", background: "#e8f0fb" },
-  finished: { label: "Finished", color: "#1e7a46", background: "#e6f4ec" },
-  cancelled: { label: "Cancelled", color: "#6b6f76", background: "#eef0f2" },
+const STATUS: Record<InterviewStatus, { label: string; tone: StatusTone }> = {
+  "not-started": { label: "Not started", tone: "violet" },
+  finished: { label: "Finished", tone: "green" },
+  cancelled: { label: "Cancelled", tone: "gray" },
 };
 
 type View = "all" | "upcoming" | "needs-outcome" | InterviewStatus;
 
 function StatusChip({ status }: { status: InterviewStatus }) {
-  const tone = STATUS[status];
+  return <ToneChip status={STATUS[status].label} tone={STATUS[status].tone} />;
+}
+
+/** One item in "Needs your attention": tone bar on the left, text, actions right (wrap under on phones). */
+function AttentionItem({
+  tone,
+  icon: Icon,
+  overline,
+  children,
+  actions,
+}: {
+  tone: StatusTone;
+  icon: LucideIcon;
+  overline: string;
+  children: ReactNode;
+  actions: ReactNode;
+}) {
+  const theme = useTheme();
+  const colors = statusColors(tone, theme.palette.mode);
   return (
-    <Chip
-      size="small"
-      label={tone.label}
-      sx={{ color: tone.color, backgroundColor: tone.background, fontWeight: 600, border: 0 }}
-    />
+    <Box
+      sx={{
+        position: "relative",
+        border: `1px solid ${theme.palette.divider}`,
+        borderRadius: "10px",
+        p: "14px 16px 14px 18px",
+        display: "flex",
+        flexWrap: "wrap",
+        gap: 1.5,
+        alignItems: "center",
+        justifyContent: "space-between",
+        overflow: "hidden",
+        "&::before": { content: '""', position: "absolute", left: 0, top: 0, bottom: 0, width: 3, bgcolor: colors.solid },
+      }}
+    >
+      <Box sx={{ minWidth: 0, flex: "1 1 320px", display: "flex", gap: 1.5 }}>
+        <Box sx={{ width: 30, height: 30, borderRadius: "8px", display: "grid", placeItems: "center", flexShrink: 0, color: colors.fg, bgcolor: colors.bg }}>
+          <Icon size={16} />
+        </Box>
+        <Box sx={{ minWidth: 0, flex: 1 }}>
+          <Typography variant="overline" component="div" sx={{ color: colors.fg, lineHeight: "16px", mb: 0.25 }}>
+            {overline}
+          </Typography>
+          {children}
+        </Box>
+      </Box>
+      <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap", justifyContent: "flex-end", "& .MuiButton-root": { whiteSpace: "nowrap" } }}>
+        {actions}
+      </Stack>
+    </Box>
   );
 }
 
-function Muted({ children }: { children: React.ReactNode }) {
+function Muted({ children }: { children: ReactNode }) {
   return (
     <Box component="span" sx={{ color: "text.secondary" }}>
       {children}
@@ -259,39 +331,55 @@ export function JobApplicationInterviewsTab() {
 
   if (boardQuery.isPending) {
     return (
-      <Stack spacing={2}>
-        <Skeleton variant="rounded" height={88} />
-        <Skeleton variant="rounded" height={320} />
+      <Stack spacing={2.5}>
+        <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(5, minmax(0, 1fr))" } }}>
+          {Array.from({ length: 5 }, (_, index) => (
+            <StatTileSkeleton key={index} />
+          ))}
+        </Box>
+        <DataTableFrame>
+          <TableSkeleton rows={6} columns={6} />
+        </DataTableFrame>
       </Stack>
     );
   }
 
   if (boardQuery.isError || !board) {
-    return <Alert severity="error">{userFacingError(boardQuery.error) ?? "Couldn't load interviews."}</Alert>;
+    return (
+      <SectionCard>
+        <ErrorState
+          message={userFacingError(boardQuery.error) ?? "Couldn't load interviews."}
+          onRetry={() => void boardQuery.refetch()}
+          retrying={boardQuery.isFetching}
+        />
+      </SectionCard>
+    );
   }
 
   const needsAttention = board.suggestions.length + pastDue.length + rejectedPending.length;
 
   return (
     <Stack spacing={2.5}>
-      <Stack
-        direction={{ xs: "column", sm: "row" }}
-        spacing={2}
-        sx={{ justifyContent: "space-between", alignItems: { sm: "flex-end" } }}
-      >
-        <Box>
-          <Typography variant="h6" component="h2">
+      <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between" }}>
+        <Box sx={{ flex: "1 1 420px", minWidth: 0 }}>
+          <Typography variant="sectionTitle" component="h2" sx={{ m: 0 }}>
             Interviews
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{ color: "text.secondary", mt: 0.25, maxWidth: 820 }}>
             Every interview for your applications, with its status. Only finished interviews count on Financial and
             invoices; cancelled ones never do. Mails labelled “Scheduled” are offered here as new interviews.
           </Typography>
         </Box>
-        <Button variant="contained" onClick={openNew} disabled={board.profiles.length === 0} sx={{ flexShrink: 0 }}>
+        <Button
+          variant="contained"
+          onClick={openNew}
+          disabled={board.profiles.length === 0}
+          startIcon={<Plus size={16} />}
+          sx={{ flexShrink: 0 }}
+        >
           Add interview
         </Button>
-      </Stack>
+      </Box>
 
       {error ? (
         <Alert severity="error" onClose={() => setError(null)}>
@@ -304,35 +392,44 @@ export function JobApplicationInterviewsTab() {
         </Alert>
       ) : null}
 
-      <TileGrid min={180}>
+      <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr))", lg: "repeat(5, minmax(0, 1fr))" } }}>
         <StatTile
           label="Upcoming"
           value={upcoming.length}
-          caption={nextUp ? `Next: ${formatDateTime(nextUp.scheduledAt!, timeZone)}` : "Nothing scheduled"}
+          icon={<CalendarClock size={16} />}
+          tone="violet"
+          hint={nextUp ? `Next: ${formatDateTime(nextUp.scheduledAt!, timeZone)}` : "Nothing scheduled"}
         />
         <StatTile
           label="Needs outcome"
           value={pastDue.length}
-          tone={pastDue.length > 0 ? "warning" : undefined}
-          caption="Time passed, still not started"
+          icon={<Hourglass size={16} />}
+          tone={pastDue.length > 0 ? "amber" : "primary"}
+          hint="Time passed, still not started"
         />
         <StatTile
           label="From mail"
           value={board.suggestions.length}
-          tone={board.suggestions.length > 0 ? "warning" : undefined}
-          caption="Scheduled mails to review"
+          icon={<Mail size={16} />}
+          tone={board.suggestions.length > 0 ? "amber" : "sky"}
+          hint="Scheduled mails to review"
         />
-        <StatTile label="Finished" value={board.counts.finished} tone="good" caption="Counted on Financial" />
-        <StatTile label="Cancelled" value={board.counts.cancelled} caption="Not counted" />
-      </TileGrid>
+        <StatTile label="Finished" value={board.counts.finished} icon={<CircleCheck size={16} />} tone="green" hint="Counted on Financial" />
+        <StatTile label="Cancelled" value={board.counts.cancelled} icon={<Ban size={16} />} tone="primary" hint="Not counted" />
+      </Box>
 
       {needsAttention > 0 ? (
-        <Panel>
-          <PanelHeader
-            title="Needs your attention"
-            caption="Add the interviews your mail scheduled, tell Flexis how past interviews went, and settle interviews whose application was rejected."
-          />
-          <Stack spacing={1.5}>
+        <SectionCard
+          icon={<BellRing size={16} />}
+          title={
+            <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 1 }}>
+              Needs your attention
+              <ToneChip status={String(needsAttention)} tone="amber" plain />
+            </Box>
+          }
+          description="Add the interviews your mail scheduled, tell Flexis how past interviews went, and settle interviews whose application was rejected."
+        >
+          <Stack spacing={1.25}>
             {board.suggestions.map((suggestion) => (
               <SuggestionCard
                 key={suggestion.id}
@@ -354,164 +451,161 @@ export function JobApplicationInterviewsTab() {
               />
             ))}
             {rejectedPending.map((item) => (
-              <Box
+              <AttentionItem
                 key={`rejected-${item.id}`}
-                sx={{
-                  border: 1,
-                  borderColor: "divider",
-                  borderLeft: "3px solid",
-                  borderLeftColor: "error.main",
-                  borderRadius: 1,
-                  p: 1.5,
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: 1.5,
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                }}
+                tone="red"
+                icon={CalendarX2}
+                overline="Rejection received"
+                actions={
+                  <>
+                    <Button
+                      size="small"
+                      variant="text"
+                      startIcon={<Mail size={14} />}
+                      onClick={() =>
+                        setReading({
+                          mailboxId: item.rejection!.mailboxId,
+                          id: item.rejection!.messageId,
+                          subject: item.rejection!.subject,
+                          from: item.rejection!.from,
+                        })
+                      }
+                    >
+                      Open mail
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      color="inherit"
+                      disabled={keepMutation.isPending}
+                      onClick={() => keepMutation.mutate({ id: item.id, messageId: item.rejection!.messageId })}
+                    >
+                      Keep interview
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="contained"
+                      color="error"
+                      disabled={statusMutation.isPending}
+                      onClick={() => statusMutation.mutate({ id: item.id, status: "cancelled" })}
+                    >
+                      Cancel interview
+                    </Button>
+                  </>
+                }
               >
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography variant="caption" color="error" sx={{ fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.4 }}>
-                    Rejection received
-                  </Typography>
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                    {item.company}
-                    {item.title ? ` — ${item.title}` : ""}
-                    {item.position ? ` · ${item.position}` : ""}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Rejection mail {formatDateTime(item.rejection!.receivedAt, timeZone)}
-                    {item.scheduledAt ? `; the interview (${formatDateTime(item.scheduledAt, timeZone)}) is still Not started` : "; the interview is still Not started"}
-                    . Cancel it, or keep it if the mail is about something else.
-                  </Typography>
-                </Box>
-                <Stack direction="row" sx={{ gap: 1, flexWrap: "wrap", "& .MuiButton-root": { whiteSpace: "nowrap" } }}>
-                  <Button
-                    size="small"
-                    variant="text"
-                    onClick={() =>
-                      setReading({
-                        mailboxId: item.rejection!.mailboxId,
-                        id: item.rejection!.messageId,
-                        subject: item.rejection!.subject,
-                        from: item.rejection!.from,
-                      })
-                    }
-                  >
-                    Open mail
-                  </Button>
-                  <Button
-                    size="small"
-                    variant="text"
-                    color="inherit"
-                    disabled={keepMutation.isPending}
-                    onClick={() => keepMutation.mutate({ id: item.id, messageId: item.rejection!.messageId })}
-                  >
-                    Keep interview
-                  </Button>
-                  <Button
-                    size="small"
-                    variant="contained"
-                    color="error"
-                    disabled={statusMutation.isPending}
-                    onClick={() => statusMutation.mutate({ id: item.id, status: "cancelled" })}
-                  >
-                    Cancel interview
-                  </Button>
-                </Stack>
-              </Box>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                  {item.company}
+                  {item.title ? ` — ${item.title}` : ""}
+                  {item.position ? ` · ${item.position}` : ""}
+                </Typography>
+                <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                  Rejection mail {formatDateTime(item.rejection!.receivedAt, timeZone)}
+                  {item.scheduledAt ? `; the interview (${formatDateTime(item.scheduledAt, timeZone)}) is still Not started` : "; the interview is still Not started"}
+                  . Cancel it, or keep it if the mail is about something else.
+                </Typography>
+              </AttentionItem>
             ))}
             {pastDue.map((item) => (
-              <Box
+              <AttentionItem
                 key={item.id}
-                sx={{
-                  border: 1,
-                  borderColor: "divider",
-                  borderLeft: "3px solid",
-                  borderLeftColor: "warning.main",
-                  borderRadius: 1,
-                  p: 1.5,
-                  display: "flex",
-                  flexWrap: "wrap",
-                  gap: 1.5,
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                }}
+                tone="amber"
+                icon={Hourglass}
+                overline="Needs outcome"
+                actions={
+                  <>
+                    <Button size="small" variant="text" onClick={() => openEdit(item)}>
+                      Reschedule
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      color="inherit"
+                      disabled={statusMutation.isPending}
+                      onClick={() => statusMutation.mutate({ id: item.id, status: "cancelled" })}
+                    >
+                      Cancelled
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="contained"
+                      color="success"
+                      startIcon={<CalendarCheck size={14} />}
+                      disabled={statusMutation.isPending}
+                      onClick={() => statusMutation.mutate({ id: item.id, status: "finished" })}
+                    >
+                      Finished
+                    </Button>
+                  </>
+                }
               >
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                    {item.company}
-                    {item.title ? ` — ${item.title}` : ""}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Was {formatDateTime(item.scheduledAt!, timeZone)}
-                    {item.listingId ? ` · ${item.listingId}` : ""} · {item.profileTitle}. Did it happen?
-                  </Typography>
-                </Box>
-                <Stack direction="row" spacing={1}>
-                  <Button
-                    size="small"
-                    variant="contained"
-                    color="success"
-                    disabled={statusMutation.isPending}
-                    onClick={() => statusMutation.mutate({ id: item.id, status: "finished" })}
-                  >
-                    Finished
-                  </Button>
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    disabled={statusMutation.isPending}
-                    onClick={() => statusMutation.mutate({ id: item.id, status: "cancelled" })}
-                  >
-                    Cancelled
-                  </Button>
-                  <Button size="small" variant="text" onClick={() => openEdit(item)}>
-                    Reschedule
-                  </Button>
-                </Stack>
-              </Box>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                  {item.company}
+                  {item.title ? ` — ${item.title}` : ""}
+                </Typography>
+                <Typography variant="body2" sx={{ color: "text.secondary" }}>
+                  Was {formatDateTime(item.scheduledAt!, timeZone)}
+                  {item.listingId ? ` · ${item.listingId}` : ""} · {item.profileTitle}. Did it happen?
+                </Typography>
+              </AttentionItem>
             ))}
           </Stack>
-        </Panel>
+        </SectionCard>
       ) : null}
 
-      <Panel>
-        <Stack
-          direction={{ xs: "column", md: "row" }}
-          spacing={1.5}
-          sx={{ justifyContent: "space-between", alignItems: { md: "center" }, mb: 2 }}
-        >
-          <ToggleButtonGroup
-            size="small"
-            exclusive
+      <Box>
+        <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", mb: 2 }}>
+          <ViewChips<View>
+            label="Interviews to show"
             value={view}
-            onChange={(_event, next: View | null) => next && setView(next)}
-            sx={{ flexWrap: "wrap" }}
-          >
-            <ToggleButton value="all">All {interviews.length}</ToggleButton>
-            <ToggleButton value="upcoming">Upcoming {interviews.filter((i) => i.status === "not-started" && !i.needsOutcome).length}</ToggleButton>
-            <ToggleButton value="needs-outcome">Needs outcome {pastDue.length}</ToggleButton>
-            <ToggleButton value="finished">Finished {board.counts.finished}</ToggleButton>
-            <ToggleButton value="cancelled">Cancelled {board.counts.cancelled}</ToggleButton>
-          </ToggleButtonGroup>
+            onChange={setView}
+            items={[
+              { value: "all", label: "All", count: interviews.length },
+              { value: "upcoming", label: "Upcoming", tone: "violet", count: interviews.filter((i) => i.status === "not-started" && !i.needsOutcome).length },
+              { value: "needs-outcome", label: "Needs outcome", tone: "amber", count: pastDue.length },
+              { value: "finished", label: "Finished", tone: "green", count: board.counts.finished },
+              { value: "cancelled", label: "Cancelled", tone: "gray", count: board.counts.cancelled },
+            ]}
+          />
           <TextField
             size="small"
             placeholder="Search ID, company, interview…"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            sx={{ minWidth: 260 }}
+            sx={{ width: { xs: "100%", sm: 280 } }}
+            slotProps={{
+              htmlInput: { "aria-label": "Search interviews" },
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <Search size={16} />
+                  </InputAdornment>
+                ),
+              },
+            }}
           />
-        </Stack>
+        </Box>
         {shown.length === 0 ? (
-          <Typography variant="body2" color="text.secondary" sx={{ py: 3, textAlign: "center" }}>
-            {interviews.length === 0
-              ? "No interviews yet. Add one, or add a scheduled mail from the list above when it arrives."
-              : "No interviews match this view."}
-          </Typography>
+          <DataTableFrame>
+            {interviews.length === 0 ? (
+              <EmptyState
+                icon={CalendarPlus}
+                title="No interviews yet"
+                description="Add one, or add a scheduled mail from the list above when it arrives."
+                action={
+                  <Button variant="contained" startIcon={<Plus size={16} />} onClick={openNew} disabled={board.profiles.length === 0}>
+                    Add interview
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState compact animated={false} icon={SearchX} title="No interviews match this view" description="Try another view or search." />
+            )}
+          </DataTableFrame>
         ) : (
-          <TableContainer>
-            <Table size="small">
+          <DataTableFrame maxHeight="calc(100vh - 220px)">
+
+            <Table size="small" sx={{ minWidth: 980 }}>
               <TableHead>
                 <TableRow>
                   <TableCell align="left">When</TableCell>
@@ -521,7 +615,9 @@ export function JobApplicationInterviewsTab() {
                   <TableCell align="left">Profile</TableCell>
                   <TableCell align="left">Status</TableCell>
                   <TableCell align="left">Source</TableCell>
-                  <TableCell align="right" />
+                  <TableCell align="right" sx={{ width: 56 }}>
+                    <Box component="span" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Actions</Box>
+                  </TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -530,12 +626,12 @@ export function JobApplicationInterviewsTab() {
                     <TableCell align="left" sx={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
                       {item.scheduledAt ? formatDateTime(item.scheduledAt, timeZone) : <Muted>No time set</Muted>}
                       {item.scheduledAt && item.status === "not-started" && !item.needsOutcome && Date.parse(item.scheduledAt) > now ? (
-                        <Typography variant="caption" color="text.secondary" component="div">
+                        <Typography variant="caption" color="textSecondary" component="div">
                           {item.durationMinutes} min
                         </Typography>
                       ) : null}
                     </TableCell>
-                    <TableCell align="left" sx={{ whiteSpace: "nowrap", fontWeight: 600 }}>
+                    <TableCell align="left" sx={{ whiteSpace: "nowrap", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
                       {item.listingId || <Muted>—</Muted>}
                       {item.resumeUrl ? (
                         <Link
@@ -543,15 +639,16 @@ export function JobApplicationInterviewsTab() {
                           target="_blank"
                           rel="noreferrer"
                           underline="hover"
-                          sx={{ display: "block", fontSize: 12, fontWeight: 400 }}
+                          sx={{ display: "flex", alignItems: "center", gap: 0.4, fontSize: 12, fontWeight: 550, mt: 0.25 }}
                         >
+                          <FileText size={12} />
                           Resume
                         </Link>
                       ) : null}
                     </TableCell>
                     <TableCell align="left" sx={{ minWidth: 200 }}>
                       {item.link ? (
-                        <Link href={item.link} target="_blank" rel="noreferrer" underline="hover" sx={{ fontWeight: 600 }}>
+                        <Link href={item.link} target="_blank" rel="noreferrer" underline="hover" sx={{ fontWeight: 600, color: "text.primary" }}>
                           {item.company}
                         </Link>
                       ) : (
@@ -559,11 +656,11 @@ export function JobApplicationInterviewsTab() {
                           {item.company}
                         </Box>
                       )}
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" sx={{ color: "text.secondary", fontSize: 13 }}>
                         {item.position || "—"}
                       </Typography>
                       {item.listingKey && !item.linked ? (
-                        <Typography variant="caption" color="warning.main">
+                        <Typography variant="caption" component="div" sx={{ color: "warning.main", fontWeight: 550 }}>
                           No longer on the profile sheet
                         </Typography>
                       ) : null}
@@ -571,9 +668,11 @@ export function JobApplicationInterviewsTab() {
                     <TableCell align="left" sx={{ minWidth: 160 }}>
                       {item.title || <Muted>—</Muted>}
                       {item.notes ? (
-                        <Typography variant="caption" color="text.secondary" component="div" sx={{ maxWidth: 260 }} noWrap title={item.notes}>
-                          {item.notes}
-                        </Typography>
+                        <Tooltip title={item.notes}>
+                          <Typography variant="caption" color="textSecondary" component="div" sx={{ maxWidth: 260 }} noWrap>
+                            {item.notes}
+                          </Typography>
+                        </Tooltip>
                       ) : null}
                     </TableCell>
                     <TableCell align="left">{item.profileTitle}</TableCell>
@@ -587,6 +686,7 @@ export function JobApplicationInterviewsTab() {
                           statusMutation.mutate({ id: item.id, status: event.target.value as InterviewStatus })
                         }
                         renderValue={(value) => <StatusChip status={value as InterviewStatus} />}
+                        sx={{ "& .MuiSelect-select": { py: 0.25, display: "flex", alignItems: "center" } }}
                         inputProps={{ "aria-label": `Status of ${item.company} interview` }}
                       >
                         <MenuItem value="not-started">Not started</MenuItem>
@@ -594,7 +694,7 @@ export function JobApplicationInterviewsTab() {
                         <MenuItem value="cancelled">Cancelled</MenuItem>
                       </Select>
                       {item.needsOutcome ? (
-                        <Typography variant="caption" color="warning.main" component="div">
+                        <Typography variant="caption" component="div" sx={{ color: "warning.main", fontWeight: 550, mt: 0.25 }}>
                           Time passed
                         </Typography>
                       ) : null}
@@ -611,7 +711,7 @@ export function JobApplicationInterviewsTab() {
                               from: item.rejection!.from,
                             })
                           }
-                          sx={{ display: "block", fontSize: 12, color: "error.main", fontWeight: 600, textAlign: "left" }}
+                          sx={{ display: "block", fontSize: 12, color: "error.main", fontWeight: 600, textAlign: "left", mt: 0.25 }}
                         >
                           Rejected {formatDateTime(item.rejection.receivedAt, timeZone)}
                         </Link>
@@ -624,7 +724,9 @@ export function JobApplicationInterviewsTab() {
                           type="button"
                           underline="hover"
                           onClick={() => setReading({ mailboxId: item.mailConnectionId!, id: item.messageId })}
+                          sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, fontSize: 13 }}
                         >
+                          <Mail size={13} />
                           Mail
                         </Link>
                       ) : (
@@ -632,20 +734,21 @@ export function JobApplicationInterviewsTab() {
                       )}
                     </TableCell>
                     <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                      <Button size="small" variant="text" onClick={() => openEdit(item)}>
-                        Edit
-                      </Button>
-                      <Button size="small" variant="text" color="error" onClick={() => setToDelete(item)}>
-                        Delete
-                      </Button>
+                      <RowActionsMenu
+                        label={`Actions for ${item.company} interview`}
+                        actions={[
+                          { id: "edit", label: "Edit", icon: Pencil, onSelect: () => openEdit(item) },
+                          { id: "delete", label: "Delete", icon: Trash2, danger: true, onSelect: () => setToDelete(item) },
+                        ]}
+                      />
                     </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
-          </TableContainer>
+          </DataTableFrame>
         )}
-      </Panel>
+      </Box>
 
       {draft ? (
         <InterviewDialog
@@ -665,29 +768,22 @@ export function JobApplicationInterviewsTab() {
         />
       ) : null}
 
-      <Dialog open={toDelete !== null} onClose={() => setToDelete(null)}>
-        <DialogTitle>Delete this interview?</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2">
+      <ConfirmDialog
+        open={toDelete !== null}
+        title="Delete this interview?"
+        description={
+          <>
             {toDelete?.company}
             {toDelete?.title ? ` — ${toDelete.title}` : ""}. If it was finished, Financial stops counting it. To keep a
             record without counting it, set its status to Cancelled instead.
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button variant="text" onClick={() => setToDelete(null)}>
-            Keep
-          </Button>
-          <Button
-            variant="contained"
-            color="error"
-            loading={deleteMutation.isPending}
-            onClick={() => toDelete && deleteMutation.mutate(toDelete.id)}
-          >
-            Delete
-          </Button>
-        </DialogActions>
-      </Dialog>
+          </>
+        }
+        cancelLabel="Keep"
+        confirmLabel="Delete interview"
+        pending={deleteMutation.isPending}
+        onClose={() => setToDelete(null)}
+        onConfirm={() => toDelete && deleteMutation.mutate(toDelete.id)}
+      />
 
       <MailReaderDrawer target={reading} onClose={() => setReading(null)} />
     </Stack>
@@ -721,26 +817,35 @@ function SuggestionCard({
     suggestion.title,
     suggestion.scheduledAt ? formatDateTime(suggestion.scheduledAt, timeZone) : null,
   ].filter(Boolean);
+  const theme = useTheme();
+  const colors = statusColors("violet", theme.palette.mode);
   return (
     <Box
       sx={{
-        border: 1,
-        borderColor: "divider",
-        borderLeft: "3px solid",
-        borderLeftColor: "primary.main",
-        borderRadius: 1,
-        p: 1.5,
+        position: "relative",
+        border: `1px solid ${theme.palette.divider}`,
+        borderRadius: "10px",
+        p: "14px 16px 14px 18px",
+        overflow: "hidden",
+        bgcolor: alpha(colors.solid, theme.palette.mode === "dark" ? 0.04 : 0.02),
+        "&::before": { content: '""', position: "absolute", left: 0, top: 0, bottom: 0, width: 3, bgcolor: colors.solid },
       }}
     >
-      <Stack direction={{ xs: "column", md: "row" }} spacing={1.5} sx={{ justifyContent: "space-between" }}>
-        <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Typography variant="caption" color="primary" sx={{ fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.4 }}>
+      <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ justifyContent: "space-between" }}>
+        <Box sx={{ minWidth: 0, flex: 1, display: "flex", gap: 1.5 }}>
+          <Box sx={{ width: 30, height: 30, borderRadius: "8px", display: "grid", placeItems: "center", flexShrink: 0, color: colors.fg, bgcolor: colors.bg }}>
+            <CalendarPlus size={16} />
+          </Box>
+          <Box sx={{ minWidth: 0, flex: 1 }}>
+          <Typography variant="overline" component="div" sx={{ color: colors.fg, lineHeight: "16px", mb: 0.25 }}>
             Interview scheduled by mail
           </Typography>
-          <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap title={suggestion.subject}>
-            {suggestion.subject || "(no subject)"}
-          </Typography>
-          <Typography variant="body2" color="text.secondary" noWrap>
+          <Tooltip title={suggestion.subject}>
+            <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
+              {suggestion.subject || "(no subject)"}
+            </Typography>
+          </Tooltip>
+          <Typography variant="body2" color="textSecondary" noWrap>
             {suggestion.from}
             {suggestion.receivedAt ? ` · received ${formatDateTime(suggestion.receivedAt, timeZone)}` : ""}
           </Typography>
@@ -759,6 +864,7 @@ function SuggestionCard({
               interview, or add it as another round.
             </Alert>
           ) : null}
+          </Box>
         </Box>
         <Stack spacing={1} sx={{ minWidth: { md: 340 }, maxWidth: { md: 420 } }}>
           <FormControl size="small" fullWidth>
@@ -789,7 +895,7 @@ function SuggestionCard({
             direction="row"
             sx={{ justifyContent: "flex-end", flexWrap: "wrap", gap: 1, "& .MuiButton-root": { whiteSpace: "nowrap" } }}
           >
-            <Button size="small" variant="text" onClick={onOpenMail}>
+            <Button size="small" variant="text" startIcon={<Mail size={14} />} onClick={onOpenMail}>
               Open mail
             </Button>
             <Button size="small" variant="text" color="inherit" disabled={busy} onClick={onDismiss}>
@@ -879,9 +985,15 @@ function InterviewDialog({
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{draft.id ? "Edit interview" : draft.suggestionId ? "Add interview from mail" : "Add interview"}</DialogTitle>
+      <DialogHeading
+        icon={draft.id ? Pencil : CalendarPlus}
+        title={draft.id ? "Edit interview" : draft.suggestionId ? "Add interview from mail" : "Add interview"}
+        description="Only finished interviews count on Financial and invoices."
+        onClose={onClose}
+        closeDisabled={save.isPending}
+      />
       <DialogContent>
-        <Stack spacing={2} sx={{ pt: 1 }}>
+        <Stack spacing={2} sx={{ pt: 1.5 }}>
           {error ? <Alert severity="error">{error}</Alert> : null}
           <FormControl size="small" fullWidth>
             <InputLabel id="interview-profile">Profile</InputLabel>
@@ -926,7 +1038,7 @@ function InterviewDialog({
                       {row.listingId ? `${row.listingId} · ` : ""}
                       {row.company}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" color="textSecondary">
                       {row.position || "—"}
                       {row.status ? ` · ${row.status}` : ""}
                       {row.tab ? ` · ${row.tab}` : ""}
@@ -1002,7 +1114,7 @@ function InterviewDialog({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button variant="text" onClick={onClose}>
+        <Button variant="text" color="inherit" onClick={onClose}>
           Cancel
         </Button>
         <Button variant="contained" loading={save.isPending} onClick={() => save.mutate()}>

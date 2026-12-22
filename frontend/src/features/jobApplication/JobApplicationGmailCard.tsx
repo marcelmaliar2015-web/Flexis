@@ -1,15 +1,11 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
-import CircularProgress from "@mui/material/CircularProgress";
 import Link from "@mui/material/Link";
-import List from "@mui/material/List";
-import ListItem from "@mui/material/ListItem";
-import ListItemText from "@mui/material/ListItemText";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
+import { alpha, useTheme } from "@mui/material/styles";
+import { Check, CircleCheck, Copy, Mail, Unplug } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
@@ -23,13 +19,9 @@ import { usePermissions } from "@/shared/auth/AuthProvider";
 import { appPaths } from "@/shared/config/paths";
 import { GoogleFallbackClientsPanel } from "@/features/jobApplication/GoogleFallbackClientsPanel";
 import { refreshJobApplicationWorkspace } from "@/features/jobApplication/refreshWorkspace";
-
-const Panel = styled(Box)(({ theme }) => ({
-  border: `1px solid ${theme.palette.divider}`,
-  backgroundColor: theme.palette.background.paper,
-  borderRadius: theme.shape.borderRadius,
-  padding: theme.spacing(3.5),
-}));
+import { ConfirmDialog, GroupLabel } from "@/features/jobApplication/jobApplicationUi";
+import { userFacingError } from "@/shared/api/errors";
+import { CardSkeleton, SectionCard, StatusChip } from "@/ui/page";
 
 function copyText(value: string): Promise<void> {
   if (navigator.clipboard?.writeText) {
@@ -76,6 +68,7 @@ function googleNotice(result: string | null): { severity: "success" | "info" | "
 }
 
 export function JobApplicationGmailCard() {
+  const theme = useTheme();
   const permissions = usePermissions();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -127,38 +120,61 @@ export function JobApplicationGmailCard() {
   });
 
   const status = connectionQuery.data;
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
   return (
     <Stack spacing={2}>
-      {notice ? <Alert severity={notice.severity}>{notice.text}</Alert> : null}
-      <Panel>
-        {connectionQuery.isPending && !status ? (
-          <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
-            <CircularProgress />
-          </Box>
-        ) : (
-          <Stack spacing={2.5}>
-            <Stack
-              direction="row"
-              spacing={2}
-              sx={{ alignItems: "flex-start", justifyContent: "space-between" }}
-            >
-              <Stack spacing={1}>
-                <Typography variant="h6" component="h2">
-                  Gmail
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  The same Google consent covers Sheets and Drive. Flexis keeps its files under
-                  Flexis / Job Application / Profiles and Sources. Drive access stays limited to
-                  files this app creates or you open with Flexis.
-                </Typography>
-              </Stack>
+      {notice ? (
+        <Alert severity={notice.severity} onClose={() => setNotice(null)}>
+          {notice.text}
+        </Alert>
+      ) : null}
+      {connectionQuery.isPending && !status ? (
+        <CardSkeleton lines={4} />
+      ) : (
+        <SectionCard
+          icon={<Mail size={17} />}
+          title="Gmail"
+          description="The same Google consent covers Sheets and Drive. Flexis keeps its files under Flexis / Job Application / Profiles and Sources. Drive access stays limited to files this app creates or you open with Flexis."
+          actions={status?.connected ? <StatusChip status="Connected" tone="green" /> : <StatusChip status="Not connected" tone="gray" />}
+          footer={
+            <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", justifyContent: "flex-end" }}>
               {status?.connected ? (
-                <Chip color="success" label="Connected" />
-              ) : (
-                <Chip label="Not connected" />
-              )}
-            </Stack>
+                <Button
+                  variant="outlined"
+                  color="error"
+                  startIcon={<Unplug size={15} />}
+                  disabled={disconnectMutation.isPending}
+                  loading={disconnectMutation.isPending}
+                  onClick={() => setConfirmDisconnect(true)}
+                >
+                  Disconnect
+                </Button>
+              ) : null}
+              <Button
+                variant="outlined"
+                startIcon={<Copy size={15} />}
+                disabled={!status?.configured || status.connected || copyUrlMutation.isPending}
+                loading={copyUrlMutation.isPending}
+                onClick={() => copyUrlMutation.mutate()}
+              >
+                Copy URL
+              </Button>
+              <Button
+                startIcon={<Mail size={15} />}
+                disabled={!status?.configured || status.connected || connectMutation.isPending}
+                loading={connectMutation.isPending}
+                onClick={() => connectMutation.mutate()}
+              >
+                Connect Gmail
+              </Button>
+            </Box>
+          }
+        >
+          <Stack spacing={2.5}>
+            {connectionQuery.isError && !status ? (
+              <Alert severity="error">{userFacingError(connectionQuery.error) ?? "Could not load the Gmail connection."}</Alert>
+            ) : null}
             {status && !status.configured ? (
               <Alert severity="info">
                 An Admin of your group must save the Google Cloud client in Settings → Group first. That
@@ -175,7 +191,17 @@ export function JobApplicationGmailCard() {
               </Alert>
             ) : null}
             {status?.connected && status.googleEmail ? (
-              <Typography variant="body2">{status.googleEmail}</Typography>
+              <Box sx={(theme) => ({ display: "flex", alignItems: "center", gap: 1.25, p: 1.5, borderRadius: "10px", bgcolor: theme.palette.surface.subtle, border: `1px solid ${theme.palette.divider}`, minWidth: 0 })}>
+                <Box sx={(theme) => ({ width: 32, height: 32, borderRadius: "50%", display: "grid", placeItems: "center", flexShrink: 0, color: "success.main", bgcolor: alpha(theme.palette.success.main, 0.12) })}>
+                  <CircleCheck size={16} />
+                </Box>
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography sx={{ fontSize: 12, color: "text.secondary", fontWeight: 550 }}>Connected account</Typography>
+                  <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
+                    {status.googleEmail}
+                  </Typography>
+                </Box>
+              </Box>
             ) : null}
             {status?.connected ? (
               <GoogleFallbackClientsPanel
@@ -183,43 +209,31 @@ export function JobApplicationGmailCard() {
                 googleEmail={status.googleEmail}
               />
             ) : null}
-            <List disablePadding>
-              {(status?.capabilities ?? []).map((capability) => (
-                <ListItem key={capability} disableGutters>
-                  <ListItemText primary={capability} />
-                </ListItem>
-              ))}
-            </List>
-            <Stack direction="row" spacing={1}>
-              <Button
-                disabled={!status?.configured || status.connected || connectMutation.isPending}
-                loading={connectMutation.isPending}
-                onClick={() => connectMutation.mutate()}
-              >
-                Connect Gmail
-              </Button>
-              <Button
-                variant="outlined"
-                disabled={!status?.configured || status.connected || copyUrlMutation.isPending}
-                loading={copyUrlMutation.isPending}
-                onClick={() => copyUrlMutation.mutate()}
-              >
-                Copy URL
-              </Button>
-              {status?.connected ? (
-                <Button
-                  variant="outlined"
-                  disabled={disconnectMutation.isPending}
-                  loading={disconnectMutation.isPending}
-                  onClick={() => disconnectMutation.mutate()}
-                >
-                  Disconnect
-                </Button>
-              ) : null}
-            </Stack>
+            {(status?.capabilities ?? []).length > 0 ? (
+              <Box>
+                <GroupLabel>What Flexis can do</GroupLabel>
+                <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none", display: "grid", gap: 1 }}>
+                  {(status?.capabilities ?? []).map((capability) => (
+                    <Box component="li" key={capability} sx={{ display: "flex", alignItems: "flex-start", gap: 1, fontSize: 14 }}>
+                      <Check size={16} style={{ flexShrink: 0, marginTop: 2 }} color={theme.palette.success.main} aria-hidden />
+                      {capability}
+                    </Box>
+                  ))}
+                </Box>
+              </Box>
+            ) : null}
           </Stack>
-        )}
-      </Panel>
+        </SectionCard>
+      )}
+      <ConfirmDialog
+        open={confirmDisconnect}
+        title="Disconnect Gmail?"
+        description="Flexis stops reading mail and editing your sheets until you connect again. Your sheets and data stay."
+        confirmLabel="Disconnect Gmail"
+        pending={disconnectMutation.isPending}
+        onClose={() => setConfirmDisconnect(false)}
+        onConfirm={() => disconnectMutation.mutate(undefined, { onSettled: () => setConfirmDisconnect(false) })}
+      />
     </Stack>
   );
 }

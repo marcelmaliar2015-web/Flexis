@@ -1,19 +1,13 @@
 import Box from "@mui/material/Box";
-import Container from "@mui/material/Container";
-import Stack from "@mui/material/Stack";
-import Tab from "@mui/material/Tab";
-import Tabs from "@mui/material/Tabs";
-import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
+import { keyframes } from "@mui/material/styles";
 import { useEffect, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { appPaths } from "@/shared/config/paths";
+import { getInterviews, interviewsQueryKey } from "@/shared/api/interviews";
 import { JobApplicationFinancialTab } from "@/features/jobApplication/JobApplicationFinancialTab";
 import { JobApplicationApplicationsTab } from "@/features/jobApplication/JobApplicationApplicationsTab";
 import { JobApplicationInterviewsTab } from "@/features/jobApplication/JobApplicationInterviewsTab";
-import { getInterviews, interviewsQueryKey } from "@/shared/api/interviews";
-import { useQuery } from "@tanstack/react-query";
-import Badge from "@mui/material/Badge";
 import { JobApplicationOperationsTab } from "@/features/jobApplication/JobApplicationOperationsTab";
 import { JobApplicationProfilesTab } from "@/features/jobApplication/JobApplicationProfilesTab";
 import { JobApplicationResumeTab } from "@/features/jobApplication/JobApplicationResumeTab";
@@ -22,15 +16,19 @@ import { JobApplicationSearchTab } from "@/features/jobApplication/JobApplicatio
 import { PipelineBulkProgress } from "@/features/jobApplication/PipelineBulkProgress";
 import { usePipelineBulkRunState } from "@/app/providers/PipelineBulkRunProvider";
 import { useResumeRuns } from "@/features/jobApplication/useResumeRuns";
-import { BusyLabel } from "@/shared/ui/BusyLabel";
+import { PageContainer, PageHeader, PageStagger, PageTabs, type PageTab } from "@/ui/page";
+import { reducedMotionQuery } from "@/ui/motion";
 
-const AccentRule = styled("span")(({ theme }) => ({
-  display: "block",
-  width: 40,
-  height: 2,
-  marginTop: theme.spacing(1.5),
-  backgroundColor: theme.palette.secondary.main,
-}));
+// Tab content cross-fades in (fast). Panels stay mounted once visited, so the fade restarts each time a
+// hidden panel becomes visible again without losing its state.
+const panelFade = keyframes`
+  from { opacity: 0; }
+  to { opacity: 1; }
+`;
+const panelSx = {
+  animation: `${panelFade} 140ms cubic-bezier(.2,.8,.2,1)`,
+  [reducedMotionQuery]: { animation: `${panelFade} 120ms linear` },
+};
 
 type JobApplicationTab =
   | "operations"
@@ -96,123 +94,109 @@ function JobApplicationWorkspace() {
     (interviewsQuery.data?.counts.needsOutcome ?? 0) +
     (interviewsQuery.data?.counts.rejected ?? 0);
 
+  const changeTab = (value: JobApplicationTab) => {
+    setTab(value);
+    // Keep the tab in the URL so a refresh (or a shared link) reopens the same tab.
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value === "operations") {
+          next.delete("tab");
+        } else {
+          next.set("tab", value);
+        }
+        return next;
+      },
+      { replace: true },
+    );
+    if (value !== "operations") {
+      setVisited((current) => ({ ...current, [value]: true }));
+    }
+  };
+
+  const tabs: PageTab<JobApplicationTab>[] = [
+    {
+      value: "operations",
+      label: "Pipeline",
+      busy: bulkRun.running || resumeRuns.running,
+      busyLabel: bulkRun.running ? "Pipeline run in progress" : "Resume generation in progress",
+    },
+    { value: "applications", label: "Applications" },
+    {
+      value: "interviews",
+      label: "Interviews",
+      count: interviewAttention > 0 ? interviewAttention : undefined,
+      countTone: "attention",
+    },
+    { value: "profiles", label: "Profiles" },
+    { value: "resume", label: "Resume" },
+    { value: "sources", label: "Sources" },
+    { value: "search", label: "Search" },
+    { value: "financial", label: "Financial" },
+  ];
+
+  const panel = (value: JobApplicationTab) => ({
+    role: "tabpanel" as const,
+    id: `tabpanel-${value}`,
+    "aria-labelledby": `tab-${value}`,
+    hidden: tab !== value,
+    sx: panelSx,
+  });
+
   return (
-    <Box sx={{ py: { xs: 4, md: 6 } }}>
-      <Container maxWidth="xl">
-        <Stack spacing={3}>
-          <Stack spacing={1}>
-            <Typography variant="overline" color="secondary">
-              Job Application
-            </Typography>
-            <Typography variant="h4" component="h1">
-              Workspace
-            </Typography>
-            <AccentRule />
-          </Stack>
-
-          {bulkRun.session ? <PipelineBulkProgress session={bulkRun.session} /> : null}
-
-          <Tabs
-            value={tab}
-            onChange={(_event, value: JobApplicationTab) => {
-              setTab(value);
-              // Keep the tab in the URL so a refresh (or a shared link) reopens the same tab.
-              setSearchParams(
-                (current) => {
-                  const next = new URLSearchParams(current);
-                  if (value === "operations") {
-                    next.delete("tab");
-                  } else {
-                    next.set("tab", value);
-                  }
-                  return next;
-                },
-                { replace: true },
-              );
-              if (
-                value === "profiles"
-                || value === "sources"
-                || value === "search"
-                || value === "applications"
-                || value === "interviews"
-                || value === "financial"
-                || value === "resume"
-              ) {
-                setVisited((current) => ({ ...current, [value]: true }));
-              }
-            }}
-          >
-            <Tab
-              label={
-                <BusyLabel
-                  label="Operations"
-                  busy={bulkRun.running || resumeRuns.running}
-                  busyTitle={bulkRun.running ? "Pipeline run in progress" : "Resume generation in progress"}
-                />
-              }
-              value="operations"
-            />
-            <Tab label="Profiles" value="profiles" />
-            <Tab label="Sources" value="sources" />
-            <Tab label="Search" value="search" />
-            <Tab label="Applications" value="applications" />
-            <Tab
-              label={
-                <Badge
-                  color="warning"
-                  badgeContent={interviewAttention}
-                  invisible={interviewAttention === 0}
-                  sx={{ pr: interviewAttention > 0 ? 1.5 : 0, "& .MuiBadge-badge": { right: -4, top: 2 } }}
-                >
-                  Interviews
-                </Badge>
-              }
-              value="interviews"
-              aria-label={interviewAttention > 0 ? `Interviews, ${interviewAttention} need attention` : "Interviews"}
-            />
-            <Tab label="Financial" value="financial" />
-            <Tab label="Resume generation" value="resume" />
-          </Tabs>
-          <Box role="tabpanel" hidden={tab !== "operations"}>
+    <PageContainer>
+      <PageStagger id="job-application">
+        <PageHeader
+          title="Job Application"
+          description="Run the pipeline, track applications and interviews, and manage profiles, sources and resumes."
+        />
+        <Box>
+          {bulkRun.session ? (
+            <Box sx={{ mb: 3 }}>
+              <PipelineBulkProgress session={bulkRun.session} />
+            </Box>
+          ) : null}
+          <PageTabs tabs={tabs} value={tab} onChange={changeTab} aria-label="Job Application sections" />
+          <Box {...panel("operations")}>
             <JobApplicationOperationsTab bulkRun={bulkRun} resumeRuns={resumeRuns} />
           </Box>
           {tab === "profiles" || visited.profiles ? (
-            <Box role="tabpanel" hidden={tab !== "profiles"}>
+            <Box {...panel("profiles")}>
               <JobApplicationProfilesTab />
             </Box>
           ) : null}
           {tab === "sources" || visited.sources ? (
-            <Box role="tabpanel" hidden={tab !== "sources"}>
+            <Box {...panel("sources")}>
               <JobApplicationSourcesTab />
             </Box>
           ) : null}
           {tab === "search" || visited.search ? (
-            <Box role="tabpanel" hidden={tab !== "search"}>
+            <Box {...panel("search")}>
               <JobApplicationSearchTab />
             </Box>
           ) : null}
           {tab === "applications" || visited.applications ? (
-            <Box role="tabpanel" hidden={tab !== "applications"}>
+            <Box {...panel("applications")}>
               <JobApplicationApplicationsTab />
             </Box>
           ) : null}
           {tab === "interviews" || visited.interviews ? (
-            <Box role="tabpanel" hidden={tab !== "interviews"}>
+            <Box {...panel("interviews")}>
               <JobApplicationInterviewsTab />
             </Box>
           ) : null}
           {tab === "financial" || visited.financial ? (
-            <Box role="tabpanel" hidden={tab !== "financial"}>
+            <Box {...panel("financial")}>
               <JobApplicationFinancialTab />
             </Box>
           ) : null}
           {tab === "resume" || visited.resume ? (
-            <Box role="tabpanel" hidden={tab !== "resume"}>
+            <Box {...panel("resume")}>
               <JobApplicationResumeTab />
             </Box>
           ) : null}
-        </Stack>
-      </Container>
-    </Box>
+        </Box>
+      </PageStagger>
+    </PageContainer>
   );
 }

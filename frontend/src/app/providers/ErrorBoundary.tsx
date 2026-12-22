@@ -1,21 +1,35 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import Box from "@mui/material/Box";
-import Typography from "@mui/material/Typography";
+import Button from "@mui/material/Button";
+import { RotateCw } from "lucide-react";
 import { reportIssue } from "@/shared/notifications/issueStore";
+import { ErrorState } from "@/ui/page/ErrorState";
 
 type ErrorBoundaryProps = {
   children: ReactNode;
+  /** Smaller layout for a boundary around one page instead of the whole app. */
+  compact?: boolean;
+  /** Changing this (e.g. the pathname) clears the error, so navigating away recovers. */
+  resetKey?: string;
 };
 
 type ErrorBoundaryState = {
-  broken: boolean;
+  error: Error | null;
+  resetKey?: string;
 };
 
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { broken: false };
+  state: ErrorBoundaryState = { error: null, resetKey: this.props.resetKey };
 
-  static getDerivedStateFromError(): ErrorBoundaryState {
-    return { broken: true };
+  static getDerivedStateFromError(error: Error): Partial<ErrorBoundaryState> {
+    return { error };
+  }
+
+  static getDerivedStateFromProps(props: ErrorBoundaryProps, state: ErrorBoundaryState): Partial<ErrorBoundaryState> | null {
+    if (props.resetKey !== state.resetKey) {
+      return { error: null, resetKey: props.resetKey };
+    }
+    return null;
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
@@ -28,16 +42,43 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   render() {
-    if (this.state.broken) {
-      return (
-        <Box sx={{ p: 3 }}>
-          <Typography variant="body2" color="text.secondary">
-            Something broke. Open Issues in the header for details.
-          </Typography>
-        </Box>
-      );
+    const { error } = this.state;
+    if (error) {
+      return <CrashScreen error={error} compact={this.props.compact} onRetry={() => this.setState({ error: null })} />;
     }
 
     return this.props.children;
   }
+}
+
+export function CrashScreen({ error, compact = false, onRetry, showReload = true }: { error: unknown; compact?: boolean; onRetry?: () => void; showReload?: boolean }) {
+  const detail = error instanceof Error ? [error.message, error.stack].filter(Boolean).join("\n\n") : String(error ?? "");
+  return (
+    <Box
+      sx={{
+        minHeight: compact ? 360 : "100dvh",
+        display: "grid",
+        placeItems: "center",
+        px: 2,
+        bgcolor: compact ? "transparent" : "background.default",
+        color: "text.primary",
+      }}
+    >
+      <Box sx={{ maxWidth: 560, width: "100%" }}>
+        <ErrorState
+          title="This screen ran into a problem"
+          message="Flexis hit an unexpected error while showing this page. Your data is safe. Try again, or reload if it keeps happening."
+          onRetry={onRetry}
+          detail={detail || undefined}
+        />
+        {showReload ? (
+        <Box sx={{ display: "flex", justifyContent: "center", mt: -2 }}>
+          <Button variant="text" size="small" startIcon={<RotateCw size={14} />} onClick={() => window.location.reload()} sx={{ color: "text.secondary" }}>
+            Reload page
+          </Button>
+        </Box>
+        ) : null}
+      </Box>
+    </Box>
+  );
 }

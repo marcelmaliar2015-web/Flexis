@@ -12,12 +12,23 @@ import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { styled } from "@mui/material/styles";
+import { Info, RotateCcw } from "lucide-react";
 import type { JobrightFilters } from "@/shared/types/jobright";
 
 const Group = styled(Box)(({ theme }) => ({
   border: `1px solid ${theme.palette.divider}`,
-  borderRadius: theme.shape.borderRadius,
-  padding: theme.spacing(2),
+  borderRadius: 12,
+  padding: theme.spacing(2, 2.5),
+  backgroundColor: theme.palette.background.paper,
+}));
+
+const GroupTitle = styled(Typography)(({ theme }) => ({
+  fontSize: 12,
+  lineHeight: "16px",
+  fontWeight: 600,
+  letterSpacing: "0.06em",
+  textTransform: "uppercase",
+  color: theme.palette.text.secondary,
 }));
 
 function postedLabel(hours: number): string {
@@ -136,7 +147,7 @@ export function JobrightFiltersSection({
           <Stack spacing={0}>
             <Typography variant="body2">{label}</Typography>
             {hint ? (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="textSecondary">
                 {hint}
               </Typography>
             ) : null}
@@ -148,14 +159,14 @@ export function JobrightFiltersSection({
 
   return (
     <Stack spacing={2}>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" color="textSecondary">
         Flexis checks every job against these filters before adding it. Jobs that don't pass are skipped and counted in
         the run result. Words match whole words and ignore case ("EU" does not match "Europe"; "C++" and ".NET" work).
       </Typography>
 
       <Group>
         <Stack spacing={2}>
-          <Typography variant="subtitle2">Basic filters</Typography>
+          <GroupTitle>Basic filters</GroupTitle>
           <Stack direction={{ xs: "column", md: "row" }} spacing={2} sx={{ alignItems: { md: "center" } }}>
             <FormControlLabel
               disabled={disabled}
@@ -186,8 +197,8 @@ export function JobrightFiltersSection({
             disabled={disabled}
           />
           <Stack spacing={0.5}>
-            <Typography variant="body2" color="text.secondary">
-              Skip jobs that jobright marks as:
+            <Typography variant="body2" sx={{ fontWeight: 550 }}>
+              Skip jobs that jobright marks as
             </Typography>
             <Stack direction={{ xs: "column", sm: "row" }} sx={{ flexWrap: "wrap", columnGap: 3 }}>
               {check("skipNoH1b", "No H1B", "The company does not sponsor H1B")}
@@ -219,8 +230,8 @@ export function JobrightFiltersSection({
             }
             label={
               <Stack spacing={0}>
-                <Typography variant="subtitle2">Advanced auto check</Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="body2" sx={{ fontWeight: 650 }}>Advanced auto check</Typography>
+                <Typography variant="caption" color="textSecondary">
                   Extra checks on the title, JD, company and link, and at most one job per company.
                 </Typography>
               </Stack>
@@ -270,7 +281,7 @@ export function JobrightFiltersSection({
                   label={
                     <Stack spacing={0}>
                       <Typography variant="body2">One job per company</Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" color="textSecondary">
                         Skips a company that was added to the tab recently, and adds only one job per company in a run.
                       </Typography>
                     </Stack>
@@ -307,7 +318,7 @@ export function JobrightFiltersSection({
                   />
                 ) : null}
               </Stack>
-              <Alert severity="info" variant="outlined">
+              <Alert severity="info" icon={<Info size={18} />}>
                 The advanced check only decides which new jobs are added. It never deletes or changes rows already in
                 your sheet.
               </Alert>
@@ -316,10 +327,8 @@ export function JobrightFiltersSection({
         </Stack>
       </Group>
 
-
-
       <Box>
-        <Button variant="text" size="small" disabled={disabled} onClick={() =>
+        <Button variant="text" size="small" color="inherit" startIcon={<RotateCcw size={14} />} sx={{ color: "text.secondary" }} disabled={disabled} onClick={() =>
             // Order and fetch history are fetch settings (Automation → Sources), so a reset keeps them.
             onChange({
               ...defaults,

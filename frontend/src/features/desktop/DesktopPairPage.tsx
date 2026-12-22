@@ -57,7 +57,7 @@ export function DesktopPairPage() {
             <Typography variant="h4" component="h1">
               Sign in a device
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               Approve only if this request comes from a computer you are setting up right now. The device will be able to
               receive your Mail Check notifications, and nothing else. You can sign it out at any time in Settings → Devices.
             </Typography>
@@ -113,13 +113,13 @@ export function DesktopPairPage() {
             <Panel>
               <Stack spacing={2.5}>
                 <Box sx={{ textAlign: "center", py: 1 }}>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" color="textSecondary">
                     Code
                   </Typography>
                   <Typography sx={{ fontFamily: "monospace", fontSize: 32, letterSpacing: 6, fontWeight: 600 }}>
                     {pairing.userCode}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" color="textSecondary">
                     Check that it matches the code in the app.
                   </Typography>
                 </Box>
@@ -127,15 +127,15 @@ export function DesktopPairPage() {
                   component="dl"
                   sx={{ display: "grid", gridTemplateColumns: "140px 1fr", rowGap: 1, columnGap: 2, m: 0 }}
                 >
-                  <Typography component="dt" variant="body2" color="text.secondary">Device</Typography>
+                  <Typography component="dt" variant="body2" color="textSecondary">Device</Typography>
                   <Typography component="dd" variant="body2" sx={{ m: 0 }}>{pairing.deviceName}</Typography>
-                  <Typography component="dt" variant="body2" color="text.secondary">App</Typography>
+                  <Typography component="dt" variant="body2" color="textSecondary">App</Typography>
                   <Typography component="dd" variant="body2" sx={{ m: 0 }}>
                     Flexis Desktop {pairing.appVersion || "—"} · {pairing.platform || "unknown OS"}
                   </Typography>
-                  <Typography component="dt" variant="body2" color="text.secondary">From IP</Typography>
+                  <Typography component="dt" variant="body2" color="textSecondary">From IP</Typography>
                   <Typography component="dd" variant="body2" sx={{ m: 0 }}>{pairing.requestIp || "—"}</Typography>
-                  <Typography component="dt" variant="body2" color="text.secondary">Requested</Typography>
+                  <Typography component="dt" variant="body2" color="textSecondary">Requested</Typography>
                   <Typography component="dd" variant="body2" sx={{ m: 0 }}>
                     {formatDateTime(pairing.requestedAt, timeZone)}
                   </Typography>

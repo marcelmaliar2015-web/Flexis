@@ -1,10 +1,7 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Stack from "@mui/material/Stack";
-import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
+import { Building, Save } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
 import { userFacingError } from "@/shared/api/errors";
@@ -15,13 +12,7 @@ import {
 } from "@/shared/api/microsoft";
 import { mailCheckMailboxQueryKey } from "@/shared/api/mailCheck";
 import { usePermissions } from "@/shared/auth/AuthProvider";
-
-const Panel = styled(Box)(({ theme }) => ({
-  border: `1px solid ${theme.palette.divider}`,
-  backgroundColor: theme.palette.background.paper,
-  borderRadius: theme.shape.borderRadius,
-  padding: theme.spacing(3),
-}));
+import { Field, FormGrid, SectionCard, StatusChip } from "@/ui/page";
 
 function errorMessage(error: unknown): string | null {
   return userFacingError(error);
@@ -67,56 +58,55 @@ export function MicrosoftClientSettings() {
     saveMutation.mutate();
   }
 
+  const dirty = clientSecret.length > 0 || (clientQuery.data ? clientId !== (inherited ? "" : clientQuery.data.clientId) : clientId.length > 0);
+
   return (
-    <Panel>
-      <Box component="form" onSubmit={handleSubmit}>
-        <Stack spacing={2}>
-          <Stack spacing={0.5}>
-            <Typography variant="h6" component="h2">
-              Microsoft client
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              One Azure app per group for Mail Check Outlook connect. Each person still connects their
-              own mailbox on Settings (Mail Check). Create the app with Help, then paste Application ID
-              and client secret here.
-            </Typography>
-          </Stack>
-          {inherited ? (
-            <Alert severity="info">
-              This group uses the Flexis group&apos;s Microsoft client. Save one here to give this group its own.
-            </Alert>
-          ) : null}
-          {formError ? <Alert severity="error">{formError}</Alert> : null}
-          {saveMutation.isSuccess ? <Alert severity="success">Microsoft client saved.</Alert> : null}
-          <TextField
+    <SectionCard
+      icon={<Building size={18} />}
+      title="Microsoft client"
+      description="One Azure app per group for Mail Check Outlook connect. Each person still connects their own mailbox on Settings (Mail Check). Create the app with Help, then paste Application ID and client secret here."
+      actions={
+        clientQuery.data ? (
+          <StatusChip status={inherited ? "Inherited from Flexis" : hasOwnSecret ? "Configured" : "Not configured"} tone={inherited ? "sky" : hasOwnSecret ? "green" : "gray"} />
+        ) : undefined
+      }
+    >
+      <Box component="form" onSubmit={handleSubmit} sx={{ display: "grid", gap: 2.5 }}>
+        {inherited ? (
+          <Alert severity="info">
+            This group uses the Flexis group&apos;s Microsoft client. Save one here to give this group its own.
+          </Alert>
+        ) : null}
+        {formError ? <Alert severity="error">{formError}</Alert> : null}
+        {saveMutation.isSuccess && !dirty ? <Alert severity="success">Microsoft client saved.</Alert> : null}
+        <FormGrid>
+          <Field
             label="Application (client) ID"
             value={clientId}
             onChange={(event) => setClientId(event.target.value)}
             required
             disabled={!canEdit}
-            fullWidth
+            placeholder="00000000-0000-0000-0000-000000000000"
+            inputProps={{ spellCheck: false }}
           />
-          <TextField
-            label={
-              hasOwnSecret
-                ? "Client secret (leave blank to keep current)"
-                : "Client secret"
-            }
+          <Field
+            label="Client secret"
             type="password"
             autoComplete="new-password"
             value={clientSecret}
             onChange={(event) => setClientSecret(event.target.value)}
             disabled={!canEdit}
             required={!hasOwnSecret}
-            fullWidth
+            placeholder={hasOwnSecret ? "••••••••  (saved)" : undefined}
+            helper={hasOwnSecret ? "Leave blank to keep the current secret." : undefined}
           />
-          <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
-            <Button type="submit" disabled={!canEdit || saveMutation.isPending} loading={saveMutation.isPending}>
-              Save
-            </Button>
-          </Stack>
-        </Stack>
+        </FormGrid>
+        <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
+          <Button type="submit" startIcon={<Save size={16} />} disabled={!canEdit || saveMutation.isPending} loading={saveMutation.isPending}>
+            Save client
+          </Button>
+        </Box>
       </Box>
-    </Panel>
+    </SectionCard>
   );
 }

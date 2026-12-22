@@ -1,9 +1,10 @@
 import Box from "@mui/material/Box";
-import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
+import { useTheme } from "@mui/material/styles";
+import { Cpu, Gauge, ListTree, UserRound } from "lucide-react";
 import type { UsageView } from "@/features/usage/UsagePage";
 import { CostOverTimePanel, UsageKpis, emptyText } from "@/features/usage/UsageOverviewTab";
-import { BarList, Panel, PanelHeader, featureColor, featureName, groupItems, numeric, seriesPalette } from "@/features/usage/usageUi";
+import { BarList, UsageCard, featureName, groupItems, numeric, useSeriesColors } from "@/features/usage/usageUi";
 import { formatTokens, formatUsd } from "@/shared/api/usage";
 
 const featureNotes: Record<string, string> = {
@@ -13,20 +14,18 @@ const featureNotes: Record<string, string> = {
 };
 
 function Metric({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  const theme = useTheme();
   return (
-    <Stack direction="row" spacing={2} sx={{ justifyContent: "space-between", alignItems: "baseline", py: 1, borderBottom: 1, borderColor: "divider" }}>
-      <Stack spacing={0}>
-        <Typography variant="body2">{label}</Typography>
-        {hint ? (
-          <Typography variant="caption" color="text.secondary">
-            {hint}
-          </Typography>
-        ) : null}
-      </Stack>
-      <Typography variant="body2" sx={{ ...numeric, fontWeight: 600 }}>
-        {value}
-      </Typography>
-    </Stack>
+    <Box
+      component="div"
+      sx={{ display: "flex", gap: 2, justifyContent: "space-between", alignItems: "baseline", py: 1.25, "& + &": { borderTop: `1px solid ${theme.palette.divider}` } }}
+    >
+      <Box sx={{ minWidth: 0 }}>
+        <Typography sx={{ fontSize: 13.5, color: "text.primary" }}>{label}</Typography>
+        {hint ? <Typography sx={{ fontSize: 12, color: "text.secondary" }}>{hint}</Typography> : null}
+      </Box>
+      <Typography sx={{ ...numeric, fontSize: 13.5, fontWeight: 650, color: "text.primary", whiteSpace: "normal", textAlign: "right" }}>{value}</Typography>
+    </Box>
   );
 }
 
@@ -39,20 +38,17 @@ export function UsageFeatureTab({ view, feature }: { view: UsageView; feature: "
   const perDay = summary?.granularity !== "month";
   const days = Math.max(1, new Set(summary?.series.filter((bucket) => bucket.calls > 0).map((bucket) => bucket.start.slice(0, 10)) ?? []).size);
   const name = featureName(feature);
+  const colors = useSeriesColors();
 
   return (
-    <Stack spacing={2.5}>
-      <Typography variant="body2" color="text.secondary">
-        {featureNotes[feature]}
-      </Typography>
+    <Box sx={{ display: "grid", gap: 2.5 }}>
+      <Typography sx={{ fontSize: 13.5, color: "text.secondary", maxWidth: 820, mt: -0.5 }}>{featureNotes[feature]}</Typography>
       <UsageKpis view={view} scopeLabel={`${name} only`} />
       <CostOverTimePanel view={view} title={`${name} cost over time`} />
       <Box sx={{ display: "grid", gap: 2.5, gridTemplateColumns: { xs: "1fr", lg: "repeat(3, minmax(0, 1fr))" } }}>
-        <Panel>
-          <Stack spacing={2}>
-            <PanelHeader title="By purpose" subtitle="Click one to filter the page by it." />
+        <UsageCard title="By purpose" subtitle="Click one to filter the page by it." icon={<ListTree size={18} aria-hidden />}>
             <BarList
-              items={groupItems(summary?.byPurpose, () => featureColor(feature))}
+              items={groupItems(summary?.byPurpose, () => colors.feature(feature))}
               total={total}
               empty={emptyText(view)}
               onPick={(item) => {
@@ -60,37 +56,28 @@ export function UsageFeatureTab({ view, feature }: { view: UsageView; feature: "
                 filter({ feature: itemFeature, purpose });
               }}
             />
-          </Stack>
-        </Panel>
+        </UsageCard>
         {feature === "resume" ? (
-          <Panel>
-            <Stack spacing={2}>
-              <PanelHeader title="By profile" subtitle="Which profile's resumes cost what." />
+          <UsageCard title="By profile" subtitle="Which profile's resumes cost what." icon={<UserRound size={18} aria-hidden />}>
               <BarList
-                items={groupItems(summary?.byProfile, () => seriesPalette[2])}
+                items={groupItems(summary?.byProfile, () => colors.slot(2))}
                 total={total}
                 onPick={(item) => filter({ profileId: item.key })}
                 empty={summary ? "No resume generation in this period." : emptyText(view)}
               />
-            </Stack>
-          </Panel>
+          </UsageCard>
         ) : (
-          <Panel>
-            <Stack spacing={2}>
-              <PanelHeader title="By model" subtitle="Models that answered." />
+          <UsageCard title="By model" subtitle="Models that answered." icon={<Cpu size={18} aria-hidden />}>
               <BarList
-                items={groupItems(summary?.byModel, () => seriesPalette[2])}
+                items={groupItems(summary?.byModel, () => colors.slot(2))}
                 total={total}
                 onPick={(item) => filter({ model: item.key })}
                 empty={emptyText(view)}
               />
-            </Stack>
-          </Panel>
+          </UsageCard>
         )}
-        <Panel>
-          <Stack spacing={1}>
-            <PanelHeader title="Efficiency" subtitle={`Selected period (${view.rangeLabel.toLowerCase()}).`} />
-            <Box>
+        <UsageCard title="Efficiency" subtitle={`Selected period (${view.rangeLabel.toLowerCase()}).`} icon={<Gauge size={18} aria-hidden />}>
+            <Box sx={{ mt: -1.25, mb: -1.25 }}>
               <Metric label="Average cost per request" value={formatUsd(calls > 0 ? total / calls : 0)} />
               <Metric
                 label="Average tokens per request"
@@ -115,9 +102,8 @@ export function UsageFeatureTab({ view, feature }: { view: UsageView; feature: "
                 />
               )}
             </Box>
-          </Stack>
-        </Panel>
+        </UsageCard>
       </Box>
-    </Stack>
+    </Box>
   );
 }

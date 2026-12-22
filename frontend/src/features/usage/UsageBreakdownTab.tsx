@@ -1,10 +1,11 @@
-import Stack from "@mui/material/Stack";
+import Box from "@mui/material/Box";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
-import Typography from "@mui/material/Typography";
+import { Table2 } from "lucide-react";
 import { useState } from "react";
 import type { UsageView } from "@/features/usage/UsagePage";
-import { EmptyState, GroupTable, Panel, PanelHeader } from "@/features/usage/usageUi";
+import { CardHint, EmptyState, GroupTable, UsageCard } from "@/features/usage/usageUi";
+import { TableSkeleton } from "@/ui/page";
 import type { UsageGroup } from "@/shared/types/usage";
 
 type Dimension = "key" | "purpose" | "model" | "profile";
@@ -35,32 +36,52 @@ export function UsageBreakdownTab({ view }: { view: UsageView }) {
   }
 
   return (
-    <Panel>
-      <Stack spacing={2}>
-        <PanelHeader
-          title="Breakdown"
-          subtitle={`Where the ${view.rangeLabel.toLowerCase()} cost went, largest first.`}
-          action={
-            <ToggleButtonGroup size="small" exclusive value={dimension} onChange={(_event, value: Dimension | null) => value && setDimension(value)}>
-              {dimensions.map((item) => (
-                <ToggleButton key={item.id} value={item.id}>
-                  By {item.id === "key" ? "API key" : item.label.toLowerCase()}
-                </ToggleButton>
-              ))}
-            </ToggleButtonGroup>
-          }
-        />
+    <UsageCard
+      title="Breakdown"
+      icon={<Table2 size={18} aria-hidden />}
+      subtitle={`Where the ${view.rangeLabel.toLowerCase()} cost went, largest first.`}
+      action={
+        <ToggleButtonGroup
+          size="small"
+          exclusive
+          value={dimension}
+          aria-label="Group by"
+          onChange={(_event, value: Dimension | null) => value && setDimension(value)}
+          sx={{ display: { xs: "none", md: "inline-flex" } }}
+        >
+          {dimensions.map((item) => (
+            <ToggleButton key={item.id} value={item.id}>
+              By {item.id === "key" ? "API key" : item.label.toLowerCase()}
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
+      }
+    >
+      <Box sx={{ display: "grid", gap: 2 }}>
+        <Box sx={{ display: { xs: "block", md: "none" }, overflowX: "auto" }}>
+          <ToggleButtonGroup size="small" exclusive value={dimension} aria-label="Group by" onChange={(_event, value: Dimension | null) => value && setDimension(value)}>
+            {dimensions.map((item) => (
+              <ToggleButton key={item.id} value={item.id} sx={{ whiteSpace: "nowrap" }}>
+                {item.id === "key" ? "API key" : item.label}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+        </Box>
         {groups && groups.length > 0 ? (
           <GroupTable groups={groups} total={summary?.range.costUsd ?? 0} timeZone={timeZone} firstColumn={current.column} onPick={pick} />
         ) : summary ? (
-          <EmptyState>{dimension === "profile" ? "No resume generation in this period." : "No usage in this period."}</EmptyState>
+          <EmptyState title={dimension === "profile" ? "No resume generation in this period" : "No usage in this period"} icon={Table2}>
+            Try a longer period or clear the filters.
+          </EmptyState>
+        ) : view.failed ? (
+          <EmptyState>Not available right now. Use Retry above.</EmptyState>
         ) : (
-          <EmptyState>{view.failed ? "Not available right now. Use Retry above." : "Loading…"}</EmptyState>
+          <Box sx={{ border: 1, borderColor: "divider", borderRadius: "12px", overflow: "hidden" }}>
+            <TableSkeleton rows={6} columns={6} />
+          </Box>
         )}
-        <Typography variant="caption" color="text.secondary">
-          Click a row to filter every tab by it. Profile only applies to resume generation.
-        </Typography>
-      </Stack>
-    </Panel>
+        <CardHint>Click a row to filter every tab by it. Profile only applies to resume generation.</CardHint>
+      </Box>
+    </UsageCard>
   );
 }

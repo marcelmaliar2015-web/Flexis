@@ -2,7 +2,6 @@ import Alert from "@mui/material/Alert";
 import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
 import ListItemText from "@mui/material/ListItemText";
-import Stack from "@mui/material/Stack";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
@@ -10,28 +9,19 @@ import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
-import { Panel } from "@/features/help/helpUi";
+import { ArticleIntro, HelpArticle, HelpSection } from "@/features/help/helpUi";
 
 export function HelpFinancialTab() {
   return (
-    <Stack spacing={2}>
-      <Stack spacing={0.5}>
-        <Typography variant="h6" component="h2">
-          Financial
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          Financial prices each Operations row from the last Update batch, the full profile main tab,
+    <HelpArticle id="financial">
+      <ArticleIntro title="Financial">
+          Financial prices each Pipeline row from the last Update batch, the full profile main tab,
           and numbered archive tabs. Today is listings copied by the last Update. Main is the full
           main sheet. Archived is sheets named 1, 2, 3 after Forward. Lifetime is main plus archived.
           Dashboard workspace KPIs still use main-sheet counts.
-        </Typography>
-      </Stack>
-      <Panel>
-        <Stack spacing={1}>
-          <Typography variant="h6" component="h2">
-            Invoice and Pay
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
+        </ArticleIntro>
+      <HelpSection title="Invoice and Pay">
+          <Typography variant="body2" color="textSecondary">
             The top of Financial is the open invoice: what you owe for Applied rows (main plus
             archived tabs) and finished interviews from Job Application → Interviews that no paid invoice covered yet, at each profile&apos;s current Apply and Bonus rates.
             Pay records it as paid and the next invoice starts from $0.00. Invoice history lists every paid
@@ -41,13 +31,8 @@ export function HelpFinancialTab() {
             changed since (an Applied Status was cleared, or a finished interview was cancelled or deleted). A row
             with Status Interview counts as Applied; the interview itself is counted once it is marked Finished.
           </Typography>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            What each column means
-          </Typography>
+        </HelpSection>
+      <HelpSection title="What each column means">
           <TableContainer>
             <Table size="small">
               <TableHead>
@@ -95,13 +80,8 @@ export function HelpFinancialTab() {
               </TableBody>
             </Table>
           </TableContainer>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            Defaults and selection
-          </Typography>
+        </HelpSection>
+      <HelpSection title="Defaults and selection">
           <List disablePadding>
             <ListItem disableGutters>
               <ListItemText
@@ -133,8 +113,7 @@ export function HelpFinancialTab() {
             Applied, Interviews, or Price. Gmail is not required to open Financial; counts stay zero
             until Flexis can read the profile sheet.
           </Alert>
-        </Stack>
-      </Panel>
-    </Stack>
+        </HelpSection>
+    </HelpArticle>
   );
 }

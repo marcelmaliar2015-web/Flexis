@@ -1,19 +1,13 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Card from "@mui/material/Card";
-import CardContent from "@mui/material/CardContent";
-import Chip from "@mui/material/Chip";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
-import Divider from "@mui/material/Divider";
-import FormControlLabel from "@mui/material/FormControlLabel";
 import LinearProgress from "@mui/material/LinearProgress";
 import Link from "@mui/material/Link";
 import MenuItem from "@mui/material/MenuItem";
-import Stack from "@mui/material/Stack";
 import Switch from "@mui/material/Switch";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
@@ -23,6 +17,7 @@ import TableRow from "@mui/material/TableRow";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, CalendarClock, History, Play, Rss, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { userFacingError } from "@/shared/api/errors";
@@ -49,6 +44,22 @@ import { formatDateTime } from "@/shared/time/formatTime";
 import { useTimeZone } from "@/shared/time/useTimeZone";
 import type { JobApplicationLog } from "@/shared/types/jobApplication";
 import type { JobrightFilters, JobrightStatus } from "@/shared/types/jobright";
+import { Inset, Note, SetupLine, SubSection } from "@/features/automation/automationUi";
+import {
+  CardSkeleton,
+  EmptyState,
+  ErrorState,
+  Field,
+  LabeledControl,
+  SaveBar,
+  SectionCard,
+  SettingRow,
+  SettingRows,
+  StatusChip,
+  TableEmptyRow,
+  TableSkeleton,
+} from "@/ui/page";
+import type { StatusTone } from "@/ui/status";
 
 export function scheduleLabel(hours: number): string {
   if (hours === 0) return "Off (Fetch now only)";
@@ -216,14 +227,15 @@ export function SourceAutomationCard() {
   });
 
   if (!status || !form) {
-    return (
-      <Card>
-        <CardContent>
-          <Typography variant="body2" color="text.secondary">
-            {statusQuery.isError ? "Could not load the jobright status." : "Loading…"}
-          </Typography>
-        </CardContent>
-      </Card>
+    return statusQuery.isError ? (
+      <SectionCard title="jobright.ai fetch" icon={<Rss size={18} />}>
+        <ErrorState compact message="Could not load the jobright status." onRetry={() => void statusQuery.refetch()} retrying={statusQuery.isFetching} />
+      </SectionCard>
+    ) : (
+      <Box sx={{ display: "grid", gap: 3 }}>
+        <CardSkeleton lines={3} />
+        <CardSkeleton lines={4} />
+      </Box>
     );
   }
 
@@ -264,56 +276,55 @@ export function SourceAutomationCard() {
         ? "error"
         : "warning";
 
+  const scheduleChip = running
+    ? { label: "Fetching…", tone: "sky" as const }
+    : scheduled
+      ? ready
+        ? { label: scheduleLabel(status.intervalHours), tone: "green" as const }
+        : { label: `${scheduleLabel(status.intervalHours)} · paused`, tone: "amber" as const }
+      : { label: "Not scheduled", tone: "gray" as const };
+
   return (
-    <Card>
-      <CardContent>
-        <Stack spacing={3}>
-          {/* Header */}
-          <Stack
-            direction={{ xs: "column", md: "row" }}
-            spacing={2}
-            sx={{ justifyContent: "space-between", alignItems: { md: "flex-start" } }}
+    <Box sx={{ display: "grid", gap: 3 }}>
+      {/* 1. Schedule and run */}
+      <SectionCard
+        title="jobright.ai fetch"
+        icon={<Rss size={18} />}
+        description={
+          <>
+            Reads your jobright feed and adds new jobs that pass your filters to a source tab. Rows already in the tab
+            are never changed. The jobright session and the job filters are on{" "}
+            <Link component={RouterLink} to={appPaths.jobApplicationSourcesTab}>
+              Job Application → Sources
+            </Link>
+            .
+          </>
+        }
+        actions={<StatusChip status={scheduleChip.label} tone={scheduleChip.tone} />}
+      >
+        <Box sx={{ display: "grid", gap: 2.5 }}>
+          <Box
+            sx={{
+              display: "grid",
+              gap: 1,
+              gridTemplateColumns: { xs: "1fr", md: "repeat(3, minmax(0, 1fr))" },
+              p: 1.5,
+              borderRadius: "10px",
+              bgcolor: "surface.subtle",
+              border: 1,
+              borderColor: "divider",
+            }}
           >
-            <Stack spacing={0.5}>
-              <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 1 }}>
-                <Typography variant="h6" component="h2">
-                  jobright.ai fetch
-                </Typography>
-                <Chip
-                  size="small"
-                  color={running ? "info" : scheduled && ready ? "success" : "default"}
-                  variant={running || (scheduled && ready) ? "filled" : "outlined"}
-                  label={
-                    running
-                      ? "Fetching…"
-                      : scheduled
-                        ? ready
-                          ? scheduleLabel(status.intervalHours)
-                          : `${scheduleLabel(status.intervalHours)} · paused`
-                        : "Not scheduled"
-                  }
-                />
-              </Stack>
-              <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 860 }}>
-                Reads your jobright feed and adds new jobs that pass your filters to a source tab. Rows already in the
-                tab are never changed. The jobright session and the job filters are on{" "}
-                <Link component={RouterLink} to={appPaths.jobApplicationSourcesTab}>
-                  Job Application → Sources
-                </Link>
-                .
-              </Typography>
-            </Stack>
-            <Stack spacing={0.5} sx={{ minWidth: 220 }}>
-              <SetupLine ok={sessionOk} label={
-                !status.hasSession ? "jobright not connected" : sessionOk ? "Session connected" : "Session expired"
-              } />
-              <SetupLine
-                ok={targetSaved}
-                label={targetSaved ? `Target: ${sourceTitle} · ${status.locationName}` : "Target tab not chosen"}
-              />
-              <SetupLine ok label={status.filterName ? `jobright filter: ${status.filterName}` : "Filters set"} />
-            </Stack>
-          </Stack>
+            <SetupLine
+              ok={sessionOk}
+              label={!status.hasSession ? "jobright not connected" : sessionOk ? "Session connected" : "Session expired"}
+            />
+            <SetupLine
+              ok={targetSaved}
+              label={targetSaved ? `Target: ${sourceTitle} · ${status.locationName}` : "Target tab not chosen"}
+            />
+            <SetupLine ok label={status.filterName ? `jobright filter: ${status.filterName}` : "Filters set"} />
+          </Box>
 
           {error ? (
             <Alert severity="error" onClose={() => setError(null)}>
@@ -324,7 +335,7 @@ export function SourceAutomationCard() {
             <Alert
               severity="warning"
               action={
-                <Button color="inherit" size="small" component={RouterLink} to={appPaths.jobApplicationSourcesTab}>
+                <Button color="inherit" size="small" variant="outlined" component={RouterLink} to={appPaths.jobApplicationSourcesTab}>
                   {status.hasSession ? "Paste session" : "Connect"}
                 </Button>
               }
@@ -335,103 +346,104 @@ export function SourceAutomationCard() {
             </Alert>
           ) : null}
 
-          {/* 1. Schedule and run */}
-          <Section title="1. Schedule">
-            <Stack
-              direction={{ xs: "column", md: "row" }}
-              spacing={2}
-              sx={{ alignItems: { md: "center" }, flexWrap: "wrap", rowGap: 1.5 }}
+          <SubSection title="Schedule">
+            <Box
+              sx={{
+                display: "grid",
+                gap: 2,
+                gridTemplateColumns: { xs: "1fr", md: "minmax(220px, 280px) minmax(0, 1fr) auto" },
+                alignItems: "start",
+              }}
             >
-              <TextField
-                select
-                size="small"
-                label="Fetch automatically"
-                value={status.intervalHours}
-                disabled={scheduleMutation.isPending}
-                onChange={(event) => scheduleMutation.mutate(Number(event.target.value))}
-                sx={{ minWidth: 220 }}
-                helperText="Saved as soon as you change it."
-              >
-                {status.intervalOptions.map((hours) => (
-                  <MenuItem key={hours} value={hours}>
-                    {scheduleLabel(hours)}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <Stack spacing={0.25} sx={{ pb: { md: 2.5 } }}>
-                <Typography variant="body2">
+              <LabeledControl label="Fetch automatically" htmlFor="jobright-interval" helper="Saved as soon as you change it.">
+                <TextField
+                  select
+                  id="jobright-interval"
+                  size="small"
+                  value={status.intervalHours}
+                  disabled={scheduleMutation.isPending}
+                  onChange={(event) => scheduleMutation.mutate(Number(event.target.value))}
+                  fullWidth
+                >
+                  {status.intervalOptions.map((hours) => (
+                    <MenuItem key={hours} value={hours}>
+                      {scheduleLabel(hours)}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              </LabeledControl>
+              <Box sx={{ display: "grid", gap: 0.5, pt: { md: "26px" }, minWidth: 0 }}>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 1, fontSize: 14, fontWeight: 550 }}>
+                  <CalendarClock size={16} aria-hidden style={{ flexShrink: 0 }} />
                   {!scheduled
                     ? "No schedule. Jobs are fetched only when you click Fetch now."
                     : !ready
                       ? "Paused until setup is complete."
                       : status.nextRunAt
-                        ? `Next fetch about ${formatDateTime(status.nextRunAt, timeZone)}`
-                        : "Next fetch within a minute."}
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
+                        ? `${scheduleLabel(status.intervalHours)}. Next fetch about ${formatDateTime(status.nextRunAt, timeZone)}.`
+                        : `${scheduleLabel(status.intervalHours)}. Next fetch within a minute.`}
+                </Box>
+                <Note>
                   {scheduled
                     ? "Counted from the start of the last fetch, so Fetch now also pushes the next one back."
                     : "Pick an interval to fetch on its own, even with this page closed."}
-                </Typography>
-              </Stack>
-              <Box sx={{ flexGrow: 1 }} />
-              <Stack spacing={0.5} sx={{ alignItems: { md: "flex-end" }, pb: { md: 2.5 } }}>
+                </Note>
+              </Box>
+              <Box sx={{ display: "grid", gap: 0.5, justifyItems: { md: "end" }, pt: { md: "26px" } }}>
                 <Button
+                  startIcon={<Play size={15} />}
                   disabled={fetchBlocker !== null || Boolean(running) || runMutation.isPending}
                   loading={runMutation.isPending}
                   onClick={() => runMutation.mutate()}
                 >
                   Fetch now
                 </Button>
-                {fetchBlocker && !running ? (
-                  <Typography variant="caption" color="text.secondary">
-                    {fetchBlocker}
-                  </Typography>
-                ) : null}
-              </Stack>
-            </Stack>
+                {fetchBlocker && !running ? <Note>{fetchBlocker}</Note> : null}
+              </Box>
+            </Box>
 
             {running ? (
-              <Stack spacing={1} sx={{ border: 1, borderColor: "info.main", borderRadius: 1, p: 1.5 }}>
-                <LinearProgress />
+              <Inset tone="info">
+                <LinearProgress aria-label="Fetch progress" />
                 <Typography variant="body2">
                   {running.trigger === "schedule" ? "Scheduled fetch: " : "Fetch now: "}
                   {running.message}
                 </Typography>
-                <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", rowGap: 1 }}>
-                  <Chip size="small" color="success" label={`New ${running.added} of ${status.nextRunTarget || status.maxNewJobs}`} />
-                  <Chip size="small" variant="outlined" label={`Read ${running.read}`} />
-                  <Chip size="small" variant="outlined" label={`Already in tab ${running.skipped}`} />
-                  <Chip size="small" variant="outlined" label={`Filtered out ${running.filtered}`} />
-                  {running.checked > 0 ? (
-                    <Chip size="small" variant="outlined" label={`Added before, row removed ${running.checked}`} />
-                  ) : null}
-                </Stack>
-              </Stack>
+                <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+                  <StatusChip status={`New ${running.added} of ${status.nextRunTarget || status.maxNewJobs}`} tone="green" />
+                  <StatusChip plain status={`Read ${running.read}`} tone="gray" />
+                  <StatusChip plain status={`Already in tab ${running.skipped}`} tone="gray" />
+                  <StatusChip plain status={`Filtered out ${running.filtered}`} tone="gray" />
+                  {running.checked > 0 ? <StatusChip plain status={`Added before, row removed ${running.checked}`} tone="gray" /> : null}
+                </Box>
+              </Inset>
             ) : status.lastRun ? (
               <Alert severity={lastRunSeverity}>
                 <strong>Last fetch {formatDateTime(status.lastRun.at, timeZone)}:</strong> {status.lastRun.message}
               </Alert>
             ) : (
-              <Typography variant="body2" color="text.secondary">
-                No fetch has run yet.
-              </Typography>
+              <Note>No fetch has run yet.</Note>
             )}
-          </Section>
+          </SubSection>
+        </Box>
+      </SectionCard>
 
-          <Divider />
-
-          {/* 2. Run settings */}
-          <Section title="2. Each fetch">
-            <Stack direction={{ xs: "column", md: "row" }} spacing={2}>
+      {/* 2. Run settings */}
+      <SectionCard title="Each fetch" icon={<SlidersHorizontal size={18} />} description="Where new jobs go and how many each fetch adds.">
+        <Box sx={{ display: "grid", gap: 2.5 }}>
+          <Box sx={{ display: "grid", gap: 2.5, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(4, minmax(0, 1fr))" } }}>
+            <LabeledControl
+              label="Source"
+              htmlFor="jobright-source"
+              helper={sources.length === 0 ? "Create a source on Job Application → Sources." : "Source sheet to add to."}
+            >
               <TextField
                 select
+                id="jobright-source"
                 size="small"
-                label="Source"
                 value={form.sourceId}
                 onChange={(event) => update({ sourceId: event.target.value, locationSheetId: "" })}
-                sx={{ minWidth: 220 }}
-                helperText={sources.length === 0 ? "Create a source on Job Application → Sources." : "Source sheet to add to."}
+                fullWidth
               >
                 <MenuItem value="">
                   <em>Not chosen</em>
@@ -442,21 +454,26 @@ export function SourceAutomationCard() {
                   </MenuItem>
                 ))}
               </TextField>
+            </LabeledControl>
+            <LabeledControl
+              label="Location tab"
+              htmlFor="jobright-location"
+              helper={
+                form.sourceId === ""
+                  ? "Choose a source first."
+                  : locationsQuery.isPending
+                    ? "Loading tabs…"
+                    : "New jobs go at the bottom of this tab."
+              }
+            >
               <TextField
                 select
+                id="jobright-location"
                 size="small"
-                label="Location tab"
                 value={locationsQuery.data ? form.locationSheetId : ""}
                 onChange={(event) => update({ locationSheetId: event.target.value })}
                 disabled={form.sourceId === "" || locationsQuery.isPending}
-                sx={{ minWidth: 220 }}
-                helperText={
-                  form.sourceId === ""
-                    ? "Choose a source first."
-                    : locationsQuery.isPending
-                      ? "Loading tabs…"
-                      : "New jobs go at the bottom of this tab."
-                }
+                fullWidth
               >
                 {(locationsQuery.data ?? []).map((location) => (
                   <MenuItem key={location.sheetId} value={String(location.sheetId)}>
@@ -465,227 +482,221 @@ export function SourceAutomationCard() {
                   </MenuItem>
                 ))}
               </TextField>
-              <TextField
-                size="small"
-                label="New jobs per fetch"
-                type="number"
-                value={form.maxNewJobs}
-                onChange={(event) => update({ maxNewJobs: event.target.value })}
-                error={!maxValid}
-                slotProps={{ htmlInput: { min: 1, max: status.maxNewJobsLimit, step: 1 } }}
-                sx={{ width: 240 }}
-                helperText={
-                  maxValid
-                    ? "Counts only jobs that pass your filters and get added."
-                    : `Enter 1 to ${status.maxNewJobsLimit}.`
-                }
-              />
+            </LabeledControl>
+            <Field
+              label="New jobs per fetch"
+              size="small"
+              type="number"
+              value={form.maxNewJobs}
+              onChange={(event) => update({ maxNewJobs: event.target.value })}
+              error={maxValid ? undefined : `Enter 1 to ${status.maxNewJobsLimit}.`}
+              helper="Counts only jobs that pass your filters and get added."
+              inputProps={{ min: 1, max: status.maxNewJobsLimit, step: 1 }}
+            />
+            <LabeledControl
+              label="Read the feed"
+              htmlFor="jobright-sort"
+              helper={form.sort === "recent" ? "Newest first; stops early. Recommended." : "jobright's best-match ranking."}
+            >
               <TextField
                 select
+                id="jobright-sort"
                 size="small"
-                label="Read the feed"
                 value={form.sort}
                 onChange={(event) => update({ sort: event.target.value as JobrightFilters["sort"] })}
-                sx={{ minWidth: 220 }}
-                helperText={form.sort === "recent" ? "Newest first; stops early. Recommended." : "jobright's best-match ranking."}
+                fullWidth
               >
                 <MenuItem value="recent">Most recent first</MenuItem>
                 <MenuItem value="recommended">jobright Recommended</MenuItem>
               </TextField>
-            </Stack>
+            </LabeledControl>
+          </Box>
 
-            <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 2 }}>
-              <Stack spacing={0.5}>
-                <FormControlLabel
-                  control={
-                    <Switch checked={form.catchUp} onChange={(event) => update({ catchUp: event.target.checked })} />
-                  }
-                  label="Catch up on short fetches"
-                />
-                <Typography variant="body2" color="text.secondary">
-                  When a fetch adds fewer than {maxValid ? maxNumber : "New jobs per fetch"}, the shortfall is added to the
-                  next fetch. Example: target {maxValid ? maxNumber : 100}, a fetch adds{" "}
-                  {maxValid ? Math.floor(maxNumber / 2) : 50}, so the next one may add up to{" "}
-                  {maxValid ? maxNumber + (maxNumber - Math.floor(maxNumber / 2)) : 150}. At most one extra fetch's worth
-                  carries over (never more than double). Failed or stopped fetches count as short too.
-                </Typography>
+          <Box sx={{ borderTop: 1, borderColor: "divider", pt: 2 }}>
+            <SettingRows>
+              <SettingRow
+                title="Catch up on short fetches"
+                description={
+                  <>
+                    When a fetch adds fewer than {maxValid ? maxNumber : "New jobs per fetch"}, the shortfall is added to
+                    the next fetch. Example: target {maxValid ? maxNumber : 100}, a fetch adds{" "}
+                    {maxValid ? Math.floor(maxNumber / 2) : 50}, so the next one may add up to{" "}
+                    {maxValid ? maxNumber + (maxNumber - Math.floor(maxNumber / 2)) : 150}. At most one extra fetch&apos;s
+                    worth carries over (never more than double). Failed or stopped fetches count as short too.
+                  </>
+                }
+                control={
+                  <Switch
+                    checked={form.catchUp}
+                    onChange={(event) => update({ catchUp: event.target.checked })}
+                    slotProps={{ input: { "aria-label": "Catch up on short fetches" } }}
+                  />
+                }
+              >
                 {status.filters.catchUpShortfall ? (
-                  <Typography variant="body2">
+                  <Typography variant="body2" sx={{ fontVariantNumeric: "tabular-nums" }}>
                     {status.carryOverJobs > 0
                       ? `Carried over: ${status.carryOverJobs}. Next fetch may add up to ${status.nextRunTarget}.`
                       : `Nothing carried over. Next fetch may add up to ${status.nextRunTarget}.`}
                   </Typography>
                 ) : null}
-                {form.catchUp && !status.filters.catchUpShortfall ? (
-                  <Typography variant="caption" color="text.secondary">Save fetch settings to turn it on.</Typography>
-                ) : null}
+                {form.catchUp && !status.filters.catchUpShortfall ? <Note>Save fetch settings to turn it on.</Note> : null}
                 {!form.catchUp && status.filters.catchUpShortfall && status.carryOverJobs > 0 ? (
-                  <Typography variant="caption" color="warning.main">
-                    Saving with this off drops the {status.carryOverJobs} carried-over job(s).
-                  </Typography>
+                  <Note color="warning.main">Saving with this off drops the {status.carryOverJobs} carried-over job(s).</Note>
                 ) : null}
-              </Stack>
-            </Box>
-
-            <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 2 }}>
-              <Stack spacing={1.5}>
-                <FormControlLabel
-                  control={
-                    <Switch
-                      checked={form.rememberChecked}
-                      onChange={(event) => update({ rememberChecked: event.target.checked })}
-                    />
-                  }
-                  label={
-                    <Stack spacing={0}>
-                      <Typography variant="body2">Don't re-add jobs whose rows I delete</Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        Jobs a fetch added are remembered, so deleting a row doesn't bring the job back. Filtered-out
-                        jobs are never remembered: every fetch checks them again, so reposts and filter changes are
-                        picked up. With "Most recent first" and a Posted within limit, every fetch reads the whole time
-                        window, so no job in it is missed.
-                      </Typography>
-                    </Stack>
-                  }
-                />
-                <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ alignItems: { sm: "center" } }}>
-                  <TextField
-                    size="small"
-                    type="number"
-                    label="Remember for (days)"
-                    value={Number.isNaN(form.rememberDays) ? "" : form.rememberDays}
-                    onChange={(event) =>
-                      update({ rememberDays: event.target.value === "" ? Number.NaN : Number(event.target.value) })
-                    }
-                    disabled={!form.rememberChecked}
-                    error={!rememberDaysValid(form.rememberDays)}
-                    helperText={!rememberDaysValid(form.rememberDays) ? "Enter 1 to 365." : " "}
-                    slotProps={{ htmlInput: { min: 1, max: 365, step: 1 } }}
-                    sx={{ width: 190 }}
+              </SettingRow>
+              <SettingRow
+                title="Don't re-add jobs whose rows I delete"
+                description={
+                  <>
+                    Jobs a fetch added are remembered, so deleting a row doesn&apos;t bring the job back. Filtered-out jobs
+                    are never remembered: every fetch checks them again, so reposts and filter changes are picked up.
+                    With &quot;Most recent first&quot; and a Posted within limit, every fetch reads the whole time window, so
+                    no job in it is missed.
+                  </>
+                }
+                control={
+                  <Switch
+                    checked={form.rememberChecked}
+                    onChange={(event) => update({ rememberChecked: event.target.checked })}
+                    slotProps={{ input: { "aria-label": "Don't re-add jobs whose rows I delete" } }}
                   />
-                  <Typography variant="body2" sx={{ pb: { sm: 2.5 } }}>
-                    {status.historyCount === 0
-                      ? "No jobs remembered yet."
-                      : `${status.historyCount.toLocaleString()} job${status.historyCount === 1 ? "" : "s"} remembered.`}
-                    {!status.filters.rememberChecked && status.historyCount > 0 ? " History is off, so fetches ignore it." : ""}
-                  </Typography>
-                  <Box sx={{ pb: { sm: 2.5 } }}>
-                    <Button
-                      variant="outlined"
-                      color="warning"
-                      size="small"
-                      disabled={Boolean(running) || status.historyCount === 0}
-                      loading={clearMutation.isPending}
-                      onClick={() => setConfirmClear(true)}
-                    >
-                      Clear history
-                    </Button>
-                  </Box>
-                </Stack>
-                <Typography variant="caption" color="text.secondary">
-                  Changed your filters and want jobs that were filtered out before to be checked again? Clear the history.
-                </Typography>
-              </Stack>
-            </Box>
-
-            <Stack direction="row" spacing={2} sx={{ alignItems: "center" }}>
-              <Button
-                disabled={!canSave || settingsMutation.isPending}
-                loading={settingsMutation.isPending}
-                onClick={() => settingsMutation.mutate(form)}
+                }
               >
-                Save fetch settings
-              </Button>
-              {dirty ? (
-                <Button variant="text" onClick={() => setDraft(null)} disabled={settingsMutation.isPending}>
-                  Undo changes
-                </Button>
-              ) : null}
-              <Typography variant="body2" color="text.secondary">
-                {dirty
-                  ? form.sourceId !== "" && form.locationSheetId === ""
-                    ? "Choose a location tab to save."
-                    : "You have unsaved changes."
-                  : savedNotice
-                    ? "Saved."
-                    : "No unsaved changes."}
-              </Typography>
-            </Stack>
-          </Section>
+                <Box sx={{ display: "flex", gap: 2, alignItems: { xs: "stretch", sm: "flex-start" }, flexDirection: { xs: "column", sm: "row" } }}>
+                  <Box sx={{ width: { xs: "100%", sm: 190 } }}>
+                    <Field
+                      label="Remember for (days)"
+                      size="small"
+                      type="number"
+                      value={Number.isNaN(form.rememberDays) ? "" : form.rememberDays}
+                      onChange={(event) =>
+                        update({ rememberDays: event.target.value === "" ? Number.NaN : Number(event.target.value) })
+                      }
+                      disabled={!form.rememberChecked}
+                      error={!rememberDaysValid(form.rememberDays) ? "Enter 1 to 365." : undefined}
+                      inputProps={{ min: 1, max: 365, step: 1 }}
+                    />
+                  </Box>
+                  <Box sx={{ display: "grid", gap: 1, pt: { sm: "26px" }, flex: 1, minWidth: 0 }}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap" }}>
+                      <Typography variant="body2" sx={{ fontVariantNumeric: "tabular-nums" }}>
+                        {status.historyCount === 0
+                          ? "No jobs remembered yet."
+                          : `${status.historyCount.toLocaleString()} job${status.historyCount === 1 ? "" : "s"} remembered.`}
+                        {!status.filters.rememberChecked && status.historyCount > 0 ? " History is off, so fetches ignore it." : ""}
+                      </Typography>
+                      <Button
+                        variant="outlined"
+                        color="error"
+                        size="small"
+                        startIcon={<History size={14} />}
+                        disabled={Boolean(running) || status.historyCount === 0}
+                        loading={clearMutation.isPending}
+                        onClick={() => setConfirmClear(true)}
+                      >
+                        Clear history
+                      </Button>
+                    </Box>
+                    <Note>Changed your filters and want jobs that were filtered out before to be checked again? Clear the history.</Note>
+                  </Box>
+                </Box>
+              </SettingRow>
+            </SettingRows>
+          </Box>
 
-          <Divider />
+          <Note color={savedNotice && !dirty ? "success.main" : "text.secondary"}>
+            {dirty
+              ? form.sourceId !== "" && form.locationSheetId === ""
+                ? "Choose a location tab to save."
+                : "You have unsaved changes."
+              : savedNotice
+                ? "Saved."
+                : "No unsaved changes."}
+          </Note>
+        </Box>
+      </SectionCard>
 
-          {/* 3. History */}
-          <Section
-            title="3. Recent fetches"
-            action={
-              <Button size="small" variant="text" component={RouterLink} to={appPaths.logs}>
-                All logs
-              </Button>
-            }
-          >
-            {logsQuery.isPending ? (
-              <Typography variant="body2" color="text.secondary">
-                Loading…
-              </Typography>
-            ) : runs.length === 0 ? (
-              <Typography variant="body2" color="text.secondary">
-                No fetches recorded yet. New fetches show up here, scheduled and manual.
-              </Typography>
-            ) : (
-              <Box sx={{ overflowX: "auto" }}>
-                <Table size="small">
-                  <TableHead>
-                    <TableRow>
-                      <TableCell sx={{ whiteSpace: "nowrap" }}>When</TableCell>
-                      <TableCell>Trigger</TableCell>
-                      <TableCell>Result</TableCell>
-                      <TableCell>Details</TableCell>
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {runs.map((log) => {
-                      const outcome = outcomeOf(log);
-                      return (
-                        <TableRow key={log.id}>
-                          <TableCell sx={{ whiteSpace: "nowrap", verticalAlign: "top" }}>
-                            {formatDateTime(log.occurredAt, timeZone)}
-                          </TableCell>
-                          <TableCell sx={{ verticalAlign: "top" }}>
-                            {log.summary.includes("(scheduled)") ? "Schedule" : "Manual"}
-                          </TableCell>
-                          <TableCell sx={{ verticalAlign: "top" }}>
-                            <Stack spacing={0.5} sx={{ alignItems: "flex-start" }}>
-                              <Chip size="small" color={outcome.color} variant="outlined" label={outcome.label} />
-                              <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
-                                {log.summary.replace(/^jobright \([^)]*\): /, "")}
-                              </Typography>
-                            </Stack>
-                          </TableCell>
-                          <TableCell sx={{ verticalAlign: "top" }}>
-                            <Typography variant="body2" color="text.secondary">
-                              {log.detail}
+      {/* 3. History */}
+      <SectionCard
+        title="Recent fetches"
+        icon={<History size={18} />}
+        description="Scheduled and manual fetches. Tip: schedule the pipelines a little after the fetch so new jobs flow straight onto profile sheets."
+        actions={
+          <Button size="small" variant="text" component={RouterLink} to={appPaths.logs} endIcon={<ArrowRight size={14} />}>
+            All logs
+          </Button>
+        }
+        flush
+      >
+        {logsQuery.isPending ? (
+          <TableSkeleton rows={4} columns={4} />
+        ) : logsQuery.isError ? (
+          <ErrorState compact message="Could not load the fetch history." onRetry={() => void logsQuery.refetch()} retrying={logsQuery.isFetching} />
+        ) : (
+          <Box sx={{ overflowX: "auto" }}>
+            <Table size="small" sx={{ minWidth: 720 }}>
+              <TableHead>
+                <TableRow>
+                  <TableCell align="left" sx={{ whiteSpace: "nowrap" }}>When</TableCell>
+                  <TableCell align="left">Trigger</TableCell>
+                  <TableCell align="left">Result</TableCell>
+                  <TableCell align="left">Details</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {runs.length === 0 ? (
+                  <TableEmptyRow colSpan={4}>
+                    <EmptyState compact animated={false} icon={History} title="No fetches recorded yet" description="New fetches show up here, scheduled and manual." />
+                  </TableEmptyRow>
+                ) : (
+                  runs.map((log) => {
+                    const outcome = outcomeOf(log);
+                    return (
+                      <TableRow key={log.id} hover>
+                        <TableCell align="left" sx={{ whiteSpace: "nowrap", verticalAlign: "top", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
+                          {formatDateTime(log.occurredAt, timeZone)}
+                        </TableCell>
+                        <TableCell align="left" sx={{ verticalAlign: "top" }}>
+                          {log.summary.includes("(scheduled)") ? "Schedule" : "Manual"}
+                        </TableCell>
+                        <TableCell align="left" sx={{ verticalAlign: "top" }}>
+                          <Box sx={{ display: "grid", gap: 0.5, justifyItems: "start" }}>
+                            <StatusChip status={outcome.label} tone={outcomeTones[outcome.color]} />
+                            <Typography variant="caption" color="textSecondary" sx={{ whiteSpace: "nowrap" }}>
+                              {log.summary.replace(/^jobright \([^)]*\): /, "")}
                             </Typography>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </Box>
-            )}
-            <Typography variant="caption" color="text.secondary">
-              Tip: schedule the pipelines (Pipelines tab) a little after the fetch so new jobs flow straight onto
-              profile sheets.
-            </Typography>
-          </Section>
-        </Stack>
-      </CardContent>
+                          </Box>
+                        </TableCell>
+                        <TableCell align="left" sx={{ verticalAlign: "top" }}>
+                          <Typography variant="body2" color="textSecondary">
+                            {log.detail}
+                          </Typography>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          </Box>
+        )}
+      </SectionCard>
+
+      <SaveBar
+        open={dirty}
+        message={form.sourceId !== "" && form.locationSheetId === "" ? "Choose a location tab to save" : "Unsaved fetch settings"}
+        saveLabel="Save fetch settings"
+        saving={settingsMutation.isPending}
+        saveDisabled={!canSave || settingsMutation.isPending}
+        onSave={() => settingsMutation.mutate(form)}
+        onDiscard={() => setDraft(null)}
+      />
 
       <Dialog open={confirmClear} onClose={() => setConfirmClear(false)} fullWidth maxWidth="xs">
-        <DialogTitle>Clear fetch history</DialogTitle>
+        <DialogTitle>Clear fetch history?</DialogTitle>
         <DialogContent>
-          <Typography variant="body2">
+          <Typography variant="body2" color="textSecondary">
             Flexis forgets the {status.historyCount.toLocaleString()} job(s) earlier fetches checked. The next fetch
             looks at the whole time range again, so jobs that were filtered out before are checked with your current
             filters. Jobs already in your sheet are still skipped as duplicates. Rows in your sheet are not touched.
@@ -696,7 +707,7 @@ export function SourceAutomationCard() {
             Cancel
           </Button>
           <Button
-            color="warning"
+            color="error"
             loading={clearMutation.isPending}
             disabled={clearMutation.isPending}
             onClick={() => clearMutation.mutate()}
@@ -705,26 +716,13 @@ export function SourceAutomationCard() {
           </Button>
         </DialogActions>
       </Dialog>
-    </Card>
+    </Box>
   );
 }
 
-function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <Stack spacing={1.75}>
-      <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
-        <Typography variant="subtitle1">{title}</Typography>
-        {action}
-      </Stack>
-      {children}
-    </Stack>
-  );
-}
-
-function SetupLine({ ok, label }: { ok: boolean; label: string }) {
-  return (
-    <Typography variant="body2" color={ok ? "text.primary" : "warning.main"}>
-      {ok ? "✓" : "!"} {label}
-    </Typography>
-  );
-}
+const outcomeTones: Record<"success" | "info" | "warning" | "error", StatusTone> = {
+  success: "green",
+  info: "sky",
+  warning: "amber",
+  error: "red",
+};

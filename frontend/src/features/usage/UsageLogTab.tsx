@@ -1,9 +1,8 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
+import InputAdornment from "@mui/material/InputAdornment";
 import Pagination from "@mui/material/Pagination";
-import Stack from "@mui/material/Stack";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
@@ -12,11 +11,13 @@ import TableRow from "@mui/material/TableRow";
 import TextField from "@mui/material/TextField";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
+import { Download, ScrollText, Search } from "lucide-react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { UsageView } from "@/features/usage/UsagePage";
-import { EmptyState, Panel, PanelHeader, featureColor, numeric } from "@/features/usage/usageUi";
-import { formatUsd, listUsageEvents, usageFeatureLabels, usageRootQueryKey } from "@/shared/api/usage";
+import { EmptyState, UsageCard, featureName, numeric, purposeName, useSeriesColors } from "@/features/usage/usageUi";
+import { formatUsd, listUsageEvents, usageRootQueryKey } from "@/shared/api/usage";
+import { DataTableFrame, ErrorState, NumericCell, StatusChip, TableEmptyRow, TableSkeleton } from "@/ui/page";
 import { formatDateTime } from "@/shared/time/formatTime";
 import type { UsageEvent } from "@/shared/types/usage";
 
@@ -33,7 +34,7 @@ function toCsv(items: UsageEvent[]): string {
   const header = ["When (UTC)", "Feature", "Purpose", "Profile", "About", "API key", "Provider", "Model", "Requests", "Input tokens", "Output tokens", "Cost USD"];
   const rows = items.map((item) => [
     item.occurredAt,
-    usageFeatureLabels[item.feature] ?? item.feature,
+    featureName(item.feature),
     item.purpose,
     item.profileName,
     item.subject,
@@ -71,6 +72,7 @@ export function UsageLogTab({ view }: { view: UsageView }) {
     refetchInterval: 60_000,
   });
   const events = eventsQuery.data;
+  const colors = useSeriesColors();
 
   async function exportCsv() {
     setExporting(true);
@@ -97,120 +99,150 @@ export function UsageLogTab({ view }: { view: UsageView }) {
   }
 
   return (
-    <Panel>
-      <Stack spacing={2}>
-        <PanelHeader
-          title="Request log"
-          subtitle={
-            events
-              ? `${events.totalCount.toLocaleString()} entr${events.totalCount === 1 ? "y" : "ies"} · ${formatUsd(events.totals.costUsd)} · ${view.rangeLabel}`
-              : eventsQuery.isError
-                ? "Not available right now."
-                : "Loading…"
-          }
-          action={
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-              <TextField
-                size="small"
-                placeholder="Search company, mail subject, model, key…"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                sx={{ minWidth: { sm: 320 } }}
-              />
-              <Button variant="outlined" size="small" onClick={() => void exportCsv()} disabled={exporting || !events || events.totalCount === 0}>
-                {exporting ? "Exporting…" : "Export CSV"}
-              </Button>
-            </Stack>
-          }
+    <UsageCard
+      title="Request log"
+      icon={<ScrollText size={18} aria-hidden />}
+      subtitle={
+        events ? (
+          <Box component="span" sx={{ fontVariantNumeric: "tabular-nums" }}>
+            {events.totalCount.toLocaleString()} entr{events.totalCount === 1 ? "y" : "ies"} · {formatUsd(events.totals.costUsd)} · {view.rangeLabel}
+          </Box>
+        ) : eventsQuery.isError ? (
+          "Not available right now."
+        ) : (
+          "Loading…"
+        )
+      }
+      action={
+        <Button
+          variant="outlined"
+          size="small"
+          startIcon={<Download size={15} aria-hidden />}
+          onClick={() => void exportCsv()}
+          disabled={exporting || !events || events.totalCount === 0}
+          sx={{ whiteSpace: "nowrap" }}
+        >
+          {exporting ? "Exporting…" : "Export CSV"}
+        </Button>
+      }
+    >
+      <Box sx={{ display: "grid", gap: 2 }}>
+        <TextField
+          size="small"
+          placeholder="Search company, mail subject, model, key…"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          slotProps={{
+            htmlInput: { "aria-label": "Search the request log" },
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <Search size={16} aria-hidden />
+                </InputAdornment>
+              ),
+            },
+          }}
+          sx={{ maxWidth: { sm: 420 } }}
         />
         {exportError ? <Alert severity="error">{exportError}</Alert> : null}
-        {eventsQuery.isError ? (
-          <Alert severity="error" action={<Button onClick={() => void eventsQuery.refetch()}>Retry</Button>}>
-            Could not load the request log.
-          </Alert>
-        ) : null}
-        {eventsQuery.isError && !events ? null : (
-        <Box sx={{ overflowX: "auto" }}>
-          <Table size="small" stickyHeader sx={{ minWidth: 620 }}>
-            <TableHead>
-              <TableRow>
-                <TableCell align="left" sx={{ whiteSpace: "nowrap" }}>When</TableCell>
-                <TableCell align="left" sx={{ minWidth: 140 }}>Used for</TableCell>
-                <TableCell align="left" sx={{ minWidth: 160 }}>About</TableCell>
-                <TableCell align="left" sx={{ whiteSpace: "nowrap" }}>Key · model</TableCell>
-
-
-                <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>Cost · tokens</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {(events?.items ?? []).map((item) => (
-                <TableRow key={item.id} hover>
-                  <TableCell align="left" sx={{ whiteSpace: "nowrap", verticalAlign: "top" }}>{formatDateTime(item.occurredAt, timeZone)}</TableCell>
-                  <TableCell align="left" sx={{ verticalAlign: "top" }}>
-                    <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
-                      <Box sx={{ width: 8, height: 8, mt: 0.75, borderRadius: "2px", flexShrink: 0, bgcolor: featureColor(item.feature) }} />
-                      <Box>
-                        <Typography variant="body2">{item.purpose}</Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {usageFeatureLabels[item.feature] ?? item.feature}
-                          {item.profileName ? ` · ${item.profileName}` : ""}
-                          {item.calls > 1 ? ` · ${item.calls} requests` : ""}
-                        </Typography>
-                      </Box>
-                    </Stack>
-                  </TableCell>
-                  <TableCell align="left" sx={{ verticalAlign: "top", maxWidth: 360 }}>
-                    <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
-                      {item.subject || "—"}
-                    </Typography>
-                    {item.imported ? (
-                      <Tooltip title="Recorded before per-request tracking existed, so the key wasn't saved.">
-                        <Chip size="small" variant="outlined" label="Imported" sx={{ mt: 0.5 }} />
-                      </Tooltip>
+        {eventsQuery.isError && !events ? (
+          <ErrorState compact message="Could not load the request log." onRetry={() => void eventsQuery.refetch()} retrying={eventsQuery.isFetching} />
+        ) : (
+          <>
+            {eventsQuery.isError ? (
+              <Alert severity="error" action={<Button variant="text" color="inherit" size="small" onClick={() => void eventsQuery.refetch()}>Retry</Button>}>
+                Could not load the request log.
+              </Alert>
+            ) : null}
+            <DataTableFrame>
+              {!events ? (
+                <TableSkeleton rows={8} columns={5} />
+              ) : (
+                <Table size="small" sx={{ minWidth: 680 }}>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell align="left" sx={{ whiteSpace: "nowrap" }}>
+                        When
+                      </TableCell>
+                      <TableCell align="left" sx={{ minWidth: 160 }}>
+                        Used for
+                      </TableCell>
+                      <TableCell align="left" sx={{ minWidth: 160 }}>
+                        About
+                      </TableCell>
+                      <TableCell align="left" sx={{ whiteSpace: "nowrap" }}>
+                        Key · model
+                      </TableCell>
+                      <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                        Cost · tokens
+                      </TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {events.items.map((item) => (
+                      <TableRow key={item.id} hover>
+                        <TableCell align="left" sx={{ ...numeric, verticalAlign: "top", py: 1.25, color: "text.secondary" }}>
+                          {formatDateTime(item.occurredAt, timeZone)}
+                        </TableCell>
+                        <TableCell align="left" sx={{ verticalAlign: "top", py: 1.25 }}>
+                          <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
+                            <Box aria-hidden sx={{ width: 8, height: 8, mt: "6px", borderRadius: "2px", flexShrink: 0, bgcolor: colors.feature(item.feature) }} />
+                            <Box sx={{ minWidth: 0 }}>
+                              <Typography sx={{ fontSize: 13.5, fontWeight: 600, color: "text.primary" }}>{purposeName(item.purpose)}</Typography>
+                              <Typography component="div" sx={{ fontSize: 12, color: "text.secondary" }}>
+                                {featureName(item.feature)}
+                                {item.profileName ? ` · ${item.profileName}` : ""}
+                                {item.calls > 1 ? ` · ${item.calls} requests` : ""}
+                              </Typography>
+                            </Box>
+                          </Box>
+                        </TableCell>
+                        <TableCell align="left" sx={{ verticalAlign: "top", maxWidth: 360, py: 1.25 }}>
+                          <Typography sx={{ fontSize: 13.5, overflowWrap: "anywhere", color: item.subject ? "text.primary" : "text.secondary" }}>{item.subject || "—"}</Typography>
+                          {item.imported ? (
+                            <Tooltip title="Recorded before per-request tracking existed, so the key wasn't saved.">
+                              <Box component="span" sx={{ display: "inline-flex", mt: 0.5 }} tabIndex={0}>
+                                <StatusChip status="Imported" tone="gray" plain />
+                              </Box>
+                            </Tooltip>
+                          ) : null}
+                        </TableCell>
+                        <TableCell align="left" sx={{ verticalAlign: "top", minWidth: 120, maxWidth: 220, py: 1.25 }}>
+                          <Typography sx={{ fontSize: 13.5, overflowWrap: "anywhere", color: "text.primary" }}>{item.apiKeyName}</Typography>
+                          <Typography component="div" sx={{ fontSize: 12, color: "text.secondary", whiteSpace: "nowrap" }}>
+                            {item.model}
+                          </Typography>
+                        </TableCell>
+                        <NumericCell sx={{ verticalAlign: "top", py: 1.25 }}>
+                          <Typography sx={{ ...numeric, fontSize: 13.5, fontWeight: 650, color: "text.primary" }}>{formatUsd(item.costUsd)}</Typography>
+                          <Typography component="div" sx={{ ...numeric, fontSize: 12, color: "text.secondary" }}>
+                            {item.inputTokens.toLocaleString()} in / {item.outputTokens.toLocaleString()} out
+                          </Typography>
+                        </NumericCell>
+                      </TableRow>
+                    ))}
+                    {events.items.length === 0 ? (
+                      <TableEmptyRow colSpan={5}>
+                        <EmptyState title="No requests match" icon={ScrollText}>
+                          Try a longer period, another search, or clear the filters.
+                        </EmptyState>
+                      </TableEmptyRow>
                     ) : null}
-                  </TableCell>
-                  <TableCell align="left" sx={{ verticalAlign: "top", minWidth: 120, maxWidth: 200 }}>
-                    <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>{item.apiKeyName}</Typography>
-                    <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: "nowrap" }}>
-                      {item.model}
-                    </Typography>
-                  </TableCell>
-
-                  <TableCell align="right" sx={{ ...numeric, verticalAlign: "top" }}>
-                    <Typography variant="body2" sx={{ ...numeric, fontWeight: 600 }}>
-                      {formatUsd(item.costUsd)}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary" sx={numeric}>
-                      {item.inputTokens.toLocaleString()} in / {item.outputTokens.toLocaleString()} out
-                    </Typography>
-                  </TableCell>
-
-
-
-                </TableRow>
-              ))}
-              {events && events.items.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={5}>
-                    <EmptyState>No requests match. Try a longer period, another search, or clear the filters.</EmptyState>
-                  </TableCell>
-                </TableRow>
-              ) : null}
-            </TableBody>
-          </Table>
-        </Box>
+                  </TableBody>
+                </Table>
+              )}
+            </DataTableFrame>
+          </>
         )}
         {events && events.totalPages > 1 ? (
-          <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>
-            <Typography variant="caption" color="text.secondary" sx={numeric}>
-              {((page - 1) * PAGE_SIZE + 1).toLocaleString()}–{Math.min(page * PAGE_SIZE, events.totalCount).toLocaleString()} of{" "}
-              {events.totalCount.toLocaleString()}
+          <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, justifyContent: "space-between", alignItems: "center" }}>
+            <Typography sx={{ ...numeric, fontSize: 12.5, color: "text.secondary" }}>
+              {((page - 1) * PAGE_SIZE + 1).toLocaleString()}–{Math.min(page * PAGE_SIZE, events.totalCount).toLocaleString()} of {events.totalCount.toLocaleString()}
             </Typography>
-            <Pagination count={events.totalPages} page={page} onChange={(_event, value) => setPage(value)} />
-          </Stack>
+            <Pagination count={events.totalPages} page={page} onChange={(_event, value) => setPage(value)} shape="rounded" size="small" />
+          </Box>
         ) : null}
-      </Stack>
-    </Panel>
+      </Box>
+    </UsageCard>
   );
 }

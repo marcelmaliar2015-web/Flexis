@@ -1,10 +1,13 @@
 import Alert from "@mui/material/Alert";
+import Button from "@mui/material/Button";
 import Stack from "@mui/material/Stack";
 import { useQuery } from "@tanstack/react-query";
+import { Link as RouterLink } from "react-router-dom";
 import { CatalogItemsPanel } from "@/features/jobApplication/CatalogItemsPanel";
 import { ProfileInfoPanel } from "@/features/jobApplication/ProfileInfoPanel";
 import { getJobFinancialBoard, jobFinancialQueryKey } from "@/shared/api/financial";
 import { getGoogleConnection, googleConnectionQueryKey } from "@/shared/api/google";
+import { appPaths } from "@/shared/config/paths";
 
 export function JobApplicationProfilesTab() {
   const boardQuery = useQuery({
@@ -18,9 +21,18 @@ export function JobApplicationProfilesTab() {
   const connected = connectionQuery.data?.connected === true;
 
   return (
-    <Stack spacing={4}>
+    <Stack spacing={3}>
       {!connected && connectionQuery.isSuccess ? (
-        <Alert severity="info">Connect Gmail on Settings to create, edit, or delete profiles.</Alert>
+        <Alert
+          severity="info"
+          action={
+            <Button size="small" variant="text" component={RouterLink} to={`${appPaths.settings}?tab=job-application`}>
+              Open Settings
+            </Button>
+          }
+        >
+          Connect Gmail on Settings to create, edit, or delete profiles.
+        </Alert>
       ) : null}
       <CatalogItemsPanel
         kind="profiles"

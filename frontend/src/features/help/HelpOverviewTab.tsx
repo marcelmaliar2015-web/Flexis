@@ -4,7 +4,6 @@ import Link from "@mui/material/Link";
 import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
 import ListItemText from "@mui/material/ListItemText";
-import Stack from "@mui/material/Stack";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
@@ -13,8 +12,8 @@ import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
 import { Link as RouterLink } from "react-router-dom";
-import { Panel } from "@/features/help/helpUi";
-import { helpTabItems, type HelpTabValue } from "@/features/help/helpTabs";
+import { ArticleIntro, GuideCards, HelpArticle, HelpSection } from "@/features/help/helpUi";
+import type { HelpTabValue } from "@/features/help/helpTabs";
 import { appPaths } from "@/shared/config/paths";
 
 type HelpOverviewTabProps = {
@@ -23,12 +22,8 @@ type HelpOverviewTabProps = {
 
 export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
   return (
-    <Stack spacing={2}>
-      <Stack spacing={0.5}>
-        <Typography variant="h6" component="h2">
-          How Flexis is organized
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
+    <HelpArticle id="overview">
+      <ArticleIntro title="How Flexis is organized">
           After sign-in the shell is a header, a left nav, and a scrolling content pane. Job
           Application is where listings, sheets, pricing, and Gmail live. Mail Check triages Gmail or
           Outlook for interview mail. Logs holds Job Application and Mail Check activity. Dashboard
@@ -36,51 +31,16 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
           This Help set is the product map and the how-to guides. The landing page and Sign in are for
           visitors who are not signed in. Opening them while signed in returns you to Dashboard, or to
           the screen you were sent from.
-        </Typography>
-      </Stack>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            These guides
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
+        </ArticleIntro>
+      <HelpSection title="These guides">
+          <Typography variant="body2" color="textSecondary">
             Overview is this map. The other tabs are topic guides. Open one from the tab bar or from
             a row below.
           </Typography>
-          <TableContainer>
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell align="left">Tab</TableCell>
-                  <TableCell align="left">What it covers</TableCell>
-                  <TableCell align="left">Open</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {helpTabItems
-                  .filter((item) => item.value !== "overview")
-                  .map((item) => (
-                    <TableRow key={item.value}>
-                      <TableCell align="left">{item.label}</TableCell>
-                      <TableCell align="left">{item.summary}</TableCell>
-                      <TableCell align="left">
-                        <Button variant="text" onClick={() => onOpenTab(item.value)}>
-                          Open
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            Left nav
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <GuideCards onOpenTab={onOpenTab} />
+        </HelpSection>
+      <HelpSection title="Left nav">
+          <Typography variant="body2" color="textSecondary">
             The five product screens stay in view while content scrolls. Open a row to go there.
           </Typography>
           <TableContainer>
@@ -114,7 +74,7 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
                 <TableRow>
                   <TableCell align="left">Job Application</TableCell>
                   <TableCell align="left">
-                    Operations pipeline, Profiles, Applications, Financial pricing, and Resume
+                    Pipeline, Profiles, Applications, Financial pricing, and Resume
                     generation. Gmail, rates defaults, profiles catalog, and sources live on
                     Settings. Activity is on Logs.
                   </TableCell>
@@ -186,13 +146,8 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
               </TableBody>
             </Table>
           </TableContainer>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            Header
-          </Typography>
+        </HelpSection>
+      <HelpSection title="Header">
           <List disablePadding>
             <ListItem disableGutters>
               <ListItemText
@@ -245,14 +200,9 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
               />
             </ListItem>
           </List>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            Job Application tabs
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
+        </HelpSection>
+      <HelpSection title="Job Application tabs">
+          <Typography variant="body2" color="textSecondary">
             Open{" "}
             <Link component={RouterLink} to={appPaths.jobApplication}>
               Job Application
@@ -270,7 +220,7 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
               </TableHead>
               <TableBody>
                 <TableRow>
-                  <TableCell align="left">Operations</TableCell>
+                  <TableCell align="left">Pipeline</TableCell>
                   <TableCell align="left">
                     Pipeline table. Each row pairs a profile with a source location. Update copies
                     listings. Forward archives the profile main tab. A row click opens banned
@@ -278,7 +228,7 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
                   </TableCell>
                   <TableCell align="left">
                     <Button variant="text" onClick={() => onOpenTab("operations")}>
-                      Operations
+                      Pipeline
                     </Button>
                   </TableCell>
                 </TableRow>
@@ -340,26 +290,21 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
                     (step 1 prompt with {"{${JD}$}"} writes the career list, step 2 prompt gets{" "}
                     {"{${JD}$}"} and {"{${Career}$}"} and writes the resume). Also per profile: model
                     (cost-effective default), resume style with a live preview, and owner.
-                    Generate from Operations: expand a pipeline row, tick listings, press Generate.
+                    Generate from Pipeline: expand a pipeline row, tick listings, press Generate.
                     PDFs go to Flexis/Resumes in Drive, shared by link, and the link is written to
                     the Download column.
                   </TableCell>
                   <TableCell align="left">
                     <Button variant="text" onClick={() => onOpenTab("operations")}>
-                      Operations
+                      Pipeline
                     </Button>
                   </TableCell>
                 </TableRow>
               </TableBody>
             </Table>
           </TableContainer>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            Roles
-          </Typography>
+        </HelpSection>
+      <HelpSection title="Roles">
           <Typography variant="body2">
             Everything in Flexis belongs to a group: profiles and sheets, AI keys, Google and Microsoft clients,
             mailboxes, automations, usage, and logs. You can be in several groups; when you are, a group switcher
@@ -398,13 +343,8 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
               />
             </ListItem>
           </List>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            First run
-          </Typography>
+        </HelpSection>
+      <HelpSection title="First run">
           <List disablePadding>
             <ListItem disableGutters>
               <ListItemText
@@ -426,7 +366,7 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
             </ListItem>
             <ListItem disableGutters>
               <ListItemText
-                primary="4. Pair them on Operations"
+                primary="4. Pair them on Pipeline"
                 secondary="Add a pipeline row that pairs a profile with a source location, then Update to copy listings onto the profile main tab."
               />
             </ListItem>
@@ -444,12 +384,11 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
             </ListItem>
           </List>
           <Alert severity="info">
-            Catalog and Operations stay disabled until this signed-in user has connected Gmail.
+            Catalog and Pipeline stay disabled until this signed-in user has connected Gmail.
             Financial, Logs, and Dashboard still open. Sheet counts stay zero until Gmail can read
             the profile workbook. Dashboard attention cards point at the next missing step.
           </Alert>
-        </Stack>
-      </Panel>
-    </Stack>
+        </HelpSection>
+    </HelpArticle>
   );
 }

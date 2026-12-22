@@ -1,9 +1,9 @@
-import FormControl from "@mui/material/FormControl";
+import Box from "@mui/material/Box";
+import InputAdornment from "@mui/material/InputAdornment";
 import MenuItem from "@mui/material/MenuItem";
 import Select from "@mui/material/Select";
-import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
+import { Timer } from "lucide-react";
 import { useEffect, useState } from "react";
 
 const MINUTE = 60;
@@ -111,58 +111,69 @@ export function PinDeleteAfterSelect({
   }
 
   return (
-    <Stack spacing={0.5}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }} useFlexGap>
-        <FormControl size="small" sx={{ minWidth: 130 }}>
-          <Select
-            value={custom ? CUSTOM : seconds}
-            disabled={disabled}
-            onChange={(event) => {
-              const value = Number(event.target.value);
-              if (value === CUSTOM) {
-                const start = seconds > 0 ? seconds : 7 * DAY;
-                setCustom(true);
-                setParts(split(start));
-                onChange(start);
-                return;
-              }
-              setCustom(false);
-              onChange(value);
-            }}
-          >
-            {presets.map((item) => (
-              <MenuItem key={item.seconds} value={item.seconds}>
-                {item.label}
-              </MenuItem>
-            ))}
-            <MenuItem value={CUSTOM}>Custom…</MenuItem>
-          </Select>
-        </FormControl>
+    <Box sx={{ display: "grid", gap: 0.5, minWidth: 0 }}>
+      <Box sx={{ display: "flex", gap: 0.75, alignItems: "center", flexWrap: "wrap" }}>
+        <Select
+          size="small"
+          value={custom ? CUSTOM : seconds}
+          disabled={disabled}
+          inputProps={{ "aria-label": "Delete pinned mail after" }}
+          startAdornment={
+            <InputAdornment position="start" sx={{ mr: 0.5 }}>
+              <Timer size={14} />
+            </InputAdornment>
+          }
+          sx={{ minWidth: 150 }}
+          renderValue={(value) => (Number(value) === CUSTOM ? "Custom" : Number(value) === 0 ? "Never delete" : `After ${presets.find((item) => item.seconds === Number(value))?.label ?? ""}`)}
+          onChange={(event) => {
+            const value = Number(event.target.value);
+            if (value === CUSTOM) {
+              const start = seconds > 0 ? seconds : 7 * DAY;
+              setCustom(true);
+              setParts(split(start));
+              onChange(start);
+              return;
+            }
+            setCustom(false);
+            onChange(value);
+          }}
+        >
+          {presets.map((item) => (
+            <MenuItem key={item.seconds} value={item.seconds}>
+              {item.label}
+            </MenuItem>
+          ))}
+          <MenuItem value={CUSTOM}>Custom…</MenuItem>
+        </Select>
         {custom
           ? FIELDS.map((field) => (
               <TextField
                 key={field.key}
                 size="small"
                 type="number"
-                label={field.label}
                 value={parts[field.key]}
                 disabled={disabled}
                 error={error !== null}
                 onChange={(event) => update(field.key, event.target.value)}
                 slotProps={{
-                  htmlInput: { min: 0, max: field.max, step: 1 },
-                  inputLabel: { shrink: true },
+                  htmlInput: { min: 0, max: field.max, step: 1, "aria-label": field.label, style: { textAlign: "right", fontVariantNumeric: "tabular-nums" } },
+                  input: { endAdornment: <InputAdornment position="end" sx={{ ml: 0.25, "& p": { fontSize: 11.5 } }}>{field.key}</InputAdornment> },
                 }}
-                sx={{ width: field.key === "d" ? 76 : 66 }}
+                sx={{
+                  width: field.key === "d" ? 78 : 70,
+                  "& .MuiInputBase-root": { pr: 1 },
+                  "& .MuiInputBase-input": { pl: 1, pr: 0.25, MozAppearance: "textfield" },
+                  "& input::-webkit-outer-spin-button, & input::-webkit-inner-spin-button": { WebkitAppearance: "none", m: 0 },
+                }}
               />
             ))
           : null}
-      </Stack>
+      </Box>
       {custom ? (
-        <Typography variant="caption" color={error ? "error" : "text.secondary"}>
+        <Box sx={{ fontSize: 12, color: error ? "error.main" : "text.secondary" }} role={error ? "alert" : undefined}>
           {error ?? `Deleted ${describeSeconds(total ?? 0)} after it was received`}
-        </Typography>
+        </Box>
       ) : null}
-    </Stack>
+    </Box>
   );
 }

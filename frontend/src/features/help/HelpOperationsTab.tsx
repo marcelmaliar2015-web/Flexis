@@ -3,7 +3,6 @@ import Link from "@mui/material/Link";
 import List from "@mui/material/List";
 import ListItem from "@mui/material/ListItem";
 import ListItemText from "@mui/material/ListItemText";
-import Stack from "@mui/material/Stack";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
@@ -12,33 +11,24 @@ import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
 import { Link as RouterLink } from "react-router-dom";
-import { Panel } from "@/features/help/helpUi";
+import { ArticleIntro, HelpArticle, HelpSection } from "@/features/help/helpUi";
 import { appPaths } from "@/shared/config/paths";
 
 export function HelpOperationsTab() {
   return (
-    <Stack spacing={2}>
-      <Stack spacing={0.5}>
-        <Typography variant="h6" component="h2">
-          Operations
-        </Typography>
-        <Typography variant="body2" color="text.secondary">
-          Operations is the pipeline. Each row pairs one profile workbook with one source location
+    <HelpArticle id="operations">
+      <ArticleIntro title="Pipeline">
+          The Pipeline tab lists your pipelines. Each row pairs one profile workbook with one source location
           tab. Update copies listings onto the profile main tab after the last filled row. Forward archives that tab as a
           numbered log and opens a new empty main tab.
-        </Typography>
-      </Stack>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            Pipeline table
-          </Typography>
+        </ArticleIntro>
+      <HelpSection title="Pipeline table">
           <Typography variant="body2">
             Open{" "}
             <Link component={RouterLink} to={appPaths.jobApplication}>
               Job Application
             </Link>
-            , Operations. Columns are Profile and Source (source title · location). The same profile
+            , Pipeline. Columns are Profile and Source (source title · location). The same profile
             and source location cannot be added twice.
           </Typography>
           <List disablePadding>
@@ -58,13 +48,8 @@ export function HelpOperationsTab() {
               <ListItemText primary="Row click" secondary="Opens the pipeline entry page for that pairing." />
             </ListItem>
           </List>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            Pipeline entry
-          </Typography>
+        </HelpSection>
+      <HelpSection title="Pipeline entry">
           <List disablePadding>
             <ListItem disableGutters>
               <ListItemText primary="Update" secondary="Copies Company Name, Position, Link, and JD from the source location onto the named profile main tab, written right after the last filled listing row. Removes blank rows between filled listings first. Skips rows already on that tab (same company, position, and link). Skips banned companies. Result counts added, skipped, and banned. Appended listing keys are stored so Financial and Statistics Today use that last Update batch. Then locks rows that are no longer in the source so invited editors cannot edit them; Status and Issue stay editable only on rows still present in the source." />
@@ -87,13 +72,8 @@ export function HelpOperationsTab() {
             Group, and matches when any normalized key overlaps. Duplicate bans that match an existing
             name are rejected.
           </Alert>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            Profiles, sources, locations
-          </Typography>
+        </HelpSection>
+      <HelpSection title="Profiles, sources, locations">
           <Typography variant="body2">
             Job Application → Profiles holds profiles and profile info. Job Application → Sources holds sources and their location tabs.
             Settings (Job Application) keeps Gmail and default rates. Creating a profile or source
@@ -122,16 +102,11 @@ export function HelpOperationsTab() {
               <ListItemText primary="jobright.ai fetch engine" secondary="Two places. Job Application → Sources: paste your jobright browser session once and set the filters (which jobs count). Automation → Sources: the schedule, Fetch now, target source and location tab, new jobs per fetch, feed order, fetch history, live progress and the list of recent fetches. Each run reads your jobright Recommended jobs (they follow the filter active on jobright), skips jobs already in the tab, and adds the rest at the bottom with Company Name, Position, the company apply link, a JD built from jobright's job details, and Added. Existing rows are never replaced. When the session expires the card says so and nothing is written." />
             </ListItem>
               <ListItem disableGutters>
-              <ListItemText primary="Automation" secondary="Automation in the left bar holds every schedule, in three tabs. Sources: when, where and how jobright fetches new jobs, with progress and recent fetches. Pipelines: per pipeline row, turn on Automatic, pick how often, and choose Update + generate resumes or Update only; each run copies new source rows onto the profile main tab and queues resumes for rows without one (locked rows and earlier failures are skipped, at most 200 per profile per run). Run now runs one row immediately. Mail Check: the auto check switch. Everything runs on the server. On Operations, Update + Generate does the same as a pipeline run, on demand." />
+              <ListItemText primary="Automation" secondary="Automation in the left bar holds every schedule, in three tabs. Sources: when, where and how jobright fetches new jobs, with progress and recent fetches. Pipelines: per pipeline row, turn on Automatic, pick how often, and choose Update + generate resumes or Update only; each run copies new source rows onto the profile main tab and queues resumes for rows without one (locked rows and earlier failures are skipped, at most 200 per profile per run). Run now runs one row immediately. Mail Check: the auto check switch. Everything runs on the server. On Pipeline, Update + generate does the same as a pipeline run, on demand." />
             </ListItem>
           </List>
-        </Stack>
-      </Panel>
-      <Panel>
-        <Stack spacing={1.5}>
-          <Typography variant="h6" component="h2">
-            Sheet lock
-          </Typography>
+        </HelpSection>
+      <HelpSection title="Sheet lock">
           <TableContainer>
             <Table size="small">
               <TableHead>
@@ -155,12 +130,11 @@ export function HelpOperationsTab() {
               </TableBody>
             </Table>
           </TableContainer>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             Tabs use a fixed 21 pixel row height, black body text, and wrap. The header stays navy
             with light text. Update and Forward reapply this lock.
           </Typography>
-        </Stack>
-      </Panel>
-    </Stack>
+        </HelpSection>
+    </HelpArticle>
   );
 }

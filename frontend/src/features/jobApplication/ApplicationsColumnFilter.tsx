@@ -9,6 +9,8 @@ import Popover from "@mui/material/Popover";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
+import { useTheme } from "@mui/material/styles";
+import { Filter } from "lucide-react";
 import { useMemo, useState } from "react";
 
 export const BLANK = "(Blanks)";
@@ -124,20 +126,6 @@ export function describe(filter: ColumnFilter, kind: ColumnKind): string {
   return parts.join(", ");
 }
 
-function FunnelIcon({ active }: { active: boolean }) {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M3 5h18l-7 8.5V20l-4-2v-4.5L3 5z"
-        fill={active ? "currentColor" : "none"}
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 /**
  * Column header with a filter button. `options` are the values (with counts) left after the other
  * columns' filters, so the list only offers values that would still show rows.
@@ -157,27 +145,41 @@ export function FilterHeader({
   options?: { value: string; count: number }[];
   onChange: (filter: ColumnFilter | undefined) => void;
 }) {
+  const theme = useTheme();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const active = isActive(filter);
 
   return (
     <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
-      {label}
+      <Box component="span" sx={{ color: active ? "primary.main" : undefined }}>
+        {label}
+      </Box>
       <IconButton
         size="small"
         aria-label={`Filter ${label}`}
+        aria-pressed={active}
         onClick={(event) => setAnchor(event.currentTarget)}
-        sx={{ p: 0.25, color: active ? "primary.main" : "text.disabled", "&:hover": { color: "primary.main" } }}
+        sx={{
+          width: 22,
+          height: 22,
+          p: 0,
+          borderRadius: "6px",
+          color: active ? "primary.main" : "text.disabled",
+          bgcolor: active ? `${theme.palette.primary.main}1f` : "transparent",
+          "&:hover": { color: "primary.main" },
+        }}
       >
-        <FunnelIcon active={active} />
+        <Filter size={13} fill={active ? "currentColor" : "none"} strokeWidth={2.2} />
       </IconButton>
       <Popover
         open={anchor !== null}
         anchorEl={anchor}
         onClose={() => setAnchor(null)}
         anchorOrigin={{ vertical: "bottom", horizontal: "left" }}
-        slotProps={{ paper: { sx: { width: 300, p: 1.5 } } }}
+        transformOrigin={{ vertical: -6, horizontal: "left" }}
+        slotProps={{ paper: { sx: { width: 312, maxWidth: "calc(100vw - 24px)", p: 2 } } }}
       >
+        <Typography sx={{ fontSize: 13, fontWeight: 650, mb: 1.5 }}>Filter {label.toLowerCase()}</Typography>
         {anchor ? (
           kind === "date" ? (
             <DateFilter filter={filter} timeZone={timeZone} onChange={onChange} />
@@ -185,9 +187,9 @@ export function FilterHeader({
             <ValueFilter filter={filter} options={options ?? []} onChange={onChange} />
           )
         ) : null}
-        <Divider sx={{ my: 1 }} />
-        <Stack direction="row" spacing={1} sx={{ justifyContent: "space-between" }}>
-          <Button size="small" disabled={!active} onClick={() => onChange(undefined)}>
+        <Divider sx={{ my: 1.5, mx: -2 }} />
+        <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
+          <Button size="small" variant="text" color="inherit" disabled={!active} onClick={() => onChange(undefined)}>
             Clear filter
           </Button>
           <Button size="small" variant="contained" onClick={() => setAnchor(null)}>
@@ -208,6 +210,7 @@ function ValueFilter({
   options: { value: string; count: number }[];
   onChange: (filter: ColumnFilter | undefined) => void;
 }) {
+  const theme = useTheme();
   const [find, setFind] = useState("");
   const selected = filter?.values;
   // Keep values that are selected but no longer offered (other filters hid them), so they stay visible.
@@ -243,7 +246,7 @@ function ValueFilter({
         onChange={(event) => set({ text: event.target.value || undefined })}
         autoFocus
       />
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="overline" component="div" sx={{ color: "text.secondary", lineHeight: "16px", pt: 0.5 }}>
         Or pick values
       </Typography>
       <TextField
@@ -252,26 +255,28 @@ function ValueFilter({
         value={find}
         onChange={(event) => setFind(event.target.value)}
       />
-      <Stack direction="row" spacing={1}>
-        <Button size="small" onClick={() => set({ values: undefined })}>
+      <Stack direction="row" spacing={0.5} sx={{ mx: -0.75 }}>
+        <Button size="small" variant="text" onClick={() => set({ values: undefined })}>
           Select all
         </Button>
-        <Button size="small" onClick={() => set({ values: [] })}>
+        <Button size="small" variant="text" onClick={() => set({ values: [] })}>
           Select none
         </Button>
         {needle && visible.length > 0 ? (
-          <Button size="small" onClick={() => set({ values: visible.map((item) => item.value) })}>
+          <Button size="small" variant="text" onClick={() => set({ values: visible.map((item) => item.value) })}>
             Only these
           </Button>
         ) : null}
       </Stack>
-      <MenuList dense disablePadding sx={{ maxHeight: 260, overflow: "auto", mx: -0.5 }}>
+      <MenuList dense disablePadding sx={{ maxHeight: 260, overflow: "auto", mx: -0.5, border: `1px solid ${theme.palette.divider}`, borderRadius: "8px", py: 0.5 }}>
         {visible.map((item) => (
           <MenuItem
             key={item.value}
             dense
             onClick={() => toggle(item.value)}
-            sx={{ gap: 1, px: 0.5, minHeight: 30 }}
+            role="menuitemcheckbox"
+            aria-checked={selected === undefined || selected.includes(item.value)}
+            sx={{ gap: 1, px: 1, mx: 0.5, minHeight: 32, borderRadius: "6px" }}
           >
             <Checkbox
               size="small"
@@ -293,13 +298,13 @@ function ValueFilter({
             >
               {item.value}
             </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: "tabular-nums" }}>
+            <Typography variant="caption" color="textSecondary" sx={{ fontVariantNumeric: "tabular-nums" }}>
               {item.count}
             </Typography>
           </MenuItem>
         ))}
         {visible.length === 0 ? (
-          <Typography variant="body2" color="text.secondary" sx={{ px: 1, py: 0.5 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ px: 1, py: 0.5 }}>
             No values
           </Typography>
         ) : null}
@@ -358,7 +363,7 @@ function DateFilter({
           fullWidth
         />
       </Stack>
-      <Stack direction="row" spacing={0.5} sx={{ flexWrap: "wrap" }}>
+      <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap" }}>
         {[
           { label: "Today", from: daysAgo(0) },
           { label: "Yesterday", from: daysAgo(1), to: daysAgo(1) },
@@ -368,8 +373,9 @@ function DateFilter({
           <Button
             key={preset.label}
             size="small"
+            variant="outlined"
             onClick={() => set({ from: preset.from, to: preset.to ?? daysAgo(0) })}
-            sx={{ textTransform: "none" }}
+            sx={{ textTransform: "none", minHeight: 28, px: 1.25 }}
           >
             {preset.label}
           </Button>

@@ -1,15 +1,21 @@
-import Stack from "@mui/material/Stack";
-import Typography from "@mui/material/Typography";
+import Box from "@mui/material/Box";
 import type { UseQueryResult } from "@tanstack/react-query";
+import { CalendarDays, CircleCheck, CircleDashed, Clock3, DollarSign, FileText, Hourglass, Layers, Send, Users } from "lucide-react";
+import type { ReactNode } from "react";
 import { useMemo } from "react";
-import { formatCount, formatPrice } from "@/features/jobApplication/financialUi";
+import { formatPrice } from "@/features/jobApplication/financialUi";
 import { StatisticsTodayTable } from "@/features/jobApplication/statisticsTables";
 import { isQueryLoading } from "@/shared/api/queryState";
 import type { JobStatisticsBoard } from "@/shared/types/jobApplication";
-import { Panel, PanelHeader, StatTile, TileGrid } from "@/shared/ui/charts";
+import { ErrorState, SectionCard, StatTile, TableSkeleton } from "@/ui/page";
 
 function percent(part: number, whole: number): string {
   return whole === 0 ? "—" : `${Math.round((part / whole) * 100)}%`;
+}
+
+/** Responsive tile grid used inside statistics cards. */
+export function TileGrid({ children, min = 180 }: { children: ReactNode; min?: number }) {
+  return <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: `repeat(auto-fill, minmax(min(${min}px, 100%), 1fr))` }}>{children}</Box>;
 }
 
 /** Today's batch and all-time totals, plus the per-profile table. */
@@ -27,7 +33,6 @@ export function StatisticsOverviewTab({
   }, [board.data, profileId]);
   const sum = (pick: (item: (typeof profiles)[number]) => number) =>
     profiles.reduce((total, item) => total + pick(item), 0);
-  const show = (value: number, format = formatCount) => (loading ? "…" : format(value));
 
   const today = {
     ready: sum((item) => item.todayReady),
@@ -48,67 +53,49 @@ export function StatisticsOverviewTab({
 
   if (board.isError && !board.data) {
     return (
-      <Panel>
-        <Typography variant="body2" color="error">
-          Statistics could not be loaded. Check the Google connection, then press Refresh.
-        </Typography>
-      </Panel>
+      <SectionCard>
+        <ErrorState
+          title="Statistics could not be loaded"
+          message="Check the Google connection, then try again."
+          onRetry={() => void board.refetch()}
+          retrying={board.isFetching}
+        />
+      </SectionCard>
     );
   }
 
+  const price = (value: number) => formatPrice(value);
   return (
-    <Stack spacing={3}>
-      <Panel>
-        <PanelHeader
-          title="Today"
-          caption="The rows added by today's Update. Ready = Download filled; Not ready = blank Download and blank Status. Applied and Unapplied count only ready rows."
-        />
+    <Box sx={{ display: "grid", gap: 3 }}>
+      <SectionCard
+        icon={<CalendarDays size={17} />}
+        title="Today"
+        description="Rows added by today's Update. Ready = Download filled; Not ready = blank Download and blank Status. Applied and Unapplied count only ready rows."
+      >
         <TileGrid>
-          <StatTile label="Listings" value={show(today.total)} caption="Added by today's Update" />
-          <StatTile label="Ready" value={show(today.ready)} caption={`${percent(today.ready, today.total)} of listings`} />
-          <StatTile
-            label="Not ready"
-            value={show(today.notReady)}
-            tone={today.notReady > 0 ? "warning" : "default"}
-            caption="No resume yet"
-          />
-          <StatTile
-            label="Applied"
-            value={show(today.applied)}
-            tone="good"
-            caption={`${percent(today.applied, today.ready)} of ready rows`}
-          />
-          <StatTile label="Unapplied" value={show(today.unapplied)} caption="Ready, blank Status" />
-          <StatTile label="Interviews" value={show(today.interviews)} />
-          <StatTile label="Price" value={show(today.price, formatPrice)} />
+          <StatTile loading={loading} label="Listings" value={today.total} icon={<Layers size={15} />} hint="Added by today's Update" />
+          <StatTile loading={loading} label="Ready" value={today.ready} icon={<CircleCheck size={15} />} tone="green" hint={`${percent(today.ready, today.total)} of listings`} />
+          <StatTile loading={loading} label="Not ready" value={today.notReady} icon={<CircleDashed size={15} />} tone="amber" hint="No resume yet" />
+          <StatTile loading={loading} label="Applied" value={today.applied} icon={<Send size={15} />} tone="primary" hint={`${percent(today.applied, today.ready)} of ready rows`} />
+          <StatTile loading={loading} label="Unapplied" value={today.unapplied} icon={<Hourglass size={15} />} tone="amber" hint="Ready, blank Status" />
+          <StatTile loading={loading} label="Interviews" value={today.interviews} icon={<Users size={15} />} tone="violet" />
+          <StatTile loading={loading} label="Price" value={today.price} format={price} icon={<DollarSign size={15} />} tone="sky" />
         </TileGrid>
-      </Panel>
+      </SectionCard>
 
-      <Panel>
-        <PanelHeader title="All time" caption="Every row currently on the profile sheets." />
+      <SectionCard icon={<Clock3 size={17} />} title="All time" description="Every row currently on the profile sheets.">
         <TileGrid>
-          <StatTile label="Listings" value={show(all.total)} />
-          <StatTile label="Applied" value={show(all.applied)} caption={`${percent(all.applied, all.total)} of listings`} />
-          <StatTile label="Unapplied" value={show(all.unapplied)} />
-          <StatTile
-            label="Interviews"
-            value={show(all.interviews)}
-            caption={`${percent(all.interviews, all.applied)} of applied`}
-          />
-          <StatTile label="Price" value={show(all.price, formatPrice)} />
+          <StatTile loading={loading} label="Listings" value={all.total} icon={<Layers size={15} />} />
+          <StatTile loading={loading} label="Applied" value={all.applied} icon={<Send size={15} />} hint={`${percent(all.applied, all.total)} of listings`} />
+          <StatTile loading={loading} label="Unapplied" value={all.unapplied} icon={<Hourglass size={15} />} tone="amber" />
+          <StatTile loading={loading} label="Interviews" value={all.interviews} icon={<Users size={15} />} tone="violet" hint={`${percent(all.interviews, all.applied)} of applied`} />
+          <StatTile loading={loading} label="Price" value={all.price} format={price} icon={<DollarSign size={15} />} tone="sky" />
         </TileGrid>
-      </Panel>
+      </SectionCard>
 
-      <Panel>
-        <PanelHeader title="Today by profile" />
-        {loading ? (
-          <Typography variant="body2" color="text.secondary">
-            Loading…
-          </Typography>
-        ) : (
-          <StatisticsTodayTable profiles={profiles} />
-        )}
-      </Panel>
-    </Stack>
+      <SectionCard icon={<FileText size={17} />} title="Today by profile" flush>
+        {loading ? <TableSkeleton rows={4} columns={6} /> : <StatisticsTodayTable profiles={profiles} />}
+      </SectionCard>
+    </Box>
   );
 }

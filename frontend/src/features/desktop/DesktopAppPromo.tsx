@@ -3,10 +3,15 @@ import ButtonBase from "@mui/material/ButtonBase";
 import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
+import useMediaQuery from "@mui/material/useMediaQuery";
 import { keyframes, styled } from "@mui/material/styles";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
+import { MonitorDown } from "lucide-react";
+import { FlexisMark } from "@/ui/brand/FlexisLogo";
+import { cssTransition } from "@/ui/motion";
+import { brandGradient, brandSurface } from "@/ui/theme/tokens";
 import {
   desktopDevicesQueryKey,
   desktopReleasesQueryKey,
@@ -42,10 +47,7 @@ const Card = styled("aside")({
   borderRadius: 14,
   padding: "14px 14px 12px",
   color: "#fff",
-  background:
-    "radial-gradient(120% 90% at 100% 0%, rgba(56, 189, 248, 0.45) 0%, rgba(56, 189, 248, 0) 55%)," +
-    "radial-gradient(90% 80% at 0% 100%, rgba(168, 85, 247, 0.55) 0%, rgba(168, 85, 247, 0) 60%)," +
-    "linear-gradient(150deg, #1e1b4b 0%, #312e81 45%, #4c1d95 100%)",
+  background: brandSurface,
   boxShadow: "0 10px 28px -12px rgba(49, 46, 129, 0.7), inset 0 1px 0 rgba(255,255,255,0.12)",
   border: "1px solid rgba(255,255,255,0.08)",
 });
@@ -145,6 +147,7 @@ function Illustration() {
         height: 78,
         mt: 1.25,
         mb: 1.5,
+        "@media (max-height: 960px)": { display: "none" },
         animation: `${float} 5s ease-in-out infinite`,
         "@media (prefers-reduced-motion: reduce)": { animation: "none" },
       }}
@@ -204,21 +207,8 @@ function Illustration() {
           "@media (prefers-reduced-motion: reduce)": { animation: "none" },
         }}
       >
-        <Box
-          sx={{
-            flexShrink: 0,
-            width: 16,
-            height: 16,
-            borderRadius: "5px",
-            display: "grid",
-            placeItems: "center",
-            fontSize: 9,
-            fontWeight: 800,
-            color: "#fff",
-            background: "linear-gradient(135deg, #6366f1, #a855f7)",
-          }}
-        >
-          F
+        <Box sx={{ flexShrink: 0, display: "grid" }}>
+          <FlexisMark size={16} title="" />
         </Box>
         <Box sx={{ minWidth: 0 }}>
           <Box sx={{ fontSize: 9, fontWeight: 700, lineHeight: 1.2 }}>Interview schedule</Box>
@@ -243,8 +233,10 @@ function readCollapsed(): boolean {
  * Bottom of the left navigation: advertises Flexis Desktop with a one-click download of the newest stable
  * installer. Once a computer is signed in it shrinks to a "connected" status row; it can also be minimized.
  */
-export function DesktopAppPromo() {
+export function DesktopAppPromo({ variant = "card" }: { variant?: "card" | "rail" } = {}) {
   const [collapsed, setCollapsed] = useState(readCollapsed);
+  // Short windows: the sidebar needs the room for navigation, so the card shows as the compact row.
+  const short = useMediaQuery("(max-height: 820px)", { noSsr: true });
   const releasesQuery = useQuery({ queryKey: desktopReleasesQueryKey, queryFn: listDesktopReleases, staleTime: 5 * 60_000 });
   const devicesQuery = useQuery({ queryKey: desktopDevicesQueryKey, queryFn: listDesktopDevices, staleTime: 60_000 });
 
@@ -262,12 +254,45 @@ export function DesktopAppPromo() {
     }
   };
 
-  if (installed || collapsed) {
+  if (variant === "rail") {
+    const label = installed ? (online ? "Flexis Desktop · connected" : "Flexis Desktop · offline") : "Get Flexis Desktop for Windows";
+    return (
+      <Tooltip title={label} placement="right">
+        <ButtonBase
+          component={RouterLink}
+          to={devicesPath}
+          aria-label={label}
+          sx={{
+            position: "relative",
+            width: 40,
+            height: 40,
+            borderRadius: "11px",
+            color: "#c7d2fe",
+            background: `radial-gradient(90% 90% at 100% 0%, rgba(56,189,248,.45), transparent 60%), ${brandGradient}`,
+            boxShadow: "0 8px 18px -10px rgba(49,46,129,.9), inset 0 1px 0 rgba(255,255,255,.14)",
+            transition: cssTransition("fast", "transform", "color"),
+            "&:hover": { transform: "translateY(-1px)", color: "#fff" },
+            "&.Mui-focusVisible": { boxShadow: "0 0 0 3px rgba(129, 140, 248, 0.6)" },
+          }}
+        >
+          <MonitorDown size={18} />
+          {installed ? (
+            <Box
+              component="span"
+              sx={{ position: "absolute", top: -2, right: -2, width: 10, height: 10, borderRadius: "50%", bgcolor: online ? "#4ade80" : "#94a3b8", boxShadow: (theme) => `0 0 0 2px ${theme.palette.background.paper}` }}
+            />
+          ) : null}
+        </ButtonBase>
+      </Tooltip>
+    );
+  }
+
+  if (installed || collapsed || short) {
     return (
       <ButtonBase
         component={RouterLink}
         to={devicesPath}
-        onClick={installed ? undefined : (event: React.MouseEvent) => { event.preventDefault(); toggle(false); }}
+        onClick={installed || short ? undefined : (event: React.MouseEvent) => { event.preventDefault(); toggle(false); }}
         sx={{
           width: "100%",
           justifyContent: "flex-start",
@@ -276,25 +301,19 @@ export function DesktopAppPromo() {
           py: 1,
           borderRadius: "12px",
           color: "#fff",
-          background: "linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #4c1d95 100%)",
-          boxShadow: "0 8px 20px -12px rgba(49, 46, 129, 0.8)",
-          transition: "transform 140ms ease",
+          background: `radial-gradient(120% 120% at 100% 0%, rgba(56,189,248,.35), transparent 60%), ${brandGradient}`,
+          border: "1px solid rgba(255,255,255,0.08)",
+          boxShadow: "0 8px 20px -12px rgba(49, 46, 129, 0.8), inset 0 1px 0 rgba(255,255,255,0.1)",
+          transition: cssTransition("fast", "transform", "box-shadow"),
           "&:hover": { transform: "translateY(-1px)" },
+          "&.Mui-focusVisible": { boxShadow: "0 0 0 3px rgba(199, 210, 254, 0.8)" },
         }}
       >
-        <Box
-          sx={{
-            width: 28,
-            height: 28,
-            flexShrink: 0,
-            borderRadius: "8px",
-            display: "grid",
-            placeItems: "center",
-            background: "rgba(255,255,255,0.14)",
-            border: "1px solid rgba(255,255,255,0.18)",
-          }}
-        >
-          <WindowsLogo size={13} color="#c7d2fe" />
+        <Box sx={{ position: "relative", flexShrink: 0, display: "grid" }}>
+          <FlexisMark size={28} title="" />
+          <Box sx={{ position: "absolute", right: -3, bottom: -3, width: 14, height: 14, borderRadius: "4px", display: "grid", placeItems: "center", bgcolor: "#1e1b4b", border: "1px solid rgba(255,255,255,0.2)" }}>
+            <WindowsLogo size={7} color="#c7d2fe" />
+          </Box>
         </Box>
         <Box sx={{ minWidth: 0, flex: 1, textAlign: "left" }}>
           <Typography sx={{ fontSize: 13, fontWeight: 650, lineHeight: 1.2 }}>Flexis Desktop</Typography>
@@ -309,6 +328,7 @@ export function DesktopAppPromo() {
                     borderRadius: "50%",
                     bgcolor: online ? "#4ade80" : "rgba(255,255,255,0.45)",
                     animation: online ? `${pulse} 2s infinite` : "none",
+                    "@media (prefers-reduced-motion: reduce)": { animation: "none" },
                   }}
                 />
                 {online ? "Connected" : `${devices.length} device${devices.length === 1 ? "" : "s"} · offline`}
@@ -318,7 +338,7 @@ export function DesktopAppPromo() {
             )}
           </Typography>
         </Box>
-        {!installed ? (
+        {!installed && !short ? (
           <Box sx={{ opacity: 0.7, display: "grid" }}>
             <ChevronIcon up />
           </Box>
@@ -367,7 +387,7 @@ export function DesktopAppPromo() {
 
         <Illustration />
 
-        <Typography sx={{ fontSize: 15, fontWeight: 700, lineHeight: 1.25, letterSpacing: -0.1 }}>
+        <Typography sx={{ fontSize: 15, fontWeight: 700, lineHeight: 1.25, letterSpacing: -0.1, "@media (max-height: 960px)": { mt: 1.25 } }}>
           Never miss an interview
         </Typography>
         <Typography sx={{ fontSize: 12, lineHeight: 1.45, mt: 0.5, color: "rgba(224, 231, 255, 0.82)" }}>

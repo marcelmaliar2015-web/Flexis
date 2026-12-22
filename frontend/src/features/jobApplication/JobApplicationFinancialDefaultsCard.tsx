@@ -1,11 +1,9 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Stack from "@mui/material/Stack";
-import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
+import InputAdornment from "@mui/material/InputAdornment";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CircleCheck, Coins } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   getJobFinancialBoard,
@@ -15,17 +13,7 @@ import {
 import { formatRate, parseRate } from "@/features/jobApplication/financialUi";
 import { errorMessage } from "@/features/jobApplication/pipelineUi";
 import { refreshJobApplicationWorkspace } from "@/features/jobApplication/refreshWorkspace";
-
-const Panel = styled(Box)(({ theme }) => ({
-  border: `1px solid ${theme.palette.divider}`,
-  backgroundColor: theme.palette.background.paper,
-  borderRadius: theme.shape.borderRadius,
-  padding: theme.spacing(3.5),
-}));
-
-const RateField = styled(TextField)({
-  maxWidth: 220,
-});
+import { Field, SectionCard } from "@/ui/page";
 
 export function JobApplicationFinancialDefaultsCard() {
   const queryClient = useQueryClient();
@@ -76,50 +64,56 @@ export function JobApplicationFinancialDefaultsCard() {
     saveMutation.mutate({ applyRate: nextApply, bonusRate: nextBonus });
   }
 
+  const disabled = boardQuery.isLoading || saveMutation.isPending;
   return (
-    <Panel>
-      <Box component="form" onSubmit={handleSubmit}>
-        <Stack spacing={2}>
-          <Stack spacing={0.5}>
-            <Typography variant="h6" component="h2">
-              Financial defaults
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              New pipeline rows start with these apply and bonus rates. Existing Financial rows keep the rates already
-              saved on them.
-            </Typography>
-          </Stack>
+    <Box component="form" onSubmit={handleSubmit} noValidate>
+      <SectionCard
+        icon={<Coins size={17} />}
+        title="Financial defaults"
+        description="New pipeline rows start with these apply and bonus rates. Existing Financial rows keep the rates already saved on them."
+        footer={
+          <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 1.5, flexWrap: "wrap" }}>
+            {saved && !formError ? (
+              <Box role="status" sx={{ display: "inline-flex", alignItems: "center", gap: 0.75, fontSize: 13, color: "success.main", fontWeight: 550, mr: "auto" }}>
+                <CircleCheck size={15} /> Default rates saved.
+              </Box>
+            ) : null}
+            <Button type="submit" disabled={disabled} loading={saveMutation.isPending}>
+              Save defaults
+            </Button>
+          </Box>
+        }
+      >
+        <Box sx={{ display: "grid", gap: 2 }}>
           {formError ? <Alert severity="error">{formError}</Alert> : null}
-          {saved && !formError ? <Alert severity="success">Default rates saved.</Alert> : null}
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-            <RateField
+          <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 220px))" } }}>
+            <Field
               label="Apply rate"
+              helper="Per applied row"
               value={applyRate}
               onChange={(event) => {
                 setSaved(false);
                 setApplyRate(event.target.value);
               }}
-              disabled={boardQuery.isLoading || saveMutation.isPending}
-              slotProps={{ htmlInput: { inputMode: "decimal", step: "0.0001", min: "0" } }}
+              disabled={disabled}
+              startAdornment={<InputAdornment position="start">$</InputAdornment>}
+              inputProps={{ inputMode: "decimal", step: "0.0001", min: "0" }}
             />
-            <RateField
+            <Field
               label="Bonus rate"
+              helper="Per finished interview"
               value={bonusRate}
               onChange={(event) => {
                 setSaved(false);
                 setBonusRate(event.target.value);
               }}
-              disabled={boardQuery.isLoading || saveMutation.isPending}
-              slotProps={{ htmlInput: { inputMode: "decimal", step: "0.0001", min: "0" } }}
+              disabled={disabled}
+              startAdornment={<InputAdornment position="start">$</InputAdornment>}
+              inputProps={{ inputMode: "decimal", step: "0.0001", min: "0" }}
             />
-          </Stack>
-          <Stack direction="row" spacing={1}>
-            <Button type="submit" disabled={boardQuery.isLoading || saveMutation.isPending} loading={saveMutation.isPending}>
-              Save defaults
-            </Button>
-          </Stack>
-        </Stack>
-      </Box>
-    </Panel>
+          </Box>
+        </Box>
+      </SectionCard>
+    </Box>
   );
 }

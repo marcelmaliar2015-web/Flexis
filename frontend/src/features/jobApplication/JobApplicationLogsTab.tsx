@@ -1,42 +1,20 @@
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
-import CircularProgress from "@mui/material/CircularProgress";
-import Stack from "@mui/material/Stack";
+import InputAdornment from "@mui/material/InputAdornment";
+import OutlinedInput from "@mui/material/OutlinedInput";
 import TablePagination from "@mui/material/TablePagination";
-import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
+import ToggleButton from "@mui/material/ToggleButton";
+import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
+import { useTheme } from "@mui/material/styles";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { History, RefreshCw, Search, SearchX, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { jobApplicationLogsQueryKey, listJobApplicationLogs } from "@/shared/api/jobApplicationLogs";
 import { formatClockTime, formatFullDate } from "@/shared/time/formatTime";
 import { useTimeZone } from "@/shared/time/useTimeZone";
 import type { JobApplicationLog, JobApplicationLogQuery } from "@/shared/types/jobApplication";
-
-const FilterRow = styled(Stack)(({ theme }) => ({
-  flexWrap: "wrap",
-  gap: theme.spacing(1),
-}));
-
-const DayHeading = styled(Typography)(({ theme }) => ({
-  paddingTop: theme.spacing(1),
-}));
-
-const LogCard = styled(Box)(({ theme }) => ({
-  border: `1px solid ${theme.palette.divider}`,
-  backgroundColor: theme.palette.background.paper,
-  borderRadius: theme.shape.borderRadius,
-  padding: theme.spacing(2, 2.5),
-}));
-
-const EmptyState = styled(Box)(({ theme }) => ({
-  border: `1px dashed ${theme.palette.divider}`,
-  backgroundColor: theme.palette.background.paper,
-  borderRadius: theme.shape.borderRadius,
-  padding: theme.spacing(6, 3),
-  textAlign: "center",
-}));
+import { Bone, EmptyState, ErrorState, StatusChip } from "@/ui/page";
+import { statusColors, type StatusTone } from "@/ui/status";
 
 type LogCategoryFilter = "all" | "pipeline" | "catalog" | "financial" | "account";
 
@@ -84,17 +62,20 @@ const categoryLabels: Record<string, string> = {
   account: "Account",
 };
 
-function categoryColor(category: string): "primary" | "secondary" | "success" | "default" {
+function categoryTone(category: string): StatusTone {
   if (category === "pipeline") {
-    return "primary";
+    return "indigo";
   }
   if (category === "financial") {
-    return "secondary";
+    return "violet";
   }
   if (category === "account") {
-    return "success";
+    return "green";
   }
-  return "default";
+  if (category === "catalog") {
+    return "sky";
+  }
+  return "gray";
 }
 
 function groupByDay(
@@ -158,149 +139,202 @@ export function JobApplicationLogsTab() {
   const groups = useMemo(() => groupByDay(items, timeZone), [items, timeZone]);
   const hasFilters = category !== "all" || debouncedSearch.trim().length > 0;
 
+  const theme = useTheme();
+  const countLabel =
+    logsQuery.isFetching && !logsQuery.isPending
+      ? "Updating…"
+      : `${totalCount === 1 ? "1 event" : `${totalCount.toLocaleString()} events`}${hasFilters ? " matching filters" : ""}`;
+
   return (
-    <Stack spacing={2}>
-      <Stack
-        direction="row"
-        spacing={2}
-        sx={{ alignItems: "flex-start", justifyContent: "space-between" }}
-      >
-        <Stack spacing={0.5}>
-          <Typography variant="h6" component="h2">
-            Job Application activity
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            Pipeline, catalog, financial, and Gmail actions for this account. Newest events appear
-            first. Use pages to move through the full history.
-          </Typography>
-        </Stack>
-        <Button variant="text" onClick={() => void logsQuery.refetch()} disabled={logsQuery.isFetching}>
+    <Box sx={{ display: "grid", gap: 2 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
+        <OutlinedInput
+          size="small"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search summaries, details, or actions"
+          inputProps={{ "aria-label": "Search activity" }}
+          startAdornment={
+            <InputAdornment position="start">
+              <Search size={16} />
+            </InputAdornment>
+          }
+          endAdornment={
+            query ? (
+              <InputAdornment position="end">
+                <Box component="button" type="button" aria-label="Clear search" onClick={() => setQuery("")} sx={{ all: "unset", cursor: "pointer", display: "inline-flex", color: "text.secondary", borderRadius: "4px", "&:focus-visible": { outline: `2px solid ${theme.palette.primary.main}` } }}>
+                  <X size={15} />
+                </Box>
+              </InputAdornment>
+            ) : null
+          }
+          sx={{ flex: "1 1 260px", minWidth: 0, maxWidth: { md: 420 } }}
+        />
+        <Box sx={{ maxWidth: "100%", overflowX: "auto" }}>
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            value={category}
+            onChange={(_event, next: LogCategoryFilter | null) => {
+              if (next) {
+                setCategory(next);
+              }
+            }}
+            aria-label="Category"
+          >
+            {categoryFilters.map((filter) => (
+              <ToggleButton key={filter.value} value={filter.value} sx={{ whiteSpace: "nowrap" }}>
+                {filter.label}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+        </Box>
+        <Box sx={{ flex: 1 }} />
+        <Button variant="outlined" size="small" startIcon={<RefreshCw size={15} />} onClick={() => void logsQuery.refetch()} disabled={logsQuery.isFetching}>
           Refresh
         </Button>
-      </Stack>
-      <TextField
-        fullWidth
-        size="small"
-        label="Search activity"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        placeholder="Search summaries, details, or actions"
-      />
-      <FilterRow direction="row">
-        {categoryFilters.map((filter) => (
-          <Chip
-            key={filter.value}
-            label={filter.label}
-            color={category === filter.value ? "primary" : "default"}
-            variant={category === filter.value ? "filled" : "outlined"}
-            onClick={() => setCategory(filter.value)}
-          />
-        ))}
-      </FilterRow>
-      <Stack
-        direction="row"
-        spacing={1}
-        useFlexGap
-        sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}
-      >
-        <Typography variant="caption" color="text.secondary">
-          {logsQuery.isFetching && !logsQuery.isPending
-            ? "Updating…"
-            : totalCount === 1
-              ? "1 event"
-              : `${totalCount.toLocaleString()} events`}
-          {hasFilters ? " matching filters" : ""}
-        </Typography>
-        {hasFilters ? (
-          <Button
-            size="small"
-            variant="text"
-            onClick={() => {
-              setCategory("all");
-              setQuery("");
-            }}
-          >
-            Clear filters
-          </Button>
+      </Box>
+
+      <Box sx={{ border: `1px solid ${theme.palette.divider}`, borderRadius: "12px", bgcolor: "background.paper", overflow: "hidden" }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, px: 2.5, py: 1.25, borderBottom: `1px solid ${theme.palette.divider}`, bgcolor: theme.palette.surface.subtle, minHeight: 44 }}>
+          <Box sx={{ display: "inline-flex", color: "text.secondary" }}>
+            <History size={15} />
+          </Box>
+          <Box aria-live="polite" sx={{ fontSize: 13, fontWeight: 550, color: "text.secondary", fontVariantNumeric: "tabular-nums", flex: 1 }}>
+            {logsQuery.isPending ? "Loading activity…" : countLabel}
+          </Box>
+          {hasFilters ? (
+            <Button
+              size="small"
+              variant="text"
+              onClick={() => {
+                setCategory("all");
+                setQuery("");
+              }}
+            >
+              Clear filters
+            </Button>
+          ) : null}
+        </Box>
+
+        {logsQuery.isPending ? (
+          <Box role="status" aria-label="Loading activity">
+            {Array.from({ length: 6 }, (_, index) => (
+              <Box key={index} sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "72px minmax(0, 1fr)" }, gap: 2, px: 2.5, py: 2, borderBottom: index === 5 ? 0 : `1px solid ${theme.palette.divider}` }}>
+                <Bone width={48} height={10} />
+                <Box sx={{ display: "grid", gap: 1 }}>
+                  <Box sx={{ display: "flex", gap: 1 }}>
+                    <Bone width={90} height={20} radius={6} />
+                    <Bone width={64} height={20} radius={6} />
+                  </Box>
+                  <Bone width={["72%", "58%", "66%"][index % 3]} height={12} />
+                </Box>
+              </Box>
+            ))}
+          </Box>
         ) : null}
-      </Stack>
-      {logsQuery.isPending ? (
-        <Stack spacing={1} sx={{ alignItems: "center", py: 8 }}>
-          <CircularProgress size={28} />
-          <Typography variant="body2" color="text.secondary">
-            Loading activity…
-          </Typography>
-        </Stack>
-      ) : null}
-      {logsQuery.isSuccess && totalCount === 0 && !hasFilters ? (
-        <EmptyState>
-          <Typography variant="subtitle1">No activity recorded yet</Typography>
-          <Typography variant="body2" color="text.secondary">
-            Pipeline updates, catalog changes, rate edits, and Gmail connect or disconnect will appear
-            here with a timestamp and a detailed description.
-          </Typography>
-        </EmptyState>
-      ) : null}
-      {logsQuery.isSuccess && totalCount === 0 && hasFilters ? (
-        <EmptyState>
-          <Typography variant="subtitle1">No matching activity</Typography>
-          <Typography variant="body2" color="text.secondary">
-            Try another category or a broader search.
-          </Typography>
-        </EmptyState>
-      ) : null}
-      {groups.map((group) => (
-        <Stack key={group.day} spacing={1.5}>
-          <DayHeading variant="overline" color="secondary">
-            {group.day}
-          </DayHeading>
-          {group.items.map((item) => (
-            <LogCard key={item.id}>
-              <Stack spacing={1}>
-                <Stack
-                  direction="row"
-                  spacing={1}
-                  useFlexGap
-                  sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap" }}
+        {logsQuery.isError && !logsQuery.data ? (
+          <ErrorState compact message="Activity could not be loaded." onRetry={() => void logsQuery.refetch()} retrying={logsQuery.isFetching} />
+        ) : null}
+        {logsQuery.isSuccess && totalCount === 0 && !hasFilters ? (
+          <EmptyState
+            icon={History}
+            title="No activity recorded yet"
+            description="Pipeline updates, catalog changes, rate edits, and Gmail connect or disconnect will appear here with a timestamp and a detailed description."
+          />
+        ) : null}
+        {logsQuery.isSuccess && totalCount === 0 && hasFilters ? (
+          <EmptyState compact animated={false} icon={SearchX} title="No matching activity" description="Try another category or a broader search." />
+        ) : null}
+
+        {groups.length > 0 ? (
+          <Box sx={{ opacity: logsQuery.isFetching && !logsQuery.isPending ? 0.6 : 1, transition: "opacity 140ms cubic-bezier(.2,.8,.2,1)" }}>
+            {groups.map((group) => (
+              <Box key={group.day} component="section" aria-label={group.day}>
+                <Box
+                  sx={{
+                    position: "sticky",
+                    top: 0,
+                    zIndex: 1,
+                    px: 2.5,
+                    py: 0.75,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    letterSpacing: "0.04em",
+                    textTransform: "uppercase",
+                    color: "text.secondary",
+                    bgcolor: "background.paper",
+                    borderBottom: `1px solid ${theme.palette.divider}`,
+                  }}
                 >
-                  <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
-                    <Chip size="small" label={actionLabels[item.action] ?? item.action} color={categoryColor(item.category)} />
-                    <Chip
-                      size="small"
-                      variant="outlined"
-                      label={categoryLabels[item.category] ?? item.category}
-                    />
-                  </Stack>
-                  <Typography variant="caption" color="text.secondary">
-                    {formatClockTime(item.occurredAt, timeZone)}
-                  </Typography>
-                </Stack>
-                <Typography variant="subtitle1">{item.summary}</Typography>
-                {item.detail ? (
-                  <Typography variant="body2" color="text.secondary">
-                    {item.detail}
-                  </Typography>
-                ) : null}
-              </Stack>
-            </LogCard>
-          ))}
-        </Stack>
-      ))}
-      {logsQuery.isSuccess && totalCount > 0 ? (
-        <TablePagination
-          component="div"
-          count={totalCount}
-          page={page}
-          onPageChange={(_event, nextPage) => setPage(nextPage)}
-          rowsPerPage={pageSize}
-          onRowsPerPageChange={(event) => {
-            setPageSize(Number.parseInt(event.target.value, 10));
-            setPage(0);
-          }}
-          rowsPerPageOptions={pageSizeOptions}
-          labelRowsPerPage="Rows"
-        />
-      ) : null}
-    </Stack>
+                  {group.day}
+                </Box>
+                {group.items.map((item) => (
+                  <LogRow key={item.id} item={item} time={formatClockTime(item.occurredAt, timeZone)} />
+                ))}
+              </Box>
+            ))}
+          </Box>
+        ) : null}
+
+        {logsQuery.isSuccess && totalCount > 0 ? (
+          <Box sx={{ borderTop: `1px solid ${theme.palette.divider}` }}>
+            <TablePagination
+              component="div"
+              count={totalCount}
+              page={page}
+              onPageChange={(_event, nextPage) => setPage(nextPage)}
+              rowsPerPage={pageSize}
+              onRowsPerPageChange={(event) => {
+                setPageSize(Number.parseInt(event.target.value, 10));
+                setPage(0);
+              }}
+              rowsPerPageOptions={pageSizeOptions}
+              labelRowsPerPage="Rows"
+              sx={{ "& .MuiTablePagination-toolbar": { minHeight: 48, px: 2 }, "& .MuiTablePagination-displayedRows": { fontVariantNumeric: "tabular-nums" } }}
+            />
+          </Box>
+        ) : null}
+      </Box>
+    </Box>
+  );
+}
+
+function LogRow({ item, time }: { item: JobApplicationLog; time: string }) {
+  const theme = useTheme();
+  const tone = categoryTone(item.category);
+  const marker = statusColors(tone, theme.palette.mode).solid;
+  return (
+    <Box
+      sx={{
+        display: "grid",
+        gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "72px minmax(0, 1fr)" },
+        columnGap: 2,
+        rowGap: 0.5,
+        px: 2.5,
+        py: 1.75,
+        borderBottom: `1px solid ${theme.palette.divider}`,
+        transition: "background-color 80ms linear",
+        "&:hover": { bgcolor: theme.palette.surface.subtle },
+        "&:last-of-type": { borderBottom: 0 },
+      }}
+    >
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1, fontSize: 12.5, color: "text.secondary", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", pt: { sm: "3px" }, alignSelf: "start" }}>
+        <Box component="span" aria-hidden sx={{ width: 6, height: 6, borderRadius: "50%", bgcolor: marker, flexShrink: 0 }} />
+        {time}
+      </Box>
+      <Box sx={{ minWidth: 0, display: "grid", gap: 0.5 }}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+          <StatusChip status={actionLabels[item.action] ?? item.action} tone={tone} plain />
+          <Box component="span" sx={{ fontSize: 12, fontWeight: 550, color: "text.secondary" }}>
+            {categoryLabels[item.category] ?? item.category}
+          </Box>
+        </Box>
+        <Box sx={{ fontSize: 14, fontWeight: 600, color: "text.primary", overflowWrap: "anywhere" }}>{item.summary}</Box>
+        {item.detail ? (
+          <Box sx={{ fontSize: 13, color: "text.secondary", overflowWrap: "anywhere", whiteSpace: "pre-line" }}>{item.detail}</Box>
+        ) : null}
+      </Box>
+    </Box>
   );
 }

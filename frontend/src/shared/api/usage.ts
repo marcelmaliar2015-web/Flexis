@@ -56,4 +56,5 @@ export function formatTokens(value: number): string {
 export const usageFeatureLabels: Record<string, string> = {
   "mail-check": "Mail Check",
   resume: "Resume generation",
+  assistant: "AI assistant",
 };

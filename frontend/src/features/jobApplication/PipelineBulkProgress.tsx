@@ -1,67 +1,33 @@
 import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
 import LinearProgress from "@mui/material/LinearProgress";
-import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
-import { styled, keyframes } from "@mui/material/styles";
+import { alpha, useTheme } from "@mui/material/styles";
+import { ArrowRightLeft, Check, RefreshCw, Trash2 } from "lucide-react";
+import { motion } from "motion/react";
 import type { PipelineBulkSession } from "@/features/jobApplication/usePipelineBulkRun";
-
-const shimmer = keyframes`
-  0% { background-position: 200% center; }
-  100% { background-position: -200% center; }
-`;
-
-const ProgressRoot = styled(Box, {
-  shouldForwardProp: (prop) => prop !== "running",
-})<{ running: boolean }>(({ theme, running }) => ({
-  border: `1px solid ${running ? theme.palette.primary.main : theme.palette.success.main}`,
-  borderRadius: theme.shape.borderRadius,
-  padding: theme.spacing(2),
-  background: running
-    ? `linear-gradient(120deg, ${theme.palette.action.hover} 0%, rgba(30, 77, 107, 0.08) 45%, ${theme.palette.action.hover} 100%)`
-    : theme.palette.action.hover,
-  backgroundSize: running ? "220% auto" : "100% auto",
-  animation: running ? `${shimmer} 2.8s linear infinite` : "none",
-}));
-
-const ProgressTrack = styled(LinearProgress)(({ theme }) => ({
-  height: 8,
-  borderRadius: 999,
-  backgroundColor: theme.palette.action.selected,
-  "& .MuiLinearProgress-bar": {
-    borderRadius: 999,
-  },
-}));
-
-const CountBadge = styled("span")(({ theme }) => ({
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  minWidth: 52,
-  padding: theme.spacing(0.25, 1),
-  borderRadius: 999,
-  fontSize: "0.75rem",
-  fontWeight: 700,
-  fontVariantNumeric: "tabular-nums",
-  color: theme.palette.primary.contrastText,
-  backgroundColor: theme.palette.primary.main,
-}));
+import { useMotionSafe } from "@/ui/motion";
 
 function actionTitle(action: PipelineBulkSession["action"]): string {
   if (action === "update") {
-    return "Update All";
+    return "Update all";
   }
   if (action === "forward") {
-    return "Forward All";
+    return "Forward all";
   }
-  return "Delete All";
+  return "Delete all";
 }
+
+const actionIcons = { update: RefreshCw, forward: ArrowRightLeft, delete: Trash2 } as const;
 
 type PipelineBulkProgressProps = {
   session: PipelineBulkSession;
 };
 
+/** Live progress of Update all / Forward all / Delete all: icon, message, count and a determinate bar. */
 export function PipelineBulkProgress({ session }: PipelineBulkProgressProps) {
+  const theme = useTheme();
+  const { reduced } = useMotionSafe();
   const running = session.phase === "running";
   const inProgress = running ? 1 : 0;
   const percent =
@@ -74,33 +40,107 @@ export function PipelineBulkProgress({ session }: PipelineBulkProgressProps) {
         ? "Working"
         : "Done"
       : session.total > 0
-        ? `${Math.min(session.current + inProgress, session.total)}/${session.total}`
-        : "0/0";
+        ? `${Math.min(session.current + inProgress, session.total)} / ${session.total}`
+        : "0 / 0";
+  const accent = running ? theme.palette.primary.main : theme.palette.success.main;
+  const ActionIcon = actionIcons[session.action] ?? RefreshCw;
+  const dark = theme.palette.mode === "dark";
 
   return (
-    <ProgressRoot running={running} role="status" aria-live="polite">
-      <Stack spacing={1.25}>
-        <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
-          {running ? <CircularProgress size={22} thickness={4.5} /> : null}
-          <Stack spacing={0.25} sx={{ flex: 1, minWidth: 0 }}>
-            <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
-              <Typography variant="subtitle2">{actionTitle(session.action)}</Typography>
-              <CountBadge>{countLabel}</CountBadge>
-            </Stack>
-            <Typography variant="body2">{session.message}</Typography>
-            {session.detail ? (
-              <Typography variant="caption" color="text.secondary" noWrap title={session.detail}>
-                {session.detail}
-              </Typography>
-            ) : null}
-          </Stack>
-        </Stack>
-        <ProgressTrack
-          variant={session.action === "delete" && running ? "indeterminate" : "determinate"}
-          value={session.action === "delete" && running ? undefined : running ? percent : 100}
-          color={running ? "primary" : "success"}
-        />
-      </Stack>
-    </ProgressRoot>
+    <Box
+      role="status"
+      aria-live="polite"
+      sx={{
+        position: "relative",
+        border: `1px solid ${alpha(accent, dark ? 0.4 : 0.3)}`,
+        bgcolor: "background.paper",
+        backgroundImage: `linear-gradient(90deg, ${alpha(accent, dark ? 0.1 : 0.05)}, transparent 60%)`,
+        borderRadius: "12px",
+        p: { xs: 2, sm: "16px 20px" },
+        transition: "border-color 200ms cubic-bezier(.2,.8,.2,1)",
+      }}
+    >
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1.75 }}>
+        <Box
+          sx={{
+            position: "relative",
+            width: 36,
+            height: 36,
+            borderRadius: "10px",
+            display: "grid",
+            placeItems: "center",
+            flexShrink: 0,
+            color: accent,
+            bgcolor: alpha(accent, dark ? 0.16 : 0.1),
+          }}
+        >
+          {running ? (
+            <>
+              <ActionIcon size={17} />
+              <CircularProgress
+                size={36}
+                thickness={2}
+                aria-hidden
+                sx={{ position: "absolute", inset: 0, color: alpha(accent, 0.55) }}
+              />
+            </>
+          ) : (
+            <motion.span
+              key="done"
+              initial={reduced ? { opacity: 0 } : { scale: 0.6, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1, transition: { duration: 0.28, ease: [0.16, 1, 0.3, 1] } }}
+              style={{ display: "inline-flex" }}
+            >
+              <Check size={19} strokeWidth={2.6} />
+            </motion.span>
+          )}
+        </Box>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+            <Typography sx={{ fontSize: 14, fontWeight: 650, lineHeight: "20px" }}>
+              {actionTitle(session.action)}
+              {running ? "" : " finished"}
+            </Typography>
+          </Box>
+          <Typography variant="body2" sx={{ color: "text.secondary", overflowWrap: "anywhere" }}>
+            {session.message}
+          </Typography>
+        </Box>
+        <Box
+          component="span"
+          sx={{
+            flexShrink: 0,
+            px: 1.25,
+            height: 26,
+            display: "inline-grid",
+            placeItems: "center",
+            borderRadius: 99,
+            fontSize: 12.5,
+            fontWeight: 650,
+            fontVariantNumeric: "tabular-nums",
+            color: accent,
+            bgcolor: alpha(accent, dark ? 0.16 : 0.1),
+          }}
+        >
+          {countLabel}
+        </Box>
+      </Box>
+      <LinearProgress
+        variant={session.action === "delete" && running ? "indeterminate" : "determinate"}
+        value={session.action === "delete" && running ? undefined : running ? percent : 100}
+        color={running ? "primary" : "success"}
+        aria-label={`${actionTitle(session.action)} progress`}
+        sx={{ mt: 1.5, height: 6, borderRadius: 99, "& .MuiLinearProgress-bar": { borderRadius: 99 } }}
+      />
+      {/* Fixed-height detail line so polling updates never shift the layout. */}
+      <Typography
+        variant="caption"
+        component="div"
+        title={session.detail || undefined}
+        sx={{ mt: 0.75, minHeight: 16, color: "text.secondary", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+      >
+        {session.detail}
+      </Typography>
+    </Box>
   );
 }

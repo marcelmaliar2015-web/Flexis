@@ -1,33 +1,28 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
-import Chip from "@mui/material/Chip";
-import CircularProgress from "@mui/material/CircularProgress";
-import Stack from "@mui/material/Stack";
-import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
+import Button from "@mui/material/Button";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { MailCheckInboxTable } from "@/features/mailCheck/MailCheckInboxTable";
-import { MailReaderDrawer, type MailReaderTarget } from "@/features/mailCheck/insights/MailReaderDrawer";
-import { EmptyState, Panel } from "@/features/mailCheck/mailCheckLayout";
+import { MailCheck as MailCheckIcon, Pin } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Link as RouterLink } from "react-router-dom";
+import { MailListSkeleton, MailSplitView, rowFromInbox } from "@/features/mailCheck/MailCheckInboxTable";
+import { FilterPills } from "@/features/mailCheck/mailCheckParts";
+import { errorMessage } from "@/features/mailCheck/mailCheckUi";
 import {
   getMailCheckInbox,
   getMailCheckSettings,
   mailCheckInboxQueryKey,
   mailCheckSettingsQueryKey,
 } from "@/shared/api/mailCheck";
+import { appPaths } from "@/shared/config/paths";
 import { mailCheckPinLabelFilters, type MailCheckLabelSlug } from "@/shared/types/mailCheck";
-
-const FilterRow = styled(Stack)(({ theme }) => ({
-  flexWrap: "wrap",
-  gap: theme.spacing(1),
-}));
+import { EmptyState, ErrorState } from "@/ui/page";
 
 type InboxFilter = MailCheckLabelSlug | "all";
 
-export function MailCheckInboxTab() {
+/** Pinned mail (live view of the mailboxes), as a list + reading pane with label filters. */
+export function MailCheckInboxTab({ active = true }: { active?: boolean }) {
   const [filter, setFilter] = useState<InboxFilter>("all");
-  const [reader, setReader] = useState<MailReaderTarget | null>(null);
   const settingsQuery = useQuery({
     queryKey: mailCheckSettingsQueryKey,
     queryFn: getMailCheckSettings,
@@ -40,74 +35,69 @@ export function MailCheckInboxTab() {
     refetchInterval: 30_000,
   });
   const settings = settingsQuery.data;
-  const items = inboxQuery.data?.items ?? [];
+  const rows = useMemo(() => (inboxQuery.data?.items ?? []).map(rowFromInbox), [inboxQuery.data]);
   const pinFilters = mailCheckPinLabelFilters(settings?.labelActions);
 
-  return (
-    <Stack spacing={2}>
-      {settings && !hasMailbox ? (
-        <Alert severity="info">Connect a mailbox on Settings to see labeled mail here.</Alert>
-      ) : null}
-      {hasMailbox && !settings?.hasApiKey ? (
-        <Alert severity="info">Save an OpenAI or Claude API key on Settings so Flexis can label new mail.</Alert>
-      ) : null}
-      <Panel>
-        <Stack spacing={1.5}>
-          <Stack spacing={0.5}>
-            <Typography variant="h6" component="h2">
-              Pinned mail
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              All pinned messages in your connected mailboxes. This is a live view from Gmail or
-              Outlook, not limited to a date range. Click a row to read it. Mail statistics are on Statistics → Mail Check.
-            </Typography>
-          </Stack>
-          <FilterRow direction="row">
-            <Chip
-              label="All"
-              color={filter === "all" ? "primary" : "default"}
-              onClick={() => setFilter("all")}
-            />
-            {pinFilters.map((item) => (
-              <Chip
-                key={item.slug}
-                label={item.name}
-                color={filter === item.slug ? "primary" : "default"}
-                onClick={() => setFilter(item.slug)}
-              />
-            ))}
-          </FilterRow>
-        </Stack>
-      </Panel>
-      {inboxQuery.isPending && hasMailbox ? (
-        <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
-          <CircularProgress />
-        </Box>
-      ) : null}
-      {hasMailbox && !inboxQuery.isPending && items.length === 0 ? (
-        <EmptyState>
-          <Typography variant="body2" color="text.secondary">
-            No pinned mail yet. Open Check and run a check, or wait for server auto-check when it is
-            enabled.
-          </Typography>
-        </EmptyState>
-      ) : null}
-      {items.length > 0 ? (
-        <MailCheckInboxTable
-          items={items}
-          onRead={(item) =>
-            setReader({
-              mailboxId: item.mailboxId,
-              id: item.id,
-              subject: item.subject,
-              from: item.from,
-              provider: item.mailboxProvider,
-              threadId: item.threadId,
-            })
+  if (settings && !hasMailbox) {
+    return (
+      <Box sx={{ bgcolor: "background.paper", border: 1, borderColor: "divider", borderRadius: "12px" }}>
+        <EmptyState
+          icon={Pin}
+          title="Connect a mailbox"
+          description="Connect Gmail or Outlook on Settings to see labeled and pinned mail here."
+          action={
+            <Button component={RouterLink} to={`${appPaths.settings}?tab=mail-check`} variant="contained">
+              Open Mail Check settings
+            </Button>
           }
         />
+      </Box>
+    );
+  }
+
+  const toolbar = (
+    <Box sx={{ display: "grid", gap: 1.25 }}>
+      <Box sx={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 1 }}>
+        <Box sx={{ fontSize: 15, fontWeight: 700 }} aria-live="polite">
+          {inboxQuery.isPending ? "Loading…" : inboxQuery.isError && !inboxQuery.data ? "Pinned" : `${rows.length.toLocaleString()} pinned`}
+        </Box>
+        <Box sx={{ fontSize: 12, color: "text.secondary" }}>Live from your mailboxes</Box>
+      </Box>
+      {pinFilters.length > 0 && inboxQuery.data ? (
+        <FilterPills
+          label="Filter by label"
+          value={filter}
+          onChange={setFilter}
+          items={[{ value: "all" as InboxFilter, label: "All" }, ...pinFilters.map((item) => ({ value: item.slug as InboxFilter, label: item.name }))]}
+        />
       ) : null}
-      <MailReaderDrawer target={reader} onClose={() => setReader(null)} />
-    </Stack>
+    </Box>
+  );
+
+  const error = errorMessage(inboxQuery.error);
+  const placeholder = !settings || inboxQuery.isPending ? (
+    <MailListSkeleton />
+  ) : inboxQuery.isError && !inboxQuery.data ? (
+    <ErrorState compact message={error ?? "Pinned mail could not be loaded from the mailbox."} onRetry={() => void inboxQuery.refetch()} retrying={inboxQuery.isFetching} />
+  ) : rows.length === 0 ? (
+    <EmptyState
+      compact
+      icon={MailCheckIcon}
+      title="No pinned mail yet"
+      description="Open Check and run a check, or wait for server auto-check when it is enabled."
+    />
+  ) : undefined;
+
+  return (
+    <Box sx={{ display: "grid", gap: 2 }}>
+      {hasMailbox && settings && !settings.hasApiKey ? (
+        <Alert severity="info">Save an OpenAI or Claude API key on Settings so Flexis can label new mail.</Alert>
+      ) : null}
+      {inboxQuery.isError && inboxQuery.data ? <Alert severity="warning">{error ?? "Couldn't refresh the list. Showing the last loaded mail."}</Alert> : null}
+      <MailSplitView rows={rows} active={active} toolbar={toolbar} placeholder={placeholder} showMailbox={(settings?.mailboxes.length ?? 0) > 1} label="Pinned mail" />
+      <Box sx={{ fontSize: 12.5, color: "text.secondary" }}>
+        All pinned messages in your connected mailboxes, live from Gmail or Outlook and not limited to a date range. Mail statistics are on Statistics → Mail Check.
+      </Box>
+    </Box>
   );
 }

@@ -1,19 +1,15 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Container from "@mui/material/Container";
+import InputAdornment from "@mui/material/InputAdornment";
 import Link from "@mui/material/Link";
-import Stack from "@mui/material/Stack";
 import Table from "@mui/material/Table";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
-import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
-import { styled } from "@mui/material/styles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Ban, Coins, ExternalLink, FileSearch, FileSpreadsheet, SquareArrowOutUpRight, Workflow } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link as RouterLink, useParams } from "react-router-dom";
 import {
@@ -23,6 +19,7 @@ import {
 } from "@/features/jobApplication/financialUi";
 import { ProfileInfoPanel } from "@/features/jobApplication/ProfileInfoPanel";
 import { refreshJobApplicationWorkspace } from "@/features/jobApplication/refreshWorkspace";
+import { DetailList } from "@/features/jobApplication/jobApplicationUi";
 import { getJobFinancialBoard, jobFinancialQueryKey, updateJobFinancialRates } from "@/shared/api/financial";
 import { getGoogleConnection, googleConnectionQueryKey } from "@/shared/api/google";
 import {
@@ -33,25 +30,25 @@ import { getJobPipelineBoard, jobPipelineQueryKey } from "@/shared/api/pipeline"
 import { isQueryLoading } from "@/shared/api/queryState";
 import { appPaths } from "@/shared/config/paths";
 import { userFacingError } from "@/shared/api/errors";
+import {
+  Bone,
+  CardSkeleton,
+  EmptyState,
+  Field,
+  NumericCell,
+  PageContainer,
+  PageHeader,
+  PageStagger,
+  SectionCard,
+  StatusChip,
+  TableSkeleton,
+} from "@/ui/page";
 
-const AccentRule = styled("span")(({ theme }) => ({
-  display: "block",
-  width: 40,
-  height: 2,
-  marginTop: theme.spacing(1.5),
-  backgroundColor: theme.palette.secondary.main,
-}));
-
-const Panel = styled(Box)(({ theme }) => ({
-  border: `1px solid ${theme.palette.divider}`,
-  backgroundColor: theme.palette.background.paper,
-  borderRadius: theme.shape.borderRadius,
-  padding: theme.spacing(3),
-}));
-
-const RateField = styled(TextField)({
-  width: 120,
-});
+const backLink = (
+  <Link component={RouterLink} to={appPaths.jobApplication} underline="hover" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, color: "text.secondary", fontWeight: 600 }}>
+    <ArrowLeft size={14} /> Job Application
+  </Link>
+);
 
 export function JobApplicationProfilePage() {
   const { entryId } = useParams<{ entryId: string }>();
@@ -128,215 +125,191 @@ export function JobApplicationProfilePage() {
 
   if (!loading && !row) {
     return (
-      <Box sx={{ py: { xs: 4, md: 6 } }}>
-        <Container maxWidth="xl">
-          <Stack spacing={2}>
-            <Button component={RouterLink} to={appPaths.jobApplication} variant="text">
-              Back to Job Application
-            </Button>
-            <Alert severity="warning">This profile row was not found. It may have been deleted.</Alert>
-          </Stack>
-        </Container>
-      </Box>
+      <PageContainer maxWidth={1200}>
+        <PageHeader overline={backLink} title="Profile" />
+        <SectionCard>
+          <EmptyState
+            animated={false}
+            icon={FileSearch}
+            title="Profile row not found"
+            description="This profile row was not found. It may have been deleted."
+            action={
+              <Button component={RouterLink} to={appPaths.jobApplication} startIcon={<ArrowLeft size={16} />}>
+                Back to Job Application
+              </Button>
+            }
+          />
+        </SectionCard>
+      </PageContainer>
     );
   }
 
+  const periods = row
+    ? [
+        { label: "Today", applied: row.todayApplied, interviews: row.todayInterviews, total: row.todayTotal, price: row.todayPrice },
+        { label: "Main", applied: row.applied, interviews: row.interviews, total: row.total, price: row.price },
+        { label: "Archived", applied: row.archivedApplied, interviews: row.archivedInterviews, total: row.archivedTotal, price: row.archivedPrice },
+        { label: "Lifetime", applied: row.lifetimeApplied, interviews: row.lifetimeInterviews, total: row.lifetimeTotal, price: row.lifetimePrice, strong: true },
+      ]
+    : [];
+  const bans = bannedQuery.data ?? [];
+
   return (
-    <Box sx={{ py: { xs: 4, md: 6 } }}>
-      <Container maxWidth="xl">
-        <Stack spacing={3}>
-          <Stack spacing={1}>
-            <Button
-              component={RouterLink}
-              to={appPaths.jobApplication}
-              variant="text"
-              sx={{ alignSelf: "flex-start" }}
-            >
-              Back to Job Application
-            </Button>
-            <Typography variant="overline" color="secondary">
-              Profile
-            </Typography>
-            <Typography variant="h4" component="h1">
-              {row?.profileTitle ?? "Profile"}
-            </Typography>
-            <AccentRule />
-            <Typography variant="body2" color="text.secondary">
-              {row?.sourceLabel ?? "Loading source…"}
-            </Typography>
-          </Stack>
-
-          <Panel>
-            <Stack spacing={2}>
-              <Typography variant="h6" component="h2">
-                Sheet and pairing
-              </Typography>
-              <Stack spacing={1}>
-                <Typography variant="subtitle2">Source</Typography>
-                <Typography variant="body2">{row?.sourceLabel ?? "—"}</Typography>
-              </Stack>
-              <Stack spacing={1}>
-                <Typography variant="subtitle2">Profile sheet</Typography>
-                {row?.profileUrl ? (
-                  <Link href={row.profileUrl} target="_blank" rel="noopener noreferrer">
-                    {row.profileUrl}
-                  </Link>
-                ) : (
-                  <Typography variant="body2" color="text.secondary">
-                    No sheet URL yet. Connect Gmail on Settings, then create the profile on Job Application → Profiles.
-                  </Typography>
-                )}
-              </Stack>
-              <Button
-                component={RouterLink}
-                to={appPaths.jobApplicationPipeline(entryId)}
-                variant="outlined"
-                sx={{ alignSelf: "flex-start" }}
-              >
-                Open Operations for this row
+    <PageContainer maxWidth={1200}>
+      <PageStagger id="job-application-profile">
+        <PageHeader
+          overline={backLink}
+          title={row?.profileTitle ?? <Bone width={220} height={28} radius={8} />}
+          description={row?.sourceLabel ?? "Loading source…"}
+          actions={
+            <>
+              {row?.profileUrl ? (
+                <Button variant="outlined" component="a" href={row.profileUrl} target="_blank" rel="noopener noreferrer" startIcon={<FileSpreadsheet size={16} />}>
+                  Open sheet
+                </Button>
+              ) : null}
+              <Button component={RouterLink} to={appPaths.jobApplicationPipeline(entryId)} startIcon={<Workflow size={16} />}>
+                Open pipeline row
               </Button>
-            </Stack>
-          </Panel>
-
-          <Panel>
-            <Stack spacing={2}>
-              <Typography variant="h6" component="h2">
-                Rates
-              </Typography>
-              <Stack direction={{ xs: "column", sm: "row" }} spacing={2} useFlexGap>
-                <RateField
-                  size="small"
-                  label="Apply rate"
-                  value={applyRate}
-                  onChange={(event) => setApplyRate(event.target.value)}
-                  disabled={!row || ratesMutation.isPending}
-                />
-                <RateField
-                  size="small"
-                  label="Bonus rate"
-                  value={bonusRate}
-                  onChange={(event) => setBonusRate(event.target.value)}
-                  disabled={!row || ratesMutation.isPending}
-                />
-                <Button
-                  variant="contained"
-                  onClick={saveRates}
-                  disabled={!row || ratesMutation.isPending}
-                >
-                  Save rates
-                </Button>
-              </Stack>
-              {rateError ? <Alert severity="error">{rateError}</Alert> : null}
-            </Stack>
-          </Panel>
-
-          <Panel>
-            <Stack spacing={2}>
-              <Typography variant="h6" component="h2">
-                Apply status
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Today is the last Update batch. Main is the full profile sheet. Applied and Interview
-                drive price with the rates above.
-              </Typography>
-              {row ? (
-                <TableContainer>
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell align="left">Period</TableCell>
-                        <TableCell align="left">Applied</TableCell>
-                        <TableCell align="left">Interviews</TableCell>
-                        <TableCell align="left">Listings</TableCell>
-                        <TableCell align="left">Price</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      <TableRow>
-                        <TableCell align="left">Today</TableCell>
-                        <TableCell align="left">{row.todayApplied}</TableCell>
-                        <TableCell align="left">{row.todayInterviews}</TableCell>
-                        <TableCell align="left">{row.todayTotal}</TableCell>
-                        <TableCell align="left">{formatPrice(row.todayPrice)}</TableCell>
-                      </TableRow>
-                      <TableRow>
-                        <TableCell align="left">Main</TableCell>
-                        <TableCell align="left">{row.applied}</TableCell>
-                        <TableCell align="left">{row.interviews}</TableCell>
-                        <TableCell align="left">{row.total}</TableCell>
-                        <TableCell align="left">{formatPrice(row.price)}</TableCell>
-                      </TableRow>
-                      <TableRow>
-                        <TableCell align="left">Archived</TableCell>
-                        <TableCell align="left">{row.archivedApplied}</TableCell>
-                        <TableCell align="left">{row.archivedInterviews}</TableCell>
-                        <TableCell align="left">{row.archivedTotal}</TableCell>
-                        <TableCell align="left">{formatPrice(row.archivedPrice)}</TableCell>
-                      </TableRow>
-                      <TableRow>
-                        <TableCell align="left">Lifetime</TableCell>
-                        <TableCell align="left">{row.lifetimeApplied}</TableCell>
-                        <TableCell align="left">{row.lifetimeInterviews}</TableCell>
-                        <TableCell align="left">{row.lifetimeTotal}</TableCell>
-                        <TableCell align="left">{formatPrice(row.lifetimePrice)}</TableCell>
-                      </TableRow>
-                    </TableBody>
-                  </Table>
-                </TableContainer>
+            </>
+          }
+        />
+        <Box sx={{ display: "grid", gap: 3 }}>
+          <Box sx={{ display: "grid", gap: 3, gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 3fr) minmax(0, 2fr)" }, alignItems: "start" }}>
+            <SectionCard icon={<FileSpreadsheet size={17} />} title="Sheet and pairing" description="Where listings for this profile come from and go to.">
+              {loading ? (
+                <Box sx={{ display: "grid", gap: 1.5 }}>
+                  <Bone width="40%" height={10} />
+                  <Bone width="70%" height={12} />
+                  <Bone width="40%" height={10} />
+                  <Bone width="85%" height={12} />
+                </Box>
               ) : (
-                <Typography variant="body2" color="text.secondary">
-                  Loading apply status…
-                </Typography>
+                <DetailList
+                  columns={1}
+                  items={[
+                    { label: "Source", value: row?.sourceLabel ?? "—" },
+                    {
+                      label: "Profile sheet",
+                      value: row?.profileUrl ? (
+                        <Link href={row.profileUrl} target="_blank" rel="noopener noreferrer" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, wordBreak: "break-all" }}>
+                          {row.profileUrl}
+                          <ExternalLink size={13} style={{ flexShrink: 0 }} />
+                        </Link>
+                      ) : (
+                        <Box component="span" sx={{ color: "text.secondary" }}>
+                          No sheet URL yet. Connect Gmail on Settings, then create the profile on Job Application → Profiles.
+                        </Box>
+                      ),
+                    },
+                  ]}
+                />
               )}
-            </Stack>
-          </Panel>
+            </SectionCard>
 
-          <ProfileInfoPanel actionsEnabled={connected} profileId={profileId || undefined} />
+            <SectionCard
+              icon={<Coins size={17} />}
+              title="Rates"
+              description="Price per applied row and per finished interview for this pipeline row."
+              footer={
+                <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
+                  <Button onClick={saveRates} disabled={!row || ratesMutation.isPending} loading={ratesMutation.isPending}>
+                    Save rates
+                  </Button>
+                </Box>
+              }
+            >
+              <Box sx={{ display: "grid", gap: 2 }}>
+                <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
+                  <Field
+                    size="small"
+                    label="Apply rate"
+                    value={applyRate}
+                    onChange={(event) => setApplyRate(event.target.value)}
+                    disabled={!row || ratesMutation.isPending}
+                    startAdornment={<InputAdornment position="start">$</InputAdornment>}
+                    inputProps={{ inputMode: "decimal" }}
+                  />
+                  <Field
+                    size="small"
+                    label="Bonus rate"
+                    value={bonusRate}
+                    onChange={(event) => setBonusRate(event.target.value)}
+                    disabled={!row || ratesMutation.isPending}
+                    startAdornment={<InputAdornment position="start">$</InputAdornment>}
+                    inputProps={{ inputMode: "decimal" }}
+                  />
+                </Box>
+                {rateError ? <Alert severity="error">{rateError}</Alert> : null}
+              </Box>
+            </SectionCard>
+          </Box>
 
-          <Panel>
-            <Stack spacing={2}>
-              <Stack
-                direction="row"
-                spacing={2}
-                sx={{ alignItems: "center", justifyContent: "space-between" }}
-              >
-                <Typography variant="h6" component="h2">
-                  Banned companies
-                </Typography>
-                <Button
-                  component={RouterLink}
-                  to={appPaths.jobApplicationPipeline(entryId)}
-                  variant="text"
-                >
-                  Manage on Operations
-                </Button>
-              </Stack>
-              {(bannedQuery.data?.length ?? 0) === 0 ? (
-                <Typography variant="body2" color="text.secondary">
-                  No banned companies for this profile.
-                </Typography>
-              ) : (
-                <TableContainer>
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell align="left">Company</TableCell>
+          <SectionCard
+            title="Apply status"
+            description="Today is the last Update batch. Main is the full profile sheet. Applied and Interview drive price with the rates above."
+            flush
+          >
+            {row ? (
+              <Box sx={{ overflowX: "auto" }}>
+                <Table size="small" sx={{ minWidth: 520 }}>
+                  <TableHead>
+                    <TableRow>
+                      <TableCell align="left">Period</TableCell>
+                      <TableCell align="right">Applied</TableCell>
+                      <TableCell align="right">Interviews</TableCell>
+                      <TableCell align="right">Listings</TableCell>
+                      <TableCell align="right">Price</TableCell>
+                    </TableRow>
+                  </TableHead>
+                  <TableBody>
+                    {periods.map((period) => (
+                      <TableRow key={period.label} hover>
+                        <TableCell align="left" sx={{ fontWeight: 600 }}>{period.label}</TableCell>
+                        <NumericCell>{period.applied}</NumericCell>
+                        <NumericCell>{period.interviews}</NumericCell>
+                        <NumericCell>{period.total}</NumericCell>
+                        <NumericCell sx={{ fontWeight: period.strong ? 700 : 600 }}>{formatPrice(period.price)}</NumericCell>
                       </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {(bannedQuery.data ?? []).map((item) => (
-                        <TableRow key={item.id}>
-                          <TableCell align="left">{item.companyName}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              )}
-            </Stack>
-          </Panel>
-        </Stack>
-      </Container>
-    </Box>
+                    ))}
+                  </TableBody>
+                </Table>
+              </Box>
+            ) : (
+              <TableSkeleton rows={4} columns={5} />
+            )}
+          </SectionCard>
+
+          {profileId ? <ProfileInfoPanel actionsEnabled={connected} profileId={profileId} /> : <CardSkeleton lines={4} />}
+
+          <SectionCard
+            icon={<Ban size={17} />}
+            title="Banned companies"
+            description="Listings from these companies are skipped for this profile."
+            actions={
+              <Button component={RouterLink} to={appPaths.jobApplicationPipeline(entryId)} variant="text" size="small" endIcon={<SquareArrowOutUpRight size={14} />}>
+                Manage on pipeline row
+              </Button>
+            }
+          >
+            {bannedQuery.isPending && profileId ? (
+              <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+                {[90, 120, 70].map((width, index) => (
+                  <Bone key={index} width={width} height={22} radius={6} />
+                ))}
+              </Box>
+            ) : bans.length === 0 ? (
+              <Box sx={{ color: "text.secondary", fontSize: 14 }}>No banned companies for this profile.</Box>
+            ) : (
+              <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+                {bans.map((item) => (
+                  <StatusChip key={item.id} status={item.companyName} tone="red" plain />
+                ))}
+              </Box>
+            )}
+          </SectionCard>
+        </Box>
+      </PageStagger>
+    </PageContainer>
   );
 }

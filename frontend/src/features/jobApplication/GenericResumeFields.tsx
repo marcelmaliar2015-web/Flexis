@@ -1,14 +1,14 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
-import CircularProgress from "@mui/material/CircularProgress";
 import Link from "@mui/material/Link";
 import MenuItem from "@mui/material/MenuItem";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { styled } from "@mui/material/styles";
+import { ExternalLink, ImageOff, KeyRound } from "lucide-react";
+import { Bone, StatusChip } from "@/ui/page";
 import { useState, type ReactNode } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import { AiModelSelect } from "@/features/aiKeys/AiModelSelect";
@@ -24,10 +24,10 @@ const PreviewFrame = styled(Box)(({ theme }) => ({
   width: "100%",
   aspectRatio: "8.5 / 11",
   border: `1px solid ${theme.palette.divider}`,
-  borderRadius: theme.shape.borderRadius,
+  borderRadius: 12,
   backgroundColor: "#fff",
   overflow: "hidden",
-  boxShadow: theme.shadows[1],
+  boxShadow: theme.palette.mode === "dark" ? "0 12px 28px -12px rgba(0, 0, 0, 0.6)" : "0 12px 28px -14px rgba(15, 18, 34, 0.25)",
 }));
 
 type GenericResumeFieldsProps = {
@@ -68,17 +68,21 @@ export function GenericResumeFields({
   const previewInfo = styles.find((item) => item.id === previewStyle);
 
   return (
-    <Stack direction={{ xs: "column", md: "row" }} spacing={3} sx={{ alignItems: "flex-start" }}>
+    <Stack direction={{ xs: "column", md: "row" }} spacing={3} sx={{ alignItems: { xs: "stretch", md: "flex-start" } }}>
       <Stack spacing={2} sx={{ flex: 1, minWidth: 0, width: "100%" }}>
         {apiKeyId && provider ? (
           <Stack spacing={2}>
-            <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", gap: 1 }}>
-              <Typography variant="body2">API key:</Typography>
-              <Chip color="success" label={`${apiKeyName ?? "Assigned key"} (${aiProviderNames[provider]})`} />
+            <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1, p: 1.25, pl: 1.5, borderRadius: "10px", border: 1, borderColor: "divider", bgcolor: (theme) => theme.palette.surface.subtle }}>
+              <Box sx={{ display: "inline-flex", color: "text.secondary" }}>
+                <KeyRound size={16} />
+              </Box>
+              <Typography variant="body2" sx={{ fontWeight: 550 }}>API key</Typography>
+              <StatusChip status={`${apiKeyName ?? "Assigned key"} (${aiProviderNames[provider]})`} tone="green" />
+              <Box sx={{ flex: 1 }} />
               <Button size="small" variant="text" component={RouterLink} to={`${appPaths.settings}?tab=api-keys`}>
                 Change on API keys
               </Button>
-            </Stack>
+            </Box>
             <AiModelSelect
               apiKeyId={apiKeyId}
               provider={provider}
@@ -152,15 +156,16 @@ export function GenericResumeFields({
           ))}
         </TextField>
       </Stack>
-      <Stack spacing={1} sx={{ width: { xs: "100%", md: 340 }, flexShrink: 0 }}>
-        <Typography variant="subtitle2">
+      <Stack spacing={1} sx={{ width: { xs: "100%", md: 260, lg: 300 }, maxWidth: { xs: 340, md: "none" }, flexShrink: 0, alignSelf: { xs: "center", md: "flex-start" } }}>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>
           {`Preview: ${previewInfo ? previewInfo.name : "Classic"}`}
         </Typography>
         <StylePreview styleId={previewStyle} />
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" color="textSecondary">
           Sample resume with made-up details.{" "}
-          <Link href={jobResumeStylePreviewUrl(previewStyle)} target="_blank" rel="noopener noreferrer">
+          <Link href={jobResumeStylePreviewUrl(previewStyle)} target="_blank" rel="noopener noreferrer" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
             Open full size
+            <ExternalLink size={12} />
           </Link>
         </Typography>
       </Stack>
@@ -174,13 +179,18 @@ function StylePreview({ styleId }: { styleId: number }) {
   return (
     <PreviewFrame>
       {loaded !== styleId && failed !== styleId ? (
-        <Stack sx={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center" }}>
-          <CircularProgress size={24} />
+        <Stack role="status" aria-label="Loading preview" spacing={1.25} sx={{ position: "absolute", inset: 0, p: 2.5, bgcolor: "#fff" }}>
+          <Bone width="55%" height={14} sx={{ background: "rgba(15,18,34,0.07)" }} />
+          <Bone width="35%" height={8} sx={{ background: "rgba(15,18,34,0.05)" }} />
+          {[92, 84, 88, 70, 90, 76, 86, 60].map((width, index) => (
+            <Bone key={index} width={`${width}%`} height={7} sx={{ background: "rgba(15,18,34,0.05)" }} />
+          ))}
         </Stack>
       ) : null}
       {failed === styleId ? (
-        <Stack sx={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center", p: 2 }}>
-          <Typography variant="body2" color="text.secondary">
+        <Stack spacing={1} sx={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center", p: 2, color: "#5b6078" }}>
+          <ImageOff size={22} />
+          <Typography variant="body2" sx={{ color: "#5b6078" }}>
             Preview could not be loaded.
           </Typography>
         </Stack>
