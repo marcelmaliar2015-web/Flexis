@@ -52,7 +52,8 @@ public sealed record DesktopMeDto(
     string DeviceName,
     string UserName,
     IReadOnlyList<DesktopLabelDto> Labels,
-    IReadOnlyList<string> DefaultLabels);
+    IReadOnlyList<string> DefaultLabels,
+    string? GroupName = null);
 
 /// <param name="Cursor">The event's position in the stream; pass it as <c>since</c> to continue after it.</param>
 /// <param name="Label">Label slug.</param>

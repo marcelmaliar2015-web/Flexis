@@ -35,6 +35,8 @@ public sealed partial class JobResumeGenerationService
     private readonly IEnumerable<IAiJsonGateway> _ai;
     private readonly IResumePdfRenderer _renderer;
     private readonly JobResumeRunRegistry _runs;
+    private readonly IJobResumeRunStore _runStore;
+    private readonly JobResumeRunTracker _tracker;
     private readonly JobApplicationActivity _activity;
     private readonly AiUsageService _aiUsage;
     private readonly AiDailyLimitService _limits;
@@ -51,6 +53,8 @@ public sealed partial class JobResumeGenerationService
         IEnumerable<IAiJsonGateway> ai,
         IResumePdfRenderer renderer,
         JobResumeRunRegistry runs,
+        IJobResumeRunStore runStore,
+        JobResumeRunTracker tracker,
         JobApplicationActivity activity,
         AiUsageService aiUsage,
         AiDailyLimitService limits,
@@ -66,6 +70,8 @@ public sealed partial class JobResumeGenerationService
         _ai = ai;
         _renderer = renderer;
         _runs = runs;
+        _runStore = runStore;
+        _tracker = tracker;
         _activity = activity;
         _aiUsage = aiUsage;
         _limits = limits;
@@ -85,7 +91,7 @@ public sealed partial class JobResumeGenerationService
         var locked = await ReadLockedRowsAsync(access.AccessToken, profile.SpreadsheetId, main.Name, rows, cancellationToken);
         var history = (await _resume.ListLatestGenerationsAsync(userId, profileId, cancellationToken))
             .ToDictionary(item => item.ListingKey, StringComparer.Ordinal);
-        var active = _runs.ActiveForProfile(userId, profileId);
+        var active = await ActiveForProfileAsync(userId, profileId, cancellationToken);
         var activeItems = active?.ToDto().Items.ToDictionary(item => item.ListingKey, StringComparer.Ordinal)
             ?? new Dictionary<string, JobResumeRunItemDto>(StringComparer.Ordinal);
 
@@ -271,13 +277,32 @@ public sealed partial class JobResumeGenerationService
                 row.Listing.Jd));
         }
 
-        var run = _runs.Start(new JobResumeRun(
+        if (_runs.ActiveForProfile(userId, profile.Id) is null
+            && await _runStore.GetUnfinishedForProfileAsync(userId, profile.Id, cancellationToken) is not null)
+        {
+            // Stored as running but not in this process: it resumes when the worker starts (or can be cancelled).
+            throw new ConflictException("Resumes are already being generated for this profile. Wait for that run or cancel it.");
+        }
+
+        var run = new JobResumeRun(
             userId,
             profile.Id,
             profile.Title,
             AiModelDefaults.Slug(config.Choice.Provider),
             config.Choice.Model,
-            items));
+            items);
+        _runs.Register(run);
+        try
+        {
+            await _tracker.CreateAsync(run, CancellationToken.None);
+        }
+        catch
+        {
+            _runs.Remove(run.RunId);
+            throw;
+        }
+
+        _runs.Enqueue(run.RunId);
         _logger.LogInformation(
             "Resume generation queued run={RunId} user={UserId} profile={ProfileId} items={Count} model={Model}",
             run.RunId,
@@ -301,25 +326,70 @@ public sealed partial class JobResumeGenerationService
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<int, byte[]> PreviewCache = new();
 
-    public IReadOnlyList<JobResumeRunDto> ListRuns(Guid userId)
+    /// <summary>
+    /// The group's runs: active ones and those finished in the last 30 minutes. Runs this process holds come from
+    /// memory (live progress); the others from job_resume_runs (e.g. after a restart, or on an instance without workers).
+    /// </summary>
+    public async Task<IReadOnlyList<JobResumeRunDto>> ListRunsAsync(Guid userId, CancellationToken cancellationToken)
     {
-        return _runs.ListForUser(userId).Select(run => run.ToDto()).ToArray();
+        var live = _runs.ListForUser(userId);
+        var liveIds = live.Select(run => run.RunId).ToHashSet();
+        var stored = await _runStore.ListForUserAsync(
+            userId,
+            DateTimeOffset.UtcNow - JobResumeRunRegistry.FinishedRetention,
+            cancellationToken);
+        return live
+            .Concat(stored.Where(record => !liveIds.Contains(record.RunId)).Select(JobResumeRun.FromRecord))
+            .OrderByDescending(run => run.StartedAt)
+            .Select(run => run.ToDto())
+            .ToArray();
     }
 
-    public JobResumeRunDto Cancel(Guid userId, Guid runId)
+    public async Task<JobResumeRunDto> CancelAsync(Guid userId, Guid runId, CancellationToken cancellationToken)
     {
         var run = _runs.Get(runId);
-        if (run is null || run.UserId != userId)
+        if (run is not null)
+        {
+            if (run.UserId != userId)
+            {
+                throw new NotFoundException("Resume generation run was not found.");
+            }
+
+            if (run.IsActive)
+            {
+                run.Cancellation.Cancel();
+            }
+
+            return run.ToDto();
+        }
+
+        // Not in this process: cancel the stored run so no restart resumes it.
+        var record = await _runStore.GetAsync(runId, cancellationToken);
+        if (record is null || record.UserId != userId)
         {
             throw new NotFoundException("Resume generation run was not found.");
         }
 
-        if (run.IsActive)
+        var stored = JobResumeRun.FromRecord(record);
+        if (stored.IsActive)
         {
-            run.Cancellation.Cancel();
+            JobResumeRunStates.Finish(stored, cancelled: true);
+            await _runStore.UpdateAsync(stored.ToRecord(), null, cancellationToken);
+            _logger.LogInformation("Resume generation stored run cancelled run={RunId}", runId);
         }
 
-        return run.ToDto();
+        return stored.ToDto();
+    }
+
+    private async Task<JobResumeRun?> ActiveForProfileAsync(Guid userId, Guid profileId, CancellationToken cancellationToken)
+    {
+        if (_runs.ActiveForProfile(userId, profileId) is { } live)
+        {
+            return live;
+        }
+
+        var stored = await _runStore.GetUnfinishedForProfileAsync(userId, profileId, cancellationToken);
+        return stored is null ? null : JobResumeRun.FromRecord(stored);
     }
 
     /// <summary>Runs every item of a queued run. Called by the background worker in its own scope.</summary>
@@ -333,8 +403,6 @@ public sealed partial class JobResumeGenerationService
 
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, run.Cancellation.Token);
         var cancellationToken = linked.Token;
-        var succeeded = 0;
-        var failed = 0;
         try
         {
             var profile = await RequireProfileAsync(run.UserId, run.ProfileId, cancellationToken);
@@ -360,6 +428,12 @@ public sealed partial class JobResumeGenerationService
                     break;
                 }
 
+                // A resumed run keeps what finished before the restart.
+                if (item.State != "queued")
+                {
+                    continue;
+                }
+
                 // Daily spend limit: leave this and the remaining listings ungenerated (not failed), so the next run
                 // after midnight picks them up.
                 if (await _limits.GetAsync(run.UserId, config.Choice.Key!.Id, cancellationToken) is { Reached: true } limit)
@@ -382,6 +456,7 @@ public sealed partial class JobResumeGenerationService
                 }
 
                 item.Begin(StepPlan(config.Method));
+                await _tracker.ItemChangedAsync(run, item);
 
                 var generation = JobResumeGeneration.Create(
                     run.UserId,
@@ -421,15 +496,26 @@ public sealed partial class JobResumeGenerationService
                         item.Error = warning;
                     }
 
-                    succeeded++;
+                    await _tracker.ItemChangedAsync(run, item);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    item.Finish(succeeded: false, cancelled: true);
-                    lock (run.Sync)
+                    if (run.Cancellation.IsCancellationRequested)
                     {
-                        item.State = "skipped";
-                        item.Error = "Cancelled.";
+                        item.Finish(succeeded: false, cancelled: true);
+                        lock (run.Sync)
+                        {
+                            item.State = "skipped";
+                            item.Error = JobResumeRunStates.CancelledError;
+                        }
+                    }
+                    else
+                    {
+                        // The host is stopping: the item runs again when the run resumes after the restart.
+                        lock (run.Sync)
+                        {
+                            item.Requeue();
+                        }
                     }
 
                     break;
@@ -463,9 +549,10 @@ public sealed partial class JobResumeGenerationService
                     {
                         item.State = "failed";
                         item.Error = message;
+                        run.LastError = message;
                     }
 
-                    failed++;
+                    await _tracker.ItemChangedAsync(run, item);
                 }
                 }
                 finally
@@ -502,43 +589,51 @@ public sealed partial class JobResumeGenerationService
         }
         finally
         {
-            lock (run.Sync)
+            if (stoppingToken.IsCancellationRequested && !run.Cancellation.IsCancellationRequested)
             {
-                foreach (var item in run.Items.Where(item => item.State is "queued" or "running"))
-                {
-                    item.State = "skipped";
-                    item.Error ??= "Cancelled.";
-                }
+                // Host shutdown, not a user cancel: the stored run stays running and resumes after the restart.
+                await _tracker.InterruptedAsync(run);
+                _logger.LogInformation("Resume generation run interrupted by shutdown; it resumes on start run={RunId}", run.RunId);
+            }
+            else
+            {
+                await FinishRunAsync(run);
+            }
+        }
+    }
 
-                run.State = run.Cancellation.IsCancellationRequested || stoppingToken.IsCancellationRequested
-                    ? "cancelled"
-                    : "completed";
-                run.FinishedAt = DateTimeOffset.UtcNow;
-            }
+    /// <summary>Ends the run (completed, or cancelled by the user), stores it, and writes the activity entry.</summary>
+    private async Task FinishRunAsync(JobResumeRun run)
+    {
+        JobResumeRunStates.Finish(run, run.Cancellation.IsCancellationRequested);
+        await _tracker.RunChangedAsync(run);
+        int succeeded, failed;
+        lock (run.Sync)
+        {
+            succeeded = run.Items.Count(item => item.State == "succeeded");
+            failed = run.Items.Count(item => item.State == "failed");
+        }
 
-            int succeededCount, failedCount;
-            lock (run.Sync)
-            {
-                succeededCount = run.Items.Count(item => item.State == "succeeded");
-                failedCount = run.Items.Count(item => item.State == "failed");
-            }
-
-            succeeded = succeededCount;
-            failed = failedCount;
-            try
-            {
-                await _activity.WriteAsync(
-                    run.UserId,
-                    "resume",
-                    "generate",
-                    $"Generated {succeeded} resume(s) on {run.ProfileTitle}",
-                    $"Resume generation with {run.Model}: {succeeded} succeeded, {failed} failed, {run.Items.Count - succeeded - failed} skipped.",
-                    CancellationToken.None);
-            }
-            catch (Exception exception)
-            {
-                _logger.LogWarning(exception, "Could not write resume generation activity run={RunId}", run.RunId);
-            }
+        _logger.LogInformation(
+            "Resume generation run {State} run={RunId} succeeded={Succeeded} failed={Failed} items={Count}",
+            run.State,
+            run.RunId,
+            succeeded,
+            failed,
+            run.Items.Count);
+        try
+        {
+            await _activity.WriteAsync(
+                run.UserId,
+                "resume",
+                "generate",
+                $"Generated {succeeded} resume(s) on {run.ProfileTitle}",
+                $"Resume generation with {run.Model}: {succeeded} succeeded, {failed} failed, {run.Items.Count - succeeded - failed} skipped.",
+                CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "Could not write resume generation activity run={RunId}", run.RunId);
         }
     }
 

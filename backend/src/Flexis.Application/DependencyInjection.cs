@@ -32,6 +32,8 @@ public static class DependencyInjection
         services.AddScoped<AiDailyLimitService>();
         services.AddScoped<JobResumeGenerationService>();
         services.AddSingleton<JobResumeRunRegistry>();
+        services.AddScoped<JobResumeRunTracker>();
+        services.AddScoped<JobResumeRunRecovery>();
         services.AddSingleton<JobPipelineLocks>();
         services.AddScoped<ProfileStatusLockService>();
         services.AddScoped<ProfileStatusUnlockService>();
@@ -65,6 +67,7 @@ public static class DependencyInjection
         services.AddScoped<MailCheckUsageService>();
         services.AddScoped<MailConnectionService>();
         services.AddScoped<MailAccessTokenService>();
+        Flexis.Application.Assistant.AssistantServiceCollectionExtensions.AddAssistant(services);
         return services;
     }
 }

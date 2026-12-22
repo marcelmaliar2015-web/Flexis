@@ -77,16 +77,25 @@ public sealed class JobResumeController : FlexisControllerBase
         return generation.StartAsync(CurrentGroupId(), profileId, request, cancellationToken);
     }
 
+    /// <summary>
+    /// Active runs and those finished in the last 30 minutes. Ops: a run with state "running" is in flight; it is
+    /// stored (job_resume_runs) and resumes after a restart.
+    /// </summary>
     [HttpGet("runs")]
-    public IReadOnlyList<JobResumeRunDto> ListRuns([FromServices] JobResumeGenerationService generation)
+    public Task<IReadOnlyList<JobResumeRunDto>> ListRuns(
+        [FromServices] JobResumeGenerationService generation,
+        CancellationToken cancellationToken)
     {
-        return generation.ListRuns(CurrentGroupId());
+        return generation.ListRunsAsync(CurrentGroupId(), cancellationToken);
     }
 
     [HttpPost("runs/{runId:guid}/cancel")]
-    public JobResumeRunDto CancelRun(Guid runId, [FromServices] JobResumeGenerationService generation)
+    public Task<JobResumeRunDto> CancelRun(
+        Guid runId,
+        [FromServices] JobResumeGenerationService generation,
+        CancellationToken cancellationToken)
     {
-        return generation.Cancel(CurrentGroupId(), runId);
+        return generation.CancelAsync(CurrentGroupId(), runId, cancellationToken);
     }
 
     /// <summary>

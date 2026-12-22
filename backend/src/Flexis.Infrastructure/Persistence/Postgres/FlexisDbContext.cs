@@ -108,6 +108,8 @@ public sealed class FlexisDbContext : DbContext
 
     public DbSet<MailCheckScanState> MailCheckScanStates => Set<MailCheckScanState>();
 
+    public DbSet<Flexis.Domain.Assistant.AssistantGroupSettings> AssistantSettings => Set<Flexis.Domain.Assistant.AssistantGroupSettings>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(FlexisDbContext).Assembly);

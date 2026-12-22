@@ -131,6 +131,7 @@ public static class DependencyInjection
         services.AddScoped<IJobListingProjectionRepository, JobListingProjectionRepository>();
         services.AddScoped<IJobSheetSyncStateRepository, JobSheetSyncStateRepository>();
         services.AddScoped<IJobResumeRepository, JobResumeRepository>();
+        services.AddScoped<IJobResumeRunStore, JobResumeRunStore>();
         services.AddScoped<IJobApplicationLogRepository, JobApplicationLogRepository>();
         services.AddScoped<IMailCheckSettingsRepository, MailCheckSettingsRepository>();
         services.AddScoped<IMailCheckProcessedMessageRepository, MailCheckProcessedMessageRepository>();
@@ -140,10 +141,17 @@ public static class DependencyInjection
         services.AddScoped<IMailConnectionRepository, MailConnectionRepository>();
         services.AddScoped<IMailCheckScanStateRepository, MailCheckScanStateRepository>();
         // Workers:Enabled=false runs the API without any background work (test instances, ADR 061 testing).
-        if (configuration.GetValue("Workers:Enabled", true))
+        var workersEnabled = configuration.GetValue("Workers:Enabled", true);
+        // The resume worker also resumes stored unfinished runs on start. Workers:ResumeGeneration overrides
+        // Workers:Enabled for it alone (a test instance can run only this worker).
+        if (configuration.GetValue("Workers:ResumeGeneration", workersEnabled))
+        {
+            services.AddHostedService<JobResumeGenerationWorker>();
+        }
+
+        if (workersEnabled)
         {
             services.AddHostedService<MailCheckAutoCheckWorker>();
-            services.AddHostedService<JobResumeGenerationWorker>();
             services.AddHostedService<Flexis.Infrastructure.Jobright.JobrightFetchWorker>();
             services.AddHostedService<Flexis.Infrastructure.Automation.PipelineAutomationWorker>();
             services.AddHostedService<Flexis.Infrastructure.Automation.ProfileSheetLayoutWorker>();
@@ -178,6 +186,7 @@ public static class DependencyInjection
             .AddDbContextCheck<FlexisDbContext>("postgres")
             .AddCheck<MongoHealthCheck>("mongo", timeout: TimeSpan.FromSeconds(3));
 
+        Flexis.Infrastructure.Assistant.AssistantInfrastructureExtensions.AddAssistantInfrastructure(services);
         return services;
     }
 

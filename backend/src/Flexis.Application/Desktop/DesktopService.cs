@@ -1,4 +1,5 @@
 using Flexis.Application.Common;
+using Flexis.Application.Groups;
 using Flexis.Application.MailCheck;
 using Flexis.Application.Users;
 using Flexis.Domain.Desktop;
@@ -21,12 +22,14 @@ public sealed class DesktopService
     private readonly IDesktopRepository _repository;
     private readonly IDesktopReleaseStore _releases;
     private readonly IUserRepository _users;
+    private readonly IGroupRepository _groups;
 
-    public DesktopService(IDesktopRepository repository, IDesktopReleaseStore releases, IUserRepository users)
+    public DesktopService(IDesktopRepository repository, IDesktopReleaseStore releases, IUserRepository users, IGroupRepository groups)
     {
         _repository = repository;
         _releases = releases;
         _users = users;
+        _groups = groups;
     }
 
     public async Task<DesktopInfoDto> GetInfoAsync(
@@ -274,7 +277,27 @@ public sealed class DesktopService
             MailCheckLabelCatalog.All
                 .Select(label => new DesktopLabelDto(MailCheckLabelCatalog.SlugFor(label), MailCheckLabelCatalog.NameFor(label)))
                 .ToList(),
-            DefaultLabels);
+            DefaultLabels,
+            await GroupNameAsync(userId, user?.LastGroupId, cancellationToken));
+    }
+
+    /// <summary>The user's current group (last used), plus "+N" when they belong to more groups.</summary>
+    private async Task<string?> GroupNameAsync(Guid userId, Guid? lastGroupId, CancellationToken cancellationToken)
+    {
+        var memberships = await _groups.ListMembershipsForUserAsync(userId, cancellationToken);
+        if (memberships.Count == 0)
+        {
+            return null;
+        }
+
+        var primary = memberships.FirstOrDefault(m => m.GroupId == lastGroupId) ?? memberships[0];
+        var group = await _groups.GetAsync(primary.GroupId, cancellationToken);
+        if (group is null)
+        {
+            return null;
+        }
+
+        return memberships.Count > 1 ? $"{group.Name} +{memberships.Count - 1}" : group.Name;
     }
 
     // ---- Mail events ---------------------------------------------------------------------------------------------
