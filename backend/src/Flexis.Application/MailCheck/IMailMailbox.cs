@@ -15,9 +15,11 @@ public sealed record MailMessageContent(
     string Snippet,
     string Body,
     IReadOnlyList<string> LabelIds,
-    DateTimeOffset? ReceivedAt = null);
+    DateTimeOffset? ReceivedAt = null,
+    MailInvitation? Invitation = null);
 
-/// <summary>A message as the Inbox reader shows it: full HTML (or text) body, recipients and attachments.</summary>
+/// <summary>A message as the Inbox reader shows it: full HTML (or text) body, recipients, attachments and, for a
+/// calendar mail, the invitation it carries.</summary>
 public sealed record MailMessageView(
     string Id,
     string ThreadId,
@@ -28,7 +30,8 @@ public sealed record MailMessageView(
     DateTimeOffset? ReceivedAt,
     string Html,
     string Text,
-    IReadOnlyList<string> Attachments);
+    IReadOnlyList<string> Attachments,
+    MailInvitation? Invitation = null);
 
 public sealed record MailLabeledMessage(
     string Id,

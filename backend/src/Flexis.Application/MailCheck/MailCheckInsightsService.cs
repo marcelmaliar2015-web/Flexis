@@ -57,7 +57,8 @@ public sealed record MailMessageViewDto(
     string Text,
     IReadOnlyList<string> Attachments,
     string? LabelSlug,
-    string? LabelName);
+    string? LabelName,
+    MailInvitation? Invitation = null);
 
 /// <summary>
 /// Inbox overview: how many mails Flexis labeled, per label, over time; the labeled-mail list; and a reader
@@ -302,7 +303,8 @@ public sealed class MailCheckInsightsService
             view.Text,
             view.Attachments,
             label is { } known ? MailCheckLabelCatalog.SlugFor(known) : null,
-            label is { } named ? MailCheckLabelCatalog.NameFor(named) : null);
+            label is { } named ? MailCheckLabelCatalog.NameFor(named) : null,
+            view.Invitation);
     }
 
     private const int ReceivedTimeBatch = 40;

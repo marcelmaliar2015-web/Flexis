@@ -32,6 +32,7 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { MailInvitationCard } from "@/features/mailCheck/insights/MailInvitationCard";
 import { mailLabelTone } from "@/features/mailCheck/mailCheckParts";
 import { mailboxMessageUrl, providerLabel } from "@/features/mailCheck/mailCheckUi";
 import { userFacingError } from "@/shared/api/errors";
@@ -625,6 +626,7 @@ export function MailReader({ target, onClose, onPrevious, onNext, variant, keybo
             ) : null}
           </AnimatePresence>
           <MailReaderActions mailboxId={target.mailboxId} messageId={target.id} />
+          {message?.invitation ? <MailInvitationCard invitation={message.invitation} timeZone={timeZone} /> : null}
           <MailReaderApplication mailboxId={target.mailboxId} messageId={target.id} onNavigate={onClose} />
           {message && message.attachments.length > 0 ? (
             <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }} aria-label="Attachments">

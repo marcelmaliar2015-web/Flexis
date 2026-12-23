@@ -183,7 +183,9 @@ internal sealed class GmailMailboxClient : IMailMailbox
             $"{Base}/messages/{Uri.EscapeDataString(messageId)}?format=full",
             null,
             cancellationToken);
-        return ToContent(payload);
+        var content = ToContent(payload);
+        var invitation = await ReadInvitationAsync(accessToken, payload.Id ?? messageId, payload.Payload, cancellationToken);
+        return invitation is null ? content : content with { Invitation = invitation };
     }
 
     private const int InlineImageBudget = 4 * 1024 * 1024;
@@ -269,7 +271,81 @@ internal sealed class GmailMailboxClient : IMailMailbox
             long.TryParse(payload.InternalDate, out var ms) && ms > 0 ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null,
             html,
             text,
-            attachments);
+            attachments,
+            await ReadInvitationAsync(accessToken, payload.Id ?? messageId, payload.Payload, cancellationToken));
+    }
+
+    private const int CalendarPartLimit = 1024 * 1024;
+
+    /// <summary>
+    /// The invitation in the mail's iCalendar part: the text/calendar alternative Google Calendar, Outlook and most
+    /// ATS tools send, or an .ics attachment. Gmail returns small parts inline and larger ones as attachments.
+    /// </summary>
+    private async Task<MailInvitation?> ReadInvitationAsync(
+        string accessToken,
+        string messageId,
+        GmailPart? root,
+        CancellationToken cancellationToken)
+    {
+        var parts = new List<GmailPart>();
+        CollectCalendarParts(root, parts);
+        foreach (var part in parts.OrderBy(item => IsCalendarMime(item.MimeType) ? 0 : 1))
+        {
+            var data = part.Body?.Data;
+            if (string.IsNullOrEmpty(data) && !string.IsNullOrEmpty(part.Body?.AttachmentId))
+            {
+                if (part.Body.Size is > CalendarPartLimit)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var attachment = await SendJson<GmailBody>(
+                        accessToken,
+                        HttpMethod.Get,
+                        $"{Base}/messages/{Uri.EscapeDataString(messageId)}/attachments/{Uri.EscapeDataString(part.Body.AttachmentId)}",
+                        null,
+                        cancellationToken);
+                    data = attachment.Data;
+                }
+                catch (Exception exception) when (exception is GoogleOAuthException or HttpRequestException or System.Text.Json.JsonException
+                    || (exception is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+                {
+                    continue;
+                }
+            }
+
+            if (IcsInvitationParser.Parse(Decode(data)) is { } invitation)
+            {
+                return invitation;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool IsCalendarMime(string? mimeType) =>
+        string.Equals(mimeType, "text/calendar", StringComparison.OrdinalIgnoreCase);
+
+    private static void CollectCalendarParts(GmailPart? part, List<GmailPart> found)
+    {
+        if (part is null)
+        {
+            return;
+        }
+
+        if (IsCalendarMime(part.MimeType)
+            || string.Equals(part.MimeType, "application/ics", StringComparison.OrdinalIgnoreCase)
+            || (part.Filename?.EndsWith(".ics", StringComparison.OrdinalIgnoreCase) ?? false))
+        {
+            found.Add(part);
+        }
+
+        foreach (var child in part.Parts ?? [])
+        {
+            CollectCalendarParts(child, found);
+        }
     }
 
     private static void CollectParts(
@@ -840,6 +916,8 @@ internal sealed class GmailMailboxClient : IMailMailbox
     private sealed class GmailBody
     {
         public string? AttachmentId { get; set; }
+
+        public int? Size { get; set; }
 
         public string? Data { get; set; }
     }

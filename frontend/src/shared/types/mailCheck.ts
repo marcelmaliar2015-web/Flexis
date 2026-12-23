@@ -338,6 +338,31 @@ export type MailMessageView = {
   attachments: string[];
   labelSlug: MailCheckLabelSlug | null;
   labelName: string | null;
+  /** The calendar invitation this mail carries (iCalendar part / .ics, or Outlook's meeting message). */
+  invitation?: MailInvitation | null;
+};
+
+export type MailInvitationMethod = "request" | "cancel" | "reply" | "publish" | "unknown";
+
+/**
+ * A calendar invitation. `start`/`end` are UTC ISO times; for all-day events they are the dates at midnight UTC
+ * and `end` is exclusive. `timeZoneId` is the event's own zone (usually IANA), null when UTC or unknown.
+ */
+export type MailInvitation = {
+  method: MailInvitationMethod;
+  title: string | null;
+  start: string | null;
+  end: string | null;
+  timeZoneId: string | null;
+  allDay: boolean;
+  location: string | null;
+  meetingUrl: string | null;
+  meetingProvider: string | null;
+  organizer: { name: string | null; email: string | null } | null;
+  attendeeCount: number;
+  uid: string | null;
+  sequence: number | null;
+  updated: boolean;
 };
 
 /** A mail in the mailbox trash (Gmail Trash, Outlook Deleted Items). */

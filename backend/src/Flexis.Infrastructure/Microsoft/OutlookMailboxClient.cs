@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -137,7 +139,7 @@ internal sealed class OutlookMailboxClient : IMailMailbox
         var payload = await SendJson<GraphMessage>(
             accessToken,
             HttpMethod.Get,
-            $"{GraphBase}/me/messages/{Uri.EscapeDataString(messageId)}?$select=id,conversationId,subject,from,receivedDateTime,bodyPreview,body,categories,flag,parentFolderId",
+            $"{GraphBase}/me/messages/{Uri.EscapeDataString(messageId)}?$select=id,conversationId,subject,from,receivedDateTime,bodyPreview,body,categories,flag,parentFolderId,hasAttachments",
             null,
             cancellationToken);
         var labels = payload.Categories?.ToList() ?? [];
@@ -155,7 +157,16 @@ internal sealed class OutlookMailboxClient : IMailMailbox
             labels.Add("TRASH");
         }
 
-        return ToContent(payload, labels);
+        var content = ToContent(payload, labels);
+        var invitation = await ReadInvitationAsync(
+            accessToken,
+            payload.Id ?? messageId,
+            payload.ODataType,
+            payload.HasAttachments == true,
+            payload.Body?.Content,
+            null,
+            cancellationToken);
+        return invitation is null ? content : content with { Invitation = invitation };
     }
 
     private const int InlineImageBudget = 4 * 1024 * 1024;
@@ -228,6 +239,7 @@ internal sealed class OutlookMailboxClient : IMailMailbox
         var html = isHtml ? payload.Body?.Content ?? string.Empty : string.Empty;
         var text = isHtml ? string.Empty : payload.Body?.Content ?? payload.BodyPreview ?? string.Empty;
         var attachments = new List<string>();
+        List<GraphAttachment>? listedAttachments = null;
         if (payload.HasAttachments == true || html.Contains("cid:", StringComparison.OrdinalIgnoreCase))
         {
             try
@@ -238,6 +250,7 @@ internal sealed class OutlookMailboxClient : IMailMailbox
                     $"{GraphBase}/me/messages/{Uri.EscapeDataString(messageId)}/attachments?$select=id,name,contentType,isInline,size",
                     null,
                     cancellationToken);
+                listedAttachments = list.Value ?? [];
                 var budget = InlineImageBudget;
                 foreach (var item in list.Value ?? [])
                 {
@@ -292,7 +305,188 @@ internal sealed class OutlookMailboxClient : IMailMailbox
             DateTimeOffset.TryParse(payload.ReceivedDateTime, out var received) ? received : null,
             html,
             text,
-            attachments);
+            attachments,
+            await ReadInvitationAsync(
+                accessToken,
+                payload.Id ?? messageId,
+                payload.ODataType,
+                payload.HasAttachments == true,
+                isHtml ? html : text,
+                listedAttachments,
+                cancellationToken));
+    }
+
+    private const long CalendarAttachmentLimit = 1024 * 1024;
+
+    /// <summary>
+    /// The invitation a mail carries. Outlook turns meeting invitations into event messages: read the meeting from
+    /// Graph (its own event when it still exists). Other mail may carry an .ics attachment, which is parsed.
+    /// </summary>
+    private async Task<MailInvitation?> ReadInvitationAsync(
+        string accessToken,
+        string messageId,
+        string? odataType,
+        bool hasAttachments,
+        string? body,
+        IReadOnlyList<GraphAttachment>? listedAttachments,
+        CancellationToken cancellationToken)
+    {
+        if (odataType?.Contains("eventMessage", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            try
+            {
+                var eventMessage = await SendJson<GraphEventMessage>(
+                    accessToken,
+                    HttpMethod.Get,
+                    $"{GraphBase}/me/messages/{Uri.EscapeDataString(messageId)}?$expand=microsoft.graph.eventMessage/event",
+                    null,
+                    cancellationToken);
+                if (FromEventMessage(eventMessage, body) is { } structured)
+                {
+                    return structured;
+                }
+            }
+            catch (Exception exception) when (exception is MicrosoftOAuthException or HttpRequestException or JsonException
+                || (exception is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+            {
+                // Fall through to an .ics attachment, if any.
+            }
+        }
+
+        if (!hasAttachments)
+        {
+            return null;
+        }
+
+        try
+        {
+            listedAttachments ??= (await SendJson<GraphAttachmentList>(
+                accessToken,
+                HttpMethod.Get,
+                $"{GraphBase}/me/messages/{Uri.EscapeDataString(messageId)}/attachments?$select=id,name,contentType,isInline,size",
+                null,
+                cancellationToken)).Value ?? [];
+            foreach (var item in listedAttachments)
+            {
+                var isCalendar = string.Equals(item.ContentType, "text/calendar", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(item.ContentType, "application/ics", StringComparison.OrdinalIgnoreCase)
+                    || (item.Name?.EndsWith(".ics", StringComparison.OrdinalIgnoreCase) ?? false);
+                if (!isCalendar || string.IsNullOrEmpty(item.Id) || item.Size is > CalendarAttachmentLimit)
+                {
+                    continue;
+                }
+
+                var full = await SendJson<GraphAttachment>(
+                    accessToken,
+                    HttpMethod.Get,
+                    $"{GraphBase}/me/messages/{Uri.EscapeDataString(messageId)}/attachments/{Uri.EscapeDataString(item.Id)}",
+                    null,
+                    cancellationToken);
+                if (string.IsNullOrEmpty(full.ContentBytes))
+                {
+                    continue;
+                }
+
+                string ics;
+                try
+                {
+                    ics = Encoding.UTF8.GetString(Convert.FromBase64String(full.ContentBytes));
+                }
+                catch (FormatException)
+                {
+                    continue;
+                }
+
+                if (IcsInvitationParser.Parse(ics) is { } parsed)
+                {
+                    return parsed;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is MicrosoftOAuthException or HttpRequestException or JsonException
+            || (exception is TaskCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            // The invitation is a nice-to-have; the message still shows without it.
+        }
+
+        return null;
+    }
+
+    private static MailInvitation? FromEventMessage(GraphEventMessage message, string? body)
+    {
+        var calendarEvent = message.Event;
+        if (calendarEvent is null && message.StartDateTime is null && string.IsNullOrEmpty(message.MeetingMessageType))
+        {
+            return null;
+        }
+
+        var method = message.MeetingMessageType switch
+        {
+            "meetingRequest" => MailInvitationMethods.Request,
+            "meetingCancelled" => MailInvitationMethods.Cancel,
+            "meetingAccepted" or "meetingTenativelyAccepted" or "meetingTentativelyAccepted" or "meetingDeclined" =>
+                MailInvitationMethods.Reply,
+            _ => MailInvitationMethods.Unknown,
+        };
+        if (calendarEvent?.IsCancelled == true)
+        {
+            method = MailInvitationMethods.Cancel;
+        }
+
+        var allDay = calendarEvent?.IsAllDay ?? message.IsAllDay ?? false;
+        var start = GraphTime(calendarEvent?.Start ?? message.StartDateTime, allDay);
+        var end = GraphTime(calendarEvent?.End ?? message.EndDateTime, allDay);
+        var originalZone = MailInvitationTime.FindZone(calendarEvent?.OriginalStartTimeZone ?? message.StartDateTime?.TimeZone);
+        var location = calendarEvent?.Location?.DisplayName ?? message.Location?.DisplayName;
+        location = string.IsNullOrWhiteSpace(location) ? null : location.Trim();
+        var meetingUrl = MailMeetingLinks.Find(
+            calendarEvent?.OnlineMeeting?.JoinUrl,
+            calendarEvent?.OnlineMeetingUrl,
+            location,
+            calendarEvent?.BodyPreview,
+            string.IsNullOrEmpty(body) ? null : WebUtility.HtmlDecode(body));
+        var organizerAddress = calendarEvent?.Organizer?.EmailAddress ?? message.From?.EmailAddress;
+        var organizer = organizerAddress is null
+            || (string.IsNullOrWhiteSpace(organizerAddress.Name) && string.IsNullOrWhiteSpace(organizerAddress.Address))
+            ? null
+            : new MailInvitationPerson(
+                string.IsNullOrWhiteSpace(organizerAddress.Name) ? null : organizerAddress.Name.Trim(),
+                string.IsNullOrWhiteSpace(organizerAddress.Address) ? null : organizerAddress.Address.Trim());
+        var title = calendarEvent?.Subject ?? message.Subject;
+        return new MailInvitation(
+            method,
+            string.IsNullOrWhiteSpace(title) ? null : title.Trim(),
+            start,
+            end,
+            allDay || MailInvitationTime.IsUtc(originalZone) ? null : MailInvitationTime.IanaId(originalZone),
+            allDay,
+            location,
+            meetingUrl,
+            MailMeetingLinks.Provider(meetingUrl),
+            organizer,
+            calendarEvent?.Attendees?.Count ?? 0,
+            string.IsNullOrWhiteSpace(calendarEvent?.ICalUId) ? null : calendarEvent.ICalUId,
+            null,
+            method == MailInvitationMethods.Request
+                && message.MeetingRequestType is "fullUpdate" or "informationalUpdate" or "silentUpdate" or "outdated");
+    }
+
+    /// <summary>A Graph dateTimeTimeZone as UTC; all-day events keep their date at midnight UTC.</summary>
+    private static DateTimeOffset? GraphTime(GraphDateTimeZone? value, bool allDay)
+    {
+        if (value?.DateTime is not { Length: > 0 } text
+            || !DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out var local))
+        {
+            return null;
+        }
+
+        if (allDay)
+        {
+            return new DateTimeOffset(local.Date, TimeSpan.Zero);
+        }
+
+        var zone = MailInvitationTime.FindZone(value.TimeZone) ?? TimeZoneInfo.Utc;
+        return MailInvitationTime.ToUtc(local, zone);
     }
 
     private static string FormatAddress(GraphViewAddress? address)
@@ -328,6 +522,76 @@ internal sealed class OutlookMailboxClient : IMailMailbox
         public GraphBody? Body { get; set; }
 
         public bool? HasAttachments { get; set; }
+
+        [JsonPropertyName("@odata.type")]
+        public string? ODataType { get; set; }
+    }
+
+    private sealed class GraphDateTimeZone
+    {
+        public string? DateTime { get; set; }
+
+        public string? TimeZone { get; set; }
+    }
+
+    private sealed class GraphLocation
+    {
+        public string? DisplayName { get; set; }
+    }
+
+    private sealed class GraphOnlineMeeting
+    {
+        public string? JoinUrl { get; set; }
+    }
+
+    private sealed class GraphEventMessage
+    {
+        public string? Subject { get; set; }
+
+        public GraphViewRecipient? From { get; set; }
+
+        public string? MeetingMessageType { get; set; }
+
+        public string? MeetingRequestType { get; set; }
+
+        public GraphDateTimeZone? StartDateTime { get; set; }
+
+        public GraphDateTimeZone? EndDateTime { get; set; }
+
+        public bool? IsAllDay { get; set; }
+
+        public GraphLocation? Location { get; set; }
+
+        public GraphEvent? Event { get; set; }
+    }
+
+    private sealed class GraphEvent
+    {
+        public string? Subject { get; set; }
+
+        public string? BodyPreview { get; set; }
+
+        public GraphDateTimeZone? Start { get; set; }
+
+        public GraphDateTimeZone? End { get; set; }
+
+        public bool? IsAllDay { get; set; }
+
+        public bool? IsCancelled { get; set; }
+
+        public GraphLocation? Location { get; set; }
+
+        public GraphViewRecipient? Organizer { get; set; }
+
+        public List<GraphViewRecipient>? Attendees { get; set; }
+
+        public GraphOnlineMeeting? OnlineMeeting { get; set; }
+
+        public string? OnlineMeetingUrl { get; set; }
+
+        public string? ICalUId { get; set; }
+
+        public string? OriginalStartTimeZone { get; set; }
     }
 
     private sealed class GraphViewRecipient
@@ -943,6 +1207,11 @@ internal sealed class OutlookMailboxClient : IMailMailbox
         public GraphFlag? Flag { get; set; }
 
         public string? ParentFolderId { get; set; }
+
+        public bool? HasAttachments { get; set; }
+
+        [JsonPropertyName("@odata.type")]
+        public string? ODataType { get; set; }
 
         public List<GraphExtendedProperty>? SingleValueExtendedProperties { get; set; }
     }

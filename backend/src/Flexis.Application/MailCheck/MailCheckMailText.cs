@@ -45,6 +45,7 @@ public static class MailCheckMailText
         }
 
         body = ClipBody(body.Trim());
-        return $"From: {message.From}\nDate: {message.Date}\nSubject: {subject}\n\n{body}";
+        var invitation = message.Invitation is { } invite ? $"\n{invite.Summary()}" : string.Empty;
+        return $"From: {message.From}\nDate: {message.Date}\nSubject: {subject}{invitation}\n\n{body}";
     }
 }
