@@ -25,6 +25,7 @@ import {
   Paperclip,
   Pin,
   PinOff,
+  Sparkles,
   Tag,
   Trash2,
   X,
@@ -354,6 +355,7 @@ function MailReaderApplication({
     <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, fontSize: 11.5, fontWeight: 650, letterSpacing: "0.5px", textTransform: "uppercase", color: "text.secondary", mb: 0.5 }}>
       <Briefcase size={13} />
       Job application
+      <FlexisTag />
     </Box>
   );
   if (query.isPending) {
@@ -410,6 +412,7 @@ function MailReaderApplication({
       <Box sx={{ ...{ display: "flex", alignItems: "center", gap: 0.75, fontSize: 11.5, fontWeight: 650, letterSpacing: "0.5px", textTransform: "uppercase", color: "primary.main", mb: 0.75 } }}>
         <Briefcase size={13} />
         Job application
+        <FlexisTag />
       </Box>
       {rowLine(best)}
       <Box sx={{ fontSize: 12, color: "text.secondary", mt: 0.5 }}>
@@ -460,6 +463,45 @@ function MailReaderApplication({
           </motion.div>
         ) : null}
       </AnimatePresence>
+    </Box>
+  );
+}
+
+/** Marks a block as Flexis's own finding, not part of the mail. */
+function FlexisTag() {
+  const theme = useTheme();
+  return (
+    <Box
+      component="span"
+      sx={{
+        ml: "auto",
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 0.5,
+        px: 0.75,
+        height: 20,
+        borderRadius: "999px",
+        fontSize: 10.5,
+        fontWeight: 650,
+        letterSpacing: "0.3px",
+        textTransform: "none",
+        color: "primary.main",
+        bgcolor: alpha(theme.palette.primary.main, theme.palette.mode === "dark" ? 0.16 : 0.08),
+      }}
+    >
+      <Sparkles size={11} />
+      Found by Flexis
+    </Box>
+  );
+}
+
+/** Separates Flexis's findings above from what the mail itself carries below (invitation, attachments, body). */
+function InThisEmailDivider() {
+  return (
+    <Box role="separator" aria-label="In this email" sx={{ display: "flex", alignItems: "center", gap: 1, mt: 0.5, color: "text.secondary" }}>
+      <Mail size={13} />
+      <Box sx={{ fontSize: 11.5, fontWeight: 650, letterSpacing: "0.5px", textTransform: "uppercase", whiteSpace: "nowrap" }}>In this email</Box>
+      <Box sx={{ flex: 1, height: "1px", bgcolor: "divider" }} />
     </Box>
   );
 }
@@ -626,8 +668,9 @@ export function MailReader({ target, onClose, onPrevious, onNext, variant, keybo
             ) : null}
           </AnimatePresence>
           <MailReaderActions mailboxId={target.mailboxId} messageId={target.id} />
-          {message?.invitation ? <MailInvitationCard invitation={message.invitation} timeZone={timeZone} /> : null}
           <MailReaderApplication mailboxId={target.mailboxId} messageId={target.id} onNavigate={onClose} />
+          {message?.invitation || (message && message.attachments.length > 0) ? <InThisEmailDivider /> : null}
+          {message?.invitation ? <MailInvitationCard invitation={message.invitation} timeZone={timeZone} /> : null}
           {message && message.attachments.length > 0 ? (
             <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }} aria-label="Attachments">
               {message.attachments.map((name, index) => (
