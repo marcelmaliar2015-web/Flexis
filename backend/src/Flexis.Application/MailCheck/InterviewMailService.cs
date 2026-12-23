@@ -24,7 +24,9 @@ public sealed class InterviewMailService
 
         company: the hiring company, written the way it writes its own name (drop "Inc.", "LLC", "Ltd."). NOT the
           scheduling or applicant-tracking service (Greenhouse, Lever, Workday, Ashby, GoodTime, Calendly, Gem,
-          ModernLoop, Zoom, Teams…). For an agency hiring for a client, the client if named. "" if none is named.
+          ModernLoop, Zoom, Teams…). For an agency hiring for a client, the client if named. If the body names no
+          company but the sender writes from the employer's own domain (not an agency, job board or free mail),
+          use that employer's name. "" otherwise.
         jobTitle: the job title as written, or "".
         interviewTitle: a short name for this interview, for example "Phone screen with recruiter",
           "Technical interview", "Onsite – final round". "" if unclear.
@@ -147,7 +149,9 @@ public sealed class InterviewMailService
             // No Mail Check key: still offer the mail, the user fills in the details.
             foreach (var suggestion in unread)
             {
-                suggestion.SetDetails(string.Empty, string.Empty, string.Empty, null, null);
+                var read = await _bodies.ReadMailAsync(userId, suggestion.MailConnectionId, suggestion.MessageId, MaxBodyChars, cancellationToken);
+                var invite = InviteTime(read.Invitation);
+                suggestion.SetDetails(string.Empty, string.Empty, string.Empty, invite?.Start, invite?.DurationMinutes);
             }
 
             await _interviews.SaveChangesAsync(cancellationToken);
@@ -169,7 +173,9 @@ public sealed class InterviewMailService
                 break; // Daily AI limit reached: continue tomorrow.
             }
 
-            var body = await _bodies.ReadAsync(userId, suggestion.MailConnectionId, suggestion.MessageId, MaxBodyChars, cancellationToken);
+            var read = await _bodies.ReadMailAsync(userId, suggestion.MailConnectionId, suggestion.MessageId, MaxBodyChars, cancellationToken);
+            var body = read.Text;
+            var invite = InviteTime(read.Invitation);
             var received = suggestion.ReceivedAt is { } at ? TimeZoneInfo.ConvertTime(at, userZone) : (DateTimeOffset?)null;
             var prompt = $"""
                 From: {suggestion.FromAddress}
@@ -198,12 +204,13 @@ public sealed class InterviewMailService
                         result.Usage.CompletionTokens),
                     cancellationToken);
                 var parsed = Parse(result.Text);
+                // A calendar invitation's time is exact; the AI's reading of the text is the fallback.
                 suggestion.SetDetails(
                     parsed.Company,
                     parsed.JobTitle,
                     parsed.InterviewTitle,
-                    ToInstant(parsed.Start, parsed.TimeZone, userZone),
-                    parsed.DurationMinutes);
+                    invite?.Start ?? ToInstant(parsed.Start, parsed.TimeZone, userZone),
+                    invite is { } exact ? exact.DurationMinutes : parsed.DurationMinutes);
                 await _interviews.SaveChangesAsync(cancellationToken);
                 done++;
             }
@@ -216,6 +223,20 @@ public sealed class InterviewMailService
         }
 
         return done;
+    }
+
+    /// <summary>The start and length of a timed meeting request; null for cancellations, replies, all-day events and
+    /// invitations without a start.</summary>
+    public static (DateTimeOffset Start, int? DurationMinutes)? InviteTime(MailInvitation? invitation)
+    {
+        if (invitation is not { Start: { } start, AllDay: false }
+            || invitation.Method is MailInvitationMethods.Cancel or MailInvitationMethods.Reply)
+        {
+            return null;
+        }
+
+        int? minutes = invitation.End is { } end && end > start ? (int)Math.Round((end - start).TotalMinutes) : null;
+        return (start, minutes);
     }
 
     /// <summary>"2026-12-23T14:00" in the stated zone (or the user's) → an instant; null when unreadable.</summary>

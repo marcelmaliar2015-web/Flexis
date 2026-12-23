@@ -335,10 +335,12 @@ internal sealed class OutlookMailboxClient : IMailMailbox
         {
             try
             {
+                // The meeting message's own fields (start, end, location, type) need only Mail scopes. Expanding its
+                // calendar event would need Calendars.Read, which Flexis does not request: Graph answers 403.
                 var eventMessage = await SendJson<GraphEventMessage>(
                     accessToken,
                     HttpMethod.Get,
-                    $"{GraphBase}/me/messages/{Uri.EscapeDataString(messageId)}?$expand=microsoft.graph.eventMessage/event",
+                    $"{GraphBase}/me/messages/{Uri.EscapeDataString(messageId)}",
                     null,
                     cancellationToken);
                 if (FromEventMessage(eventMessage, body) is { } structured)

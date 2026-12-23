@@ -132,7 +132,7 @@ public sealed class JobInterviewService
                 item.Title,
                 item.ScheduledAt,
                 item.DurationMinutes,
-                Candidates(rows, item.Company, item.Position),
+                Candidates(rows, item.Company, item.Position, item.FromAddress),
                 RescheduleTarget(stored, item, now)?.Id))
             .ToList();
 
@@ -617,8 +617,19 @@ public sealed class JobInterviewService
     }
 
     /// <summary>Rows whose company matches the mail's, best first: exact before close, then the closest title,
-    /// Applied rows and the main tab first.</summary>
+    /// Applied rows and the main tab first. When the mail names no company (or none matches), the sender's own
+    /// domain is tried ("ecmc.org" → ECMC); an agency's domain simply matches no row.</summary>
     private static IReadOnlyList<InterviewRowOptionDto> Candidates(
+        IReadOnlyList<InterviewRowOptionDto> rows,
+        string company,
+        string position,
+        string fromAddress)
+    {
+        var found = CompanyCandidates(rows, company, position);
+        return found.Count > 0 ? found : CompanyCandidates(rows, MailSenderCompany.FromAddress(fromAddress), position);
+    }
+
+    private static IReadOnlyList<InterviewRowOptionDto> CompanyCandidates(
         IReadOnlyList<InterviewRowOptionDto> rows,
         string company,
         string position)

@@ -21,9 +21,19 @@ public sealed class MailBodyReader
         _mailboxes = mailboxes;
     }
 
-    /// <summary>The body cut to <paramref name="maxChars"/>, or "" when the mail can't be read (deleted, moved,
-    /// mailbox disconnected): subject, sender and preview are still enough most of the time.</summary>
+    /// <summary>The body cut to <paramref name="maxChars"/> (a calendar invitation's summary first), or "" when
+    /// the mail can't be read (deleted, moved, mailbox disconnected): subject, sender and preview are still enough
+    /// most of the time.</summary>
     public async Task<string> ReadAsync(
+        Guid userId,
+        Guid mailConnectionId,
+        string messageId,
+        int maxChars,
+        CancellationToken cancellationToken) =>
+        (await ReadMailAsync(userId, mailConnectionId, messageId, maxChars, cancellationToken)).Text;
+
+    /// <summary>Like <see cref="ReadAsync"/>, plus the calendar invitation the mail carries, if any.</summary>
+    public async Task<MailBodyRead> ReadMailAsync(
         Guid userId,
         Guid mailConnectionId,
         string messageId,
@@ -33,7 +43,7 @@ public sealed class MailBodyReader
         _known ??= (await _connections.ListByUserIdAsync(userId, cancellationToken)).Select(item => item.Id).ToHashSet();
         if (!_known.Contains(mailConnectionId))
         {
-            return string.Empty;
+            return MailBodyRead.Empty;
         }
 
         try
@@ -47,16 +57,27 @@ public sealed class MailBodyReader
 
             if (entry is not { } open)
             {
-                return string.Empty;
+                return MailBodyRead.Empty;
             }
 
             var content = await open.Mailbox.GetMessageAsync(open.Token, messageId, cancellationToken);
             var body = content.Body.Trim();
-            return body.Length <= maxChars ? body : body[..maxChars];
+            if (content.Invitation is { } invitation)
+            {
+                body = $"{invitation.Summary()}\n\n{body}";
+            }
+
+            return new MailBodyRead(body.Length <= maxChars ? body : body[..maxChars], content.Invitation);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            return string.Empty;
+            return MailBodyRead.Empty;
         }
     }
+}
+
+/// <summary>A mail's text for a prompt and the calendar invitation it carries.</summary>
+public sealed record MailBodyRead(string Text, MailInvitation? Invitation)
+{
+    public static readonly MailBodyRead Empty = new(string.Empty, null);
 }
