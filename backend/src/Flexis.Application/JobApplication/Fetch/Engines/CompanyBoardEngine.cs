@@ -45,6 +45,7 @@ public sealed class CompanyBoardEngine : IJobFetchEngine
         var elsewhere = skipped.Count(reason => reason == "elsewhere");
         var empty = skipped.Count(reason => reason == "empty");
         var all = boards.Length;
+        var skippedElsewhere = boards.Where((_, index) => skipped[index] == "elsewhere").ToArray();
         boards = boards.Where((_, index) => skipped[index] is null).ToArray();
 
         context.Say($"reading {boards.Length} of {all} company boards");
@@ -80,6 +81,34 @@ public sealed class CompanyBoardEngine : IJobFetchEngine
 
         if (!context.Run.IsPreview)
         {
+            // Per feed: how many open jobs fit this feed (any age / posted within the window), to spot inactive companies.
+            var stats = await _repository.ListBoardFeedStatsAsync(context.Feed.Id, cancellationToken);
+            async Task<JobFetchBoardFeedStat> StatFor(JobFetchBoard board)
+            {
+                if (!stats.TryGetValue(board.Id, out var stat))
+                {
+                    stat = JobFetchBoardFeedStat.Create(context.UserId, context.Feed.Id, board.Id, now);
+                    stats[board.Id] = stat;
+                    await _repository.AddBoardFeedStatAsync(stat, cancellationToken);
+                }
+
+                return stat;
+            }
+
+            foreach (var (board, jobs, status) in results.Where(result => result.Status == "ok"))
+            {
+                (await StatFor(board)).RecordRead(
+                    now,
+                    jobs.Count,
+                    jobs.Count(context.Filter.FitsIgnoringAge),
+                    jobs.Count(job => context.Filter.Check(job, light: true) is null));
+            }
+
+            foreach (var board in skippedElsewhere)
+            {
+                (await StatFor(board)).RecordOutOfRegion(board.LastCheckedAt ?? now, board.LastJobCount);
+            }
+
             foreach (var (board, jobs, status) in results)
             {
                 board.RecordRead(now, status, jobs.Count);

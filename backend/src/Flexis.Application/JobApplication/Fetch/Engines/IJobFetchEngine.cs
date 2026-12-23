@@ -42,6 +42,43 @@ public sealed class FetchEngineContext(
 
     public FetchOfferResult Offer(FetchedJob job, bool counted = false) => Pipeline.Offer(job, Progress, counted);
 
+    /// <summary>How this engine adds companies to the directory: "off", "matching" or "all" (see <see cref="FeedEngineSettings"/>).</summary>
+    public string CompanyLookup =>
+        Settings.CompanyLookup
+        ?? (Settings.Engine == FetchEngines.Himalayas && Feed.CompanyLookups > 0 ? FeedEngineSettings.LookupMatching : FeedEngineSettings.LookupOff);
+
+    /// <summary>Whether a fetched job's company should be considered for the directory (never in a preview).</summary>
+    public bool WantsCompanyOf(FetchedJob job) => !Run.IsPreview && CompanyLookup switch
+    {
+        FeedEngineSettings.LookupAll => true,
+        FeedEngineSettings.LookupMatching => Filter.FitsIgnoringAge(job),
+        _ => false,
+    };
+
+    /// <summary>Hands the companies seen this run to the lookup queue and notes the outcome.</summary>
+    public async Task CollectCompaniesAsync(BoardLookupService lookups, IReadOnlyCollection<CompanySighting> sightings, CancellationToken cancellationToken)
+    {
+        if (sightings.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var (added, queued) = await lookups.CollectAsync(UserId, Settings.Engine, sightings, cancellationToken);
+            var companies = sightings.Select(item => FetchKeys.CompanyKey(item.Company)).Where(key => key.Length > 0).Distinct().Count();
+            Progress.AddNote(
+                $"Company directory: {companies} compan{(companies == 1 ? "y" : "ies")} seen"
+                + (added > 0 ? $", {added} added from direct Greenhouse / Lever / Ashby links" : string.Empty)
+                + (queued > 0 ? $", {queued} queued for lookup" : string.Empty)
+                + ".");
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            Progress.AddNote($"Could not update the company directory: {exception.Message}");
+        }
+    }
+
     public void Say(string message) => Run.Message = $"{FetchEngines.Name(Settings.Engine)}: {message}";
 }
 

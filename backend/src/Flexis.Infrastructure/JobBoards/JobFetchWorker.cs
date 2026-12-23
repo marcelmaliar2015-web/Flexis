@@ -22,7 +22,39 @@ internal sealed class JobFetchWorker : BackgroundService
     }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Task.WhenAll(RunQueueAsync(stoppingToken), RunScheduleAsync(stoppingToken));
+        Task.WhenAll(RunQueueAsync(stoppingToken), RunScheduleAsync(stoppingToken), RunLookupsAsync(stoppingToken));
+
+    /// <summary>Works through the company lookup queue (one company at a time, a short pause between).</summary>
+    private async Task RunLookupsAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(45), stoppingToken);
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                var worked = false;
+                try
+                {
+                    using var scope = _scopes.CreateScope();
+                    var lookups = scope.ServiceProvider.GetRequiredService<BoardLookupService>();
+                    worked = await lookups.ProcessNextAsync(stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception exception)
+                {
+                    _logger.LogError(exception, "Company lookup failed");
+                }
+
+                await Task.Delay(worked ? TimeSpan.FromSeconds(1) : TimeSpan.FromSeconds(30), stoppingToken);
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+    }
 
     private async Task RunQueueAsync(CancellationToken stoppingToken)
     {

@@ -7,8 +7,22 @@ namespace Flexis.Application.JobApplication.Fetch;
 /// <summary>One engine in a feed's ordered list.</summary>
 /// <param name="MaxNewJobs">At most this many new jobs from this engine per run; null = up to the feed's amount.</param>
 /// <param name="Keywords">Himalayas: search terms (empty = the whole newest-first feed).</param>
-public sealed record FeedEngineSettings(string Engine, bool Enabled, int? MaxNewJobs = null, IReadOnlyList<string>? Keywords = null)
+/// <param name="CompanyLookup">Himalayas and jobright: grow the company directory from this engine's jobs:
+/// "off", "matching" (jobs that fit the preset, any age) or "all" (every fetched job). Null = off
+/// (Himalayas: "matching" when the feed's older lookup setting was on).</param>
+public sealed record FeedEngineSettings(
+    string Engine,
+    bool Enabled,
+    int? MaxNewJobs = null,
+    IReadOnlyList<string>? Keywords = null,
+    string? CompanyLookup = null)
 {
+    public const string LookupOff = "off";
+    public const string LookupMatching = "matching";
+    public const string LookupAll = "all";
+
+    public static bool SupportsLookup(string engine) => engine is FetchEngines.Himalayas or FetchEngines.Jobright;
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     [System.Text.Json.Serialization.JsonIgnore]
@@ -66,7 +80,18 @@ public sealed record FeedEngineSettings(string Engine, bool Enabled, int? MaxNew
                 throw new ValidationFailedException($"{FetchEngines.Name(key)}: up to 20 search terms, 80 characters each.");
             }
 
-            result.Add(new FeedEngineSettings(key, engine.Enabled, engine.MaxNewJobs, key == FetchEngines.Himalayas ? keywords : []));
+            var lookup = (engine.CompanyLookup ?? string.Empty).Trim().ToLowerInvariant();
+            if (lookup.Length > 0 && lookup is not (LookupOff or LookupMatching or LookupAll))
+            {
+                throw new ValidationFailedException($"{FetchEngines.Name(key)}: choose how to add companies from the list.");
+            }
+
+            result.Add(new FeedEngineSettings(
+                key,
+                engine.Enabled,
+                engine.MaxNewJobs,
+                key == FetchEngines.Himalayas ? keywords : [],
+                SupportsLookup(key) && lookup.Length > 0 ? lookup : null));
         }
 
         foreach (var key in FetchEngines.Keys.Where(key => result.All(item => item.Engine != key)))
@@ -291,6 +316,23 @@ public interface IJobFetchRepository
     Task<Dictionary<string, JobFetchBoardProbe>> ListProbesAsync(Guid userId, IReadOnlyCollection<string> keys, CancellationToken cancellationToken);
 
     Task AddProbeAsync(JobFetchBoardProbe probe, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<JobFetchBoardProbe>> ListAllProbesAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>The oldest queued lookup of any user (tracked), or null.</summary>
+    Task<JobFetchBoardProbe?> NextPendingProbeAsync(CancellationToken cancellationToken);
+
+    /// <summary>A feed's board statistics (tracked, so a run can update them).</summary>
+    Task<Dictionary<Guid, JobFetchBoardFeedStat>> ListBoardFeedStatsAsync(Guid feedId, CancellationToken cancellationToken);
+
+    Task AddBoardFeedStatAsync(JobFetchBoardFeedStat stat, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<JobFetchBoardFeedStat>> ListAllBoardFeedStatsAsync(Guid userId, CancellationToken cancellationToken);
+
+    /// <summary>Records jobs a run added and saves.</summary>
+    Task AddAddedJobsAsync(IReadOnlyCollection<JobFetchAddedJob> jobs, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<JobFetchAddedJob>> ListAddedJobsAsync(Guid userId, DateTimeOffset since, CancellationToken cancellationToken);
 
     /// <summary>Distinct (link, company) pairs from every listing the user has in Flexis, for board discovery.</summary>
     Task<IReadOnlyList<(string Link, string Company)>> ListKnownLinksAsync(Guid userId, CancellationToken cancellationToken);

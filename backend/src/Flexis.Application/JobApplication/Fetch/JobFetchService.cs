@@ -931,6 +931,23 @@ public sealed class JobFetchService
                     batch.Select(job => new JobListingRow(job.Company, job.Position, job.Link, job.Jd)).ToArray(),
                     DateTimeOffset.UtcNow,
                     token);
+                // Kept for statistics (fetch history may be pruned after a few days).
+                var addedAt = DateTimeOffset.UtcNow;
+                await _repository.AddAddedJobsAsync(
+                    batch.Select(job =>
+                    {
+                        var board = FetchKeys.Board(job.Link);
+                        return JobFetchAddedJob.Create(
+                            userId,
+                            feed.Id,
+                            job.Engine,
+                            job.Company.Trim(),
+                            FetchKeys.CompanyKey(job.Company),
+                            board?.Provider ?? string.Empty,
+                            board?.Token.ToLowerInvariant() ?? string.Empty,
+                            addedAt);
+                    }).ToArray(),
+                    token);
             };
         Func<IReadOnlyList<string>, CancellationToken, Task> remember = preview || !filter.RememberChecked
             ? (_, _) => Task.CompletedTask

@@ -11,6 +11,7 @@ import type {
   FetchPreset,
   FetchPresetWrite,
   FetchRun,
+  FetchCompanyStatistics,
   FetchStatistics,
   JobrightAccount,
 } from "@/shared/types/jobFetch";
@@ -24,6 +25,7 @@ export const jobFetchFeedsQueryKey = ["job-fetch", "feeds"] as const;
 export const jobFetchBoardsQueryKey = ["job-fetch", "boards"] as const;
 export const jobFetchJobrightQueryKey = ["job-fetch", "jobright"] as const;
 export const jobFetchStatisticsQueryKey = ["job-fetch", "statistics"] as const;
+export const jobFetchCompanyStatisticsQueryKey = ["job-fetch", "statistics", "companies"] as const;
 
 export function jobFetchRunsQueryKey(feedId: string | null, limit: number) {
   return ["job-fetch", "runs", feedId ?? "all", limit] as const;
@@ -47,6 +49,11 @@ export function listFetchRuns(feedId: string | null, limit = 30): Promise<FetchR
 
 export function getFetchStatistics(): Promise<FetchStatistics> {
   return getJson<FetchStatistics>(`${base}/statistics`);
+}
+
+/** Per feed: which company boards give fitting jobs, jobs added per company, and Himalayas/jobright lookup results. */
+export function getFetchCompanyStatistics(): Promise<FetchCompanyStatistics> {
+  return getJson<FetchCompanyStatistics>(`${base}/statistics/companies`);
 }
 
 // Presets

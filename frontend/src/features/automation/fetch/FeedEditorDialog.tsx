@@ -13,7 +13,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Pencil, Rss } from "lucide-react";
 import { useState } from "react";
 import { Note, SubSection } from "@/features/automation/automationUi";
-import { FeedEngineList, engineLimitValid, type EngineDraft } from "@/features/automation/fetch/FeedEngineList";
+import { FeedEngineList, engineLimitValid, lookupEngines, type EngineDraft } from "@/features/automation/fetch/FeedEngineList";
 import { scheduleLabel } from "@/features/automation/fetch/fetchUi";
 import { DialogHeading } from "@/features/jobApplication/jobApplicationUi";
 import { listSourceLocations, sourceLocationsQueryKey } from "@/shared/api/jobCatalog";
@@ -33,16 +33,7 @@ type FeedDraft = {
   catchUp: boolean;
   intervalHours: number;
   learnCompanies: boolean;
-  /** Raw text of the Himalayas lookups per run ("0" = off). */
-  companyLookups: string;
 };
-
-const maxCompanyLookups = 30;
-
-function lookupsValid(value: string): boolean {
-  const number = Number(value);
-  return value.trim() !== "" && Number.isInteger(number) && number >= 0 && number <= maxCompanyLookups;
-}
 
 function draftFrom(feed: FetchFeed | null, overview: FetchOverview): FeedDraft {
   const order = overview.engines.map((engine) => engine.key);
@@ -61,14 +52,14 @@ function draftFrom(feed: FetchFeed | null, overview: FetchOverview): FeedDraft {
           enabled: engine.enabled,
           limit: engine.maxNewJobs === null ? "" : String(engine.maxNewJobs),
           keywords: engine.keywords ?? [],
+          lookup: engine.companyLookup ?? (engine.engine === "himalayas" && feed.companyLookups > 0 ? "matching" : "off"),
         })),
-        ...missing.map((key) => ({ engine: key, enabled: false, limit: "", keywords: [] })),
+        ...missing.map((key) => ({ engine: key, enabled: false, limit: "", keywords: [], lookup: "off" })),
       ],
       maxNewJobs: String(feed.maxNewJobs),
       catchUp: feed.catchUpShortfall,
       intervalHours: feed.intervalHours,
       learnCompanies: feed.learnCompanies,
-      companyLookups: String(feed.companyLookups),
     };
   }
 
@@ -84,12 +75,12 @@ function draftFrom(feed: FetchFeed | null, overview: FetchOverview): FeedDraft {
       enabled: engine.ready && !(engine.key === "jobright" && jobrightTaken),
       limit: "",
       keywords: [],
+      lookup: "off",
     })),
     maxNewJobs: "50",
     catchUp: false,
     intervalHours: 0,
     learnCompanies: false,
-    companyLookups: "0",
   };
 }
 
@@ -105,12 +96,12 @@ function writeFrom(draft: FeedDraft): FetchFeedWrite {
       enabled: engine.enabled,
       maxNewJobs: engine.limit.trim() === "" ? null : Number(engine.limit),
       keywords: engine.engine === "himalayas" ? engine.keywords : [],
+      companyLookup: lookupEngines.includes(engine.engine) ? engine.lookup : null,
     })),
     maxNewJobs: Number(draft.maxNewJobs),
     catchUpShortfall: draft.catchUp,
     intervalHours: draft.intervalHours,
     learnCompanies: draft.learnCompanies,
-    companyLookups: Number(draft.companyLookups),
   };
 }
 
@@ -322,7 +313,7 @@ export function FeedEditorDialog({
 
           <SubSection
             title="Company directory"
-            description="Greenhouse, Lever and Ashby are read company by company. These options let this feed add companies to the directory by itself. Both are off unless you turn them on."
+            description="Greenhouse, Lever and Ashby are read company by company. To grow the directory from Himalayas or jobright, use the &quot;Add companies to the directory&quot; option on those engines above."
           >
             <SettingRows>
               <SettingRow
@@ -337,26 +328,6 @@ export function FeedEditorDialog({
                   />
                 }
               />
-              <SettingRow
-                title="Look up Himalayas companies"
-                description={`Per run, look up this many companies whose Himalayas jobs pass this feed's preset (location, role, age) on Greenhouse, Lever and Ashby, and add the boards found (only when one of the same job titles is open there). Each lookup is a few quick requests; companies are not looked up again for 30 days. 0 = off, up to ${maxCompanyLookups}.`}
-                control={
-                  <TextField
-                    type="number"
-                    size="small"
-                    value={draft.companyLookups}
-                    error={!lookupsValid(draft.companyLookups)}
-                    disabled={disabled || !draft.engines.some((engine) => engine.engine === "himalayas" && engine.enabled)}
-                    onChange={(event) => update({ companyLookups: event.target.value })}
-                    sx={{ width: 96 }}
-                    slotProps={{ htmlInput: { min: 0, max: maxCompanyLookups, step: 1, "aria-label": "Himalayas companies to look up per run (0 = off)" } }}
-                  />
-                }
-              >
-                {!draft.engines.some((engine) => engine.engine === "himalayas" && engine.enabled) ? (
-                  <Note>Turn on the Himalayas engine to use this.</Note>
-                ) : null}
-              </SettingRow>
             </SettingRows>
           </SubSection>
         </Box>

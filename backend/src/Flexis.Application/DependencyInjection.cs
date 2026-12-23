@@ -43,6 +43,7 @@ public static class DependencyInjection
         services.AddScoped<ProfileSinceAddedService>();
         services.AddScoped<JobListingIdentityService>();
         services.AddScoped<Flexis.Application.JobApplication.Fetch.FetchStatisticsService>();
+        services.AddScoped<Flexis.Application.JobApplication.Fetch.FetchCompanyStatisticsService>();
         services.AddScoped<JobApplicationTrackerService>();
         services.AddScoped<Flexis.Application.MailCheck.MailJobDetailsService>();
         services.AddScoped<Flexis.Application.MailCheck.MailBodyReader>();
@@ -59,6 +60,7 @@ public static class DependencyInjection
         services.AddScoped<Flexis.Application.JobApplication.Jobright.JobrightAccountService>();
         services.AddScoped<Flexis.Application.JobApplication.Fetch.Engines.JobrightEngine>();
         services.AddScoped<Flexis.Application.JobApplication.Fetch.Engines.HimalayasEngine>();
+        services.AddScoped<Flexis.Application.JobApplication.Fetch.BoardLookupService>();
         services.AddScoped<Flexis.Application.JobApplication.Fetch.JobFetchService>();
         services.AddScoped<JobListingProjectionService>();
         services.AddScoped<JobListingSearchService>();

@@ -16,6 +16,8 @@ export type FeedEngineSettings = {
   maxNewJobs: number | null;
   /** Himalayas only: search terms (empty = the whole newest-first feed). */
   keywords: string[] | null;
+  /** Himalayas and jobright: add the companies seen to the directory. "off" | "all" (every fetched job) | "matching" (jobs that fit the preset); null = off. */
+  companyLookup?: string | null;
 };
 
 export type FetchLastRun = {
@@ -271,4 +273,74 @@ export type FetchFeedWrite = {
   intervalHours: number;
   learnCompanies?: boolean;
   companyLookups?: number;
+};
+
+// Statistics → Job fetch → Companies
+
+export type FetchStatFeed = { id: string; name: string; presetName: string; readsBoards: boolean };
+
+/** "active" | "open" | "quiet" | "never" | "unread" — see FetchCompanyStatisticsService. */
+export type FetchBoardActivityKind = "active" | "open" | "quiet" | "never" | "unread";
+
+export type FetchBoardActivity = {
+  feedId: string;
+  boardId: string;
+  company: string;
+  provider: string;
+  token: string;
+  url: string;
+  origin: string;
+  enabled: boolean;
+  remoteRegions: string[];
+  firstReadAt: string | null;
+  lastReadAt: string | null;
+  reads: number;
+  open: number;
+  matching: number;
+  fresh: number;
+  lastMatchedAt: string | null;
+  lastFreshAt: string | null;
+  added30: number;
+  addedTotal: number;
+  lastAddedAt: string | null;
+  activity: FetchBoardActivityKind | string;
+};
+
+export type FetchCompanyAdded = {
+  feedId: string;
+  engine: string;
+  company: string;
+  boardProvider: string;
+  added: number;
+  added30: number;
+  lastAddedAt: string;
+};
+
+export type FetchLookupItem = {
+  company: string;
+  pending: boolean;
+  found: boolean;
+  provider: string;
+  token: string;
+  queuedAt: string;
+  checkedAt: string | null;
+};
+
+export type FetchLookupStats = {
+  source: string;
+  queued: number;
+  checked: number;
+  found: number;
+  boardsInDirectory: number;
+  boardsEnabled: number;
+  openJobs: number;
+  jobsAdded: number;
+  recent: FetchLookupItem[];
+};
+
+export type FetchCompanyStatistics = {
+  feeds: FetchStatFeed[];
+  boards: FetchBoardActivity[];
+  companies: FetchCompanyAdded[];
+  lookups: FetchLookupStats[];
 };

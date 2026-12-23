@@ -20,12 +20,14 @@ public sealed class JobrightEngine : IJobFetchEngine
     private readonly IJobrightConnectionRepository _connections;
     private readonly IJobrightGateway _jobright;
     private readonly IGoogleTokenProtector _protector;
+    private readonly BoardLookupService _lookups;
 
-    public JobrightEngine(IJobrightConnectionRepository connections, IJobrightGateway jobright, IGoogleTokenProtector protector)
+    public JobrightEngine(IJobrightConnectionRepository connections, IJobrightGateway jobright, IGoogleTokenProtector protector, BoardLookupService lookups)
     {
         _connections = connections;
         _jobright = jobright;
         _protector = protector;
+        _lookups = lookups;
     }
 
     public string Key => FetchEngines.Jobright;
@@ -47,6 +49,8 @@ public sealed class JobrightEngine : IJobFetchEngine
         var fullWindow = filter.NewestFirst && filter.PostedWithinHours > 0;
         var useBookmark = filter.RememberChecked && filter.NewestFirst && !fullWindow && !context.Run.IsPreview;
 
+        // Companies for the directory (Edit feed → jobright → Add companies): every fetched job, or the ones that fit.
+        var sightings = new List<CompanySighting>();
         var filterChanged = false;
         try
         {
@@ -162,6 +166,11 @@ public sealed class JobrightEngine : IJobFetchEngine
                         }
                     }
 
+                    if (context.WantsCompanyOf(job))
+                    {
+                        sightings.Add(new CompanySighting(job.Company, job.Position, job.Link, null));
+                    }
+
                     context.Offer(job);
                 }
 
@@ -220,9 +229,11 @@ public sealed class JobrightEngine : IJobFetchEngine
         {
             connection.MarkSessionChecked(false, null);
             await _connections.SaveChangesAsync(CancellationToken.None);
+            await context.CollectCompaniesAsync(_lookups, sightings, CancellationToken.None);
             throw;
         }
 
+        await context.CollectCompaniesAsync(_lookups, sightings, cancellationToken);
         if (useBookmark && newAnchorId.Length > 0)
         {
             var complete = stoppedBy is null && !hitPageLimit && (caughtUp || reachedOldJobs || context.WantsMore);

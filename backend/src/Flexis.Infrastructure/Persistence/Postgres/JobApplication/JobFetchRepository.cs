@@ -69,6 +69,38 @@ internal sealed class JobFetchRepository : IJobFetchRepository
     public async Task AddProbeAsync(JobFetchBoardProbe probe, CancellationToken cancellationToken) =>
         await _db.JobFetchBoardProbes.AddAsync(probe, cancellationToken);
 
+    public Task<JobFetchBoardProbe?> NextPendingProbeAsync(CancellationToken cancellationToken) =>
+        _db.JobFetchBoardProbes
+            .Where(item => item.CheckedAt == null)
+            .OrderBy(item => item.QueuedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<JobFetchBoardProbe>> ListAllProbesAsync(Guid userId, CancellationToken cancellationToken) =>
+        await _db.JobFetchBoardProbes.AsNoTracking().Where(item => item.UserId == userId).ToListAsync(cancellationToken);
+
+    public async Task<Dictionary<Guid, JobFetchBoardFeedStat>> ListBoardFeedStatsAsync(Guid feedId, CancellationToken cancellationToken) =>
+        await _db.JobFetchBoardFeedStats.Where(item => item.FeedId == feedId).ToDictionaryAsync(item => item.BoardId, cancellationToken);
+
+    public async Task AddBoardFeedStatAsync(JobFetchBoardFeedStat stat, CancellationToken cancellationToken) =>
+        await _db.JobFetchBoardFeedStats.AddAsync(stat, cancellationToken);
+
+    public async Task<IReadOnlyList<JobFetchBoardFeedStat>> ListAllBoardFeedStatsAsync(Guid userId, CancellationToken cancellationToken) =>
+        await _db.JobFetchBoardFeedStats.AsNoTracking().Where(item => item.UserId == userId).ToListAsync(cancellationToken);
+
+    public async Task AddAddedJobsAsync(IReadOnlyCollection<JobFetchAddedJob> jobs, CancellationToken cancellationToken)
+    {
+        if (jobs.Count == 0)
+        {
+            return;
+        }
+
+        await _db.JobFetchAddedJobs.AddRangeAsync(jobs, cancellationToken);
+        await _db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<JobFetchAddedJob>> ListAddedJobsAsync(Guid userId, DateTimeOffset since, CancellationToken cancellationToken) =>
+        await _db.JobFetchAddedJobs.AsNoTracking().Where(item => item.UserId == userId && item.AddedAt >= since).ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<(string Link, string Company)>> ListKnownLinksAsync(Guid userId, CancellationToken cancellationToken)
     {
         var rows = await _db.JobListingProjections

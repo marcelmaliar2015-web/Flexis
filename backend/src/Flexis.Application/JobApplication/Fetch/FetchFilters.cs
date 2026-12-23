@@ -371,6 +371,9 @@ public sealed class FetchJobFilter
         return null;
     }
 
+    /// <summary>Fits the preset's quick checks (remote, location, role, title words, company), whatever its age.</summary>
+    public bool FitsIgnoringAge(FetchedJob job) => Check(job, light: true) is null or FetchFilterReason.TooOld;
+
     /// <summary>
     /// Whether a board whose remote jobs are open to <paramref name="regions"/> (see <see cref="BoardRegions"/>)
     /// can have a job for this preset. Always true without a location or remote-only rule.

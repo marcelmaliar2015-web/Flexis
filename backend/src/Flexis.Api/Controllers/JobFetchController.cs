@@ -33,6 +33,11 @@ public sealed class JobFetchController : FlexisControllerBase
     public Task<FetchStatisticsDto> Statistics([FromServices] FetchStatisticsService statistics, CancellationToken cancellationToken) =>
         statistics.GetAsync(CurrentGroupId(), cancellationToken);
 
+    [PermissionArea(PermissionArea.Statistics, ReadFrom = [PermissionArea.JobApplication, PermissionArea.Automation])]
+    [HttpGet("statistics/companies")]
+    public Task<FetchCompanyStatisticsDto> CompanyStatistics([FromServices] FetchCompanyStatisticsService statistics, CancellationToken cancellationToken) =>
+        statistics.GetAsync(CurrentGroupId(), cancellationToken);
+
     // Presets
 
     [PermissionArea(PermissionArea.Automation, Tab = "sources")]

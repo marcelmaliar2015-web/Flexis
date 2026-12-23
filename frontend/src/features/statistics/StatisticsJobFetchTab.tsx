@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Activity, BarChart3, CheckCheck, CircleDot, Clock3, Filter, History, Hourglass, Layers, ListChecks, PlusCircle, Repeat, Send, Timer } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { durationText } from "@/features/jobApplication/applicationTiming";
+import { StatisticsCompaniesView } from "@/features/statistics/StatisticsCompaniesView";
 import { TileGrid } from "@/features/statistics/StatisticsOverviewTab";
 import { getFetchStatistics, jobFetchStatisticsQueryKey } from "@/shared/api/jobFetch";
 import { formatDateTime } from "@/shared/time/formatTime";
@@ -120,7 +121,28 @@ function relative(iso: string): string {
 const pct = (part: number, whole: number) => (whole === 0 ? "—" : `${Math.round((part / whole) * 100)}%`);
 
 /** Job fetch: what the feeds added over time, why jobs were skipped, and how the added jobs did on the sheets. */
+type FetchStatsView = "runs" | "companies";
+
+/** Job fetch statistics: run history, or per-feed company activity. */
 export function StatisticsJobFetchTab({ profileId }: { profileId: string | "all" }) {
+  const [view, setView] = useState<FetchStatsView>("runs");
+  return (
+    <Box sx={{ display: "grid", gap: 3 }}>
+      <SegmentedControl
+        aria-label="Job fetch statistics view"
+        value={view}
+        onChange={setView}
+        options={[
+          { value: "runs", label: "Runs" },
+          { value: "companies", label: "Companies" },
+        ]}
+      />
+      {view === "runs" ? <FetchRunStatistics profileId={profileId} /> : <StatisticsCompaniesView />}
+    </Box>
+  );
+}
+
+function FetchRunStatistics({ profileId }: { profileId: string | "all" }) {
   const timeZone = useTimeZone();
   const colors = useChartColors();
   const [range, setRange] = useState<RangeKey>("7d");

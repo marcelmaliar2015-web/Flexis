@@ -51,6 +51,7 @@ const originLabels: Record<string, string> = {
   discovered: "From my sheets",
   learned: "From a run",
   himalayas: "Via Himalayas",
+  jobright: "Via jobright",
   manual: "Added by you",
 };
 

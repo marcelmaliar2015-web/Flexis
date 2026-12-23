@@ -1,5 +1,6 @@
 import Box from "@mui/material/Box";
 import IconButton from "@mui/material/IconButton";
+import MenuItem from "@mui/material/MenuItem";
 import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import Tooltip from "@mui/material/Tooltip";
@@ -16,7 +17,12 @@ export type EngineDraft = {
   enabled: boolean;
   limit: string;
   keywords: string[];
+  /** Himalayas and jobright: "off" | "all" | "matching". */
+  lookup: string;
 };
+
+/** Engines that can add the companies they see to the company directory. */
+export const lookupEngines = ["himalayas", "jobright"];
 
 export function engineLimitValid(limit: string, max: number): boolean {
   if (limit.trim() === "") return true;
@@ -150,6 +156,31 @@ export function FeedEngineList({
                   disabled={disabled}
                   placeholder="For example: .NET developer"
                 />
+              </Box>
+            ) : null}
+            {lookupEngines.includes(item.engine) && item.enabled ? (
+              <Box sx={{ pl: { md: "48px" }, display: "grid", gap: 0.5 }}>
+                <TextField
+                  select
+                  size="small"
+                  label="Add companies to the directory"
+                  value={item.lookup}
+                  disabled={disabled}
+                  onChange={(event) => patch(index, { lookup: event.target.value })}
+                  sx={{ maxWidth: 420 }}
+                >
+                  <MenuItem value="off">Off</MenuItem>
+                  <MenuItem value="all">From every fetched job (raw, before filters)</MenuItem>
+                  <MenuItem value="matching">Only from jobs that fit the preset</MenuItem>
+                </TextField>
+                {item.lookup !== "off" ? (
+                  <Typography sx={{ fontSize: 12.5, color: "text.secondary" }}>
+                    Every company {name} returns is used, with no limit. Jobs that link straight to Greenhouse, Lever or Ashby add the
+                    company at once; the others wait in a background queue that checks about one company per second on those three
+                    sites and adds the board only when one of the same job titles is open there. Duplicates are skipped; a company with no
+                    board is tried again after 30 days.
+                  </Typography>
+                ) : null}
               </Box>
             ) : null}
             {jobrightClash ? (
