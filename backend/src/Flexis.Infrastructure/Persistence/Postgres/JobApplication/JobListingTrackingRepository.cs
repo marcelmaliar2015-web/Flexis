@@ -14,29 +14,33 @@ internal sealed class JobListingCopyRepository : IJobListingCopyRepository
         _db = db;
     }
 
-    public async Task ReplaceBatchAsync(JobListingCopyBatch batch, CancellationToken cancellationToken)
+    private static readonly TimeSpan BatchRetention = TimeSpan.FromDays(7);
+
+    public async Task AddBatchAsync(JobListingCopyBatch batch, CancellationToken cancellationToken)
     {
-        var existing = await _db.JobListingCopyBatches
-            .Where(item => item.UserId == batch.UserId && item.ProfileId == batch.ProfileId)
+        var cutoff = DateTimeOffset.UtcNow - BatchRetention;
+        var expired = await _db.JobListingCopyBatches
+            .Where(item => item.UserId == batch.UserId && item.ProfileId == batch.ProfileId && item.CopiedAt < cutoff)
             .ToListAsync(cancellationToken);
-        if (existing.Count > 0)
+        if (expired.Count > 0)
         {
-            _db.JobListingCopyBatches.RemoveRange(existing);
+            _db.JobListingCopyBatches.RemoveRange(expired);
         }
 
         await _db.JobListingCopyBatches.AddAsync(batch, cancellationToken);
     }
 
-    public async Task<JobListingCopyBatch?> GetLatestByProfileAsync(
+    public async Task<IReadOnlySet<string>> ListCopiedKeysSinceAsync(
         Guid userId,
         Guid profileId,
+        DateTimeOffset since,
         CancellationToken cancellationToken)
     {
-        return await _db.JobListingCopyBatches
-            .Include(item => item.Items)
-            .Where(item => item.UserId == userId && item.ProfileId == profileId)
-            .OrderByDescending(item => item.CopiedAt)
-            .FirstOrDefaultAsync(cancellationToken);
+        var keys = await _db.JobListingCopyBatches
+            .Where(item => item.UserId == userId && item.ProfileId == profileId && item.CopiedAt >= since)
+            .SelectMany(item => item.Items.Select(row => row.ListingKey))
+            .ToListAsync(cancellationToken);
+        return keys.ToHashSet(StringComparer.Ordinal);
     }
 
     public Task SaveChangesAsync(CancellationToken cancellationToken)

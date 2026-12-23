@@ -404,16 +404,14 @@ public sealed class JobFinancialService
                         mainListings,
                         cancellationToken);
 
-                    var latestBatch = await _copies.GetLatestByProfileAsync(
+                    // Rows added today: every row the Updates since midnight copied onto the main tab.
+                    var todayKeys = await _copies.ListCopiedKeysSinceAsync(
                         userId,
                         entry.ProfileId,
+                        dayStart,
                         cancellationToken);
-                    // Rows added today: only when the latest Update ran today (older batches are not kept).
-                    if (latestBatch is not null && latestBatch.Items.Count > 0 && latestBatch.CopiedAt >= dayStart)
+                    if (todayKeys.Count > 0)
                     {
-                        var todayKeys = latestBatch.Items
-                            .Select(item => item.ListingKey)
-                            .ToHashSet(StringComparer.Ordinal);
                         (todayTotal, todayReady, todayNotReady, todayApplied, todayInterviews, todayUnapplied) =
                             JobFinancialRules.CountStatuses(mainListings, todayKeys);
                     }
@@ -567,11 +565,9 @@ public sealed class JobFinancialService
         var archiveKeys = (await _projections.ListProfileArchivesAsync(userId, profileId, cancellationToken))
             .Select(item => item.ListingKey)
             .ToHashSet(StringComparer.Ordinal);
-        var batch = await _copies.GetLatestByProfileAsync(userId, profileId, cancellationToken);
-        var todayKeys = batch?.Items.Select(item => item.ListingKey).ToHashSet(StringComparer.Ordinal) ?? [];
         var archived = listingKeys.Count(key => key.Length > 0 && !mainKeys.Contains(key) && archiveKeys.Contains(key));
-        var today = listingKeys.Count(key => key.Length > 0 && mainKeys.Contains(key) && todayKeys.Contains(key));
-        return (listingKeys.Count - archived, today, archived);
+        // Today's interviews are counted by the day they finished (TodayActivityAsync), not here.
+        return (listingKeys.Count - archived, 0, archived);
     }
 
     /// <summary>

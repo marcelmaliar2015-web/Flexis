@@ -347,8 +347,8 @@ public sealed class JobPipelineService
             main.Name,
             cancellationToken);
 
-        var todayKeys = incoming
-            .Where(listing => !listing.IsEmpty && MatchingBan(listing.CompanyName, bans) is null)
+        // Only rows this Update actually copied (not the duplicates it skipped), so "added today" is real.
+        var todayKeys = fresh
             .Select(JobFinancialRules.ListingKey)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
@@ -450,7 +450,7 @@ public sealed class JobPipelineService
         IReadOnlyList<string> listingKeys,
         CancellationToken cancellationToken)
     {
-        await _copies.ReplaceBatchAsync(
+        await _copies.AddBatchAsync(
             JobListingCopyBatch.Create(userId, profileId, pipelineEntryId, listingKeys),
             cancellationToken);
         await _copies.SaveChangesAsync(cancellationToken);

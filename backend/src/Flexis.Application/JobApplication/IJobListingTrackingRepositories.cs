@@ -4,11 +4,14 @@ namespace Flexis.Application.JobApplication;
 
 public interface IJobListingCopyRepository
 {
-    Task ReplaceBatchAsync(JobListingCopyBatch batch, CancellationToken cancellationToken);
+    /// <summary>Stores one Update's newly copied rows and drops batches older than a week.</summary>
+    Task AddBatchAsync(JobListingCopyBatch batch, CancellationToken cancellationToken);
 
-    Task<JobListingCopyBatch?> GetLatestByProfileAsync(
+    /// <summary>Listing keys copied onto the profile by Updates at or after <paramref name="since"/>.</summary>
+    Task<IReadOnlySet<string>> ListCopiedKeysSinceAsync(
         Guid userId,
         Guid profileId,
+        DateTimeOffset since,
         CancellationToken cancellationToken);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);
