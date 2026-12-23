@@ -20,6 +20,7 @@ import {
   mailCheckNeedActionQueryKey,
   mailCheckSettingsQueryKey,
 } from "@/shared/api/mailCheck";
+import { getInterviews, interviewAttentionCount, interviewsQueryKey } from "@/shared/api/interviews";
 import { jobPipelineRunMutationKey } from "@/shared/api/pipeline";
 import { usePermissions } from "@/shared/auth/AuthProvider";
 import { appPaths } from "@/shared/config/paths";
@@ -106,10 +107,17 @@ function useNeedActionCount(enabled: boolean): number {
   return needActionQuery.data?.items.length ?? 0;
 }
 
+/** Interviews needing attention, for the Job Application nav pill (same query as the Interviews tab badge). */
+function useInterviewAttentionCount(enabled: boolean): number {
+  const query = useQuery({ queryKey: interviewsQueryKey, queryFn: getInterviews, enabled, refetchInterval: 120_000, staleTime: 60_000 });
+  return interviewAttentionCount(query.data);
+}
+
 export function useShellNavigation(): { sections: ShellNavSection[]; footerItems: ShellNavItem[] } {
   const permissions = usePermissions();
   const activity = useNavActivity();
   const needAction = useNeedActionCount(permissions.canView("MailCheck"));
+  const interviewAttention = useInterviewAttentionCount(permissions.canView("JobApplication"));
 
   const build = (definition: NavDefinition): ShellNavItem | null => {
     const { area, ...item } = definition;
@@ -123,6 +131,9 @@ export function useShellNavigation(): { sections: ShellNavSection[]; footerItems
       busyTitle: state?.busyTitle,
       viewOnly: area ? !permissions.canEdit(area) : false,
       ...(item.id === "mail-check" && needAction > 0 ? { count: needAction, countTone: "warning" as const } : {}),
+      ...(item.id === "job-application" && interviewAttention > 0
+        ? { count: interviewAttention, countTone: "warning" as const }
+        : {}),
     };
   };
 

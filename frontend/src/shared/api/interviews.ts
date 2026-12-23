@@ -145,3 +145,11 @@ export interface InterviewRejection {
 export function keepInterviewDespiteRejection(id: string, messageId: string): Promise<Interview> {
   return postJson<Interview>(`/api/job-application/interviews/${id}/rejection/keep`, { messageId });
 }
+
+/**
+ * Interviews that need the user: scheduled mails to add, past interviews without an outcome, and rejections to
+ * confirm. One number for the Interviews tab badge and the side bar.
+ */
+export function interviewAttentionCount(data: Awaited<ReturnType<typeof getInterviews>> | undefined): number {
+  return (data?.counts.suggestions ?? 0) + (data?.counts.needsOutcome ?? 0) + (data?.counts.rejected ?? 0);
+}

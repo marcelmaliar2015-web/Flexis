@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { appPaths } from "@/shared/config/paths";
-import { getInterviews, interviewsQueryKey } from "@/shared/api/interviews";
+import { getInterviews, interviewAttentionCount, interviewsQueryKey } from "@/shared/api/interviews";
 import { JobApplicationFinancialTab } from "@/features/jobApplication/JobApplicationFinancialTab";
 import { JobApplicationApplicationsTab } from "@/features/jobApplication/JobApplicationApplicationsTab";
 import { JobApplicationInterviewsTab } from "@/features/jobApplication/JobApplicationInterviewsTab";
@@ -89,10 +89,7 @@ function JobApplicationWorkspace() {
   const resumeRuns = useResumeRuns();
   // Badge on the Interviews tab: scheduled mails to add plus past interviews without an outcome.
   const interviewsQuery = useQuery({ queryKey: interviewsQueryKey, queryFn: getInterviews, refetchInterval: 120_000 });
-  const interviewAttention =
-    (interviewsQuery.data?.counts.suggestions ?? 0) +
-    (interviewsQuery.data?.counts.needsOutcome ?? 0) +
-    (interviewsQuery.data?.counts.rejected ?? 0);
+  const interviewAttention = interviewAttentionCount(interviewsQuery.data);
 
   const changeTab = (value: JobApplicationTab) => {
     setTab(value);
