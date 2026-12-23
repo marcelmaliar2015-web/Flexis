@@ -566,6 +566,49 @@ public sealed class JobFetchService
         await _repository.SaveChangesAsync(cancellationToken);
     }
 
+    public const int MaxBulkBoards = 5000;
+
+    /// <summary>Turns on, turns off or removes the given boards in one save. Unknown ids are ignored.</summary>
+    public async Task<FetchBoardBulkResult> BulkBoardsAsync(Guid userId, FetchBoardBulkRequest request, CancellationToken cancellationToken)
+    {
+        var action = (request.Action ?? string.Empty).Trim().ToLowerInvariant();
+        if (action is not ("enable" or "disable" or "delete"))
+        {
+            throw new ValidationFailedException("Choose turn on, turn off or remove.");
+        }
+
+        var ids = (request.BoardIds ?? []).ToHashSet();
+        if (ids.Count == 0)
+        {
+            throw new ValidationFailedException("Select at least one board.");
+        }
+
+        if (ids.Count > MaxBulkBoards)
+        {
+            throw new ValidationFailedException($"Select at most {MaxBulkBoards:N0} boards at once.");
+        }
+
+        var changed = 0;
+        foreach (var board in (await _repository.ListBoardsAsync(userId, cancellationToken)).Where(board => ids.Contains(board.Id)))
+        {
+            switch (action)
+            {
+                case "delete":
+                    _repository.RemoveBoard(board);
+                    changed++;
+                    break;
+                case "enable" when !board.Enabled:
+                case "disable" when board.Enabled:
+                    board.SetEnabled(action == "enable");
+                    changed++;
+                    break;
+            }
+        }
+
+        await _repository.SaveChangesAsync(cancellationToken);
+        return new FetchBoardBulkResult(changed, await ListBoardsAsync(userId, cancellationToken));
+    }
+
     private FetchBoardDto ToDto(JobFetchBoard board) => new(
         board.Id,
         board.Provider,

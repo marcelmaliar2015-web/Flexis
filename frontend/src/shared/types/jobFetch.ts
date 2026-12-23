@@ -172,6 +172,13 @@ export type FetchBoard = {
   url: string;
 };
 
+export type FetchBoardBulkAction = "enable" | "disable" | "delete";
+
+export type FetchBoardBulkResult = {
+  changed: number;
+  boards: FetchBoard[];
+};
+
 export type FetchBoardDiscovery = {
   found: number;
   added: number;

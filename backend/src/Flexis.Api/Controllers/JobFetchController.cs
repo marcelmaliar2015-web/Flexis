@@ -115,6 +115,11 @@ public sealed class JobFetchController : FlexisControllerBase
         fetch.UpdateBoardAsync(CurrentGroupId(), boardId, request, cancellationToken);
 
     [PermissionArea(PermissionArea.Automation, Tab = "sources")]
+    [HttpPost("boards/bulk")]
+    public Task<FetchBoardBulkResult> BulkBoards([FromBody] FetchBoardBulkRequest request, [FromServices] JobFetchService fetch, CancellationToken cancellationToken) =>
+        fetch.BulkBoardsAsync(CurrentGroupId(), request, cancellationToken);
+
+    [PermissionArea(PermissionArea.Automation, Tab = "sources")]
     [HttpDelete("boards/{boardId:guid}")]
     public async Task<IActionResult> DeleteBoard(Guid boardId, [FromServices] JobFetchService fetch, CancellationToken cancellationToken)
     {

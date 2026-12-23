@@ -242,6 +242,11 @@ public sealed record FetchBoardAddRequest(string? Url, string? CompanyName);
 
 public sealed record FetchBoardUpdateRequest(bool Enabled);
 
+/// <summary>Several boards at once. Action: "enable", "disable" or "delete".</summary>
+public sealed record FetchBoardBulkRequest(IReadOnlyList<Guid> BoardIds, string Action);
+
+public sealed record FetchBoardBulkResult(int Changed, IReadOnlyList<FetchBoardDto> Boards);
+
 // ---- Persistence ----
 
 public interface IJobFetchRepository

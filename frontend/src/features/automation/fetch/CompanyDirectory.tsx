@@ -1,9 +1,11 @@
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Checkbox from "@mui/material/Checkbox";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
+import DialogContentText from "@mui/material/DialogContentText";
 import IconButton from "@mui/material/IconButton";
 import InputAdornment from "@mui/material/InputAdornment";
 import Link from "@mui/material/Link";
@@ -17,13 +19,14 @@ import TableRow from "@mui/material/TableRow";
 import TextField from "@mui/material/TextField";
 import Tooltip from "@mui/material/Tooltip";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, ExternalLink, Plus, Search, Sparkles, Trash2 } from "lucide-react";
+import { Building2, ExternalLink, Plus, Power, PowerOff, Search, Sparkles, Trash2, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Note } from "@/features/automation/automationUi";
 import { engineName } from "@/features/automation/fetch/fetchUi";
 import { DialogHeading } from "@/features/jobApplication/jobApplicationUi";
 import {
   addFetchBoard,
+  bulkFetchBoards,
   deleteFetchBoard,
   discoverFetchBoards,
   fetchErrorMessage,
@@ -33,7 +36,7 @@ import {
   updateFetchBoard,
 } from "@/shared/api/jobFetch";
 import { formatDateTime } from "@/shared/time/formatTime";
-import type { FetchBoard } from "@/shared/types/jobFetch";
+import type { FetchBoard, FetchBoardBulkAction } from "@/shared/types/jobFetch";
 import { DataTableFrame, ErrorState, NumericCell, StatusChip, TableEmptyRow, TableSkeleton } from "@/ui/page";
 import type { StatusTone } from "@/ui/status";
 
@@ -51,6 +54,8 @@ export function CompanyDirectory({ canEdit, timeZone }: { canEdit: boolean; time
   const [search, setSearch] = useState("");
   const [notice, setNotice] = useState<{ severity: "success" | "error" | "info"; text: string } | null>(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const boardsQuery = useQuery({ queryKey: jobFetchBoardsQueryKey, queryFn: listFetchBoards });
 
   function store(next: FetchBoard[]) {
@@ -80,6 +85,18 @@ export function CompanyDirectory({ canEdit, timeZone }: { canEdit: boolean; time
     onError: (failure) => setNotice({ severity: "error", text: fetchErrorMessage(failure, "Could not remove the board.") }),
   });
 
+  const bulkMutation = useMutation({
+    mutationFn: ({ ids, action }: { ids: string[]; action: FetchBoardBulkAction }) => bulkFetchBoards(ids, action),
+    onSuccess: (result, { action }) => {
+      store(result.boards);
+      setSelected(new Set());
+      setConfirmRemove(false);
+      const verb = action === "delete" ? "Removed" : action === "enable" ? "Turned on" : "Turned off";
+      setNotice({ severity: "success", text: `${verb} ${result.changed.toLocaleString()} board${result.changed === 1 ? "" : "s"}.` });
+    },
+    onError: (failure) => setNotice({ severity: "error", text: fetchErrorMessage(failure, "Could not update the boards.") }),
+  });
+
   const boards = useMemo(() => boardsQuery.data ?? [], [boardsQuery.data]);
   const shown = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -89,6 +106,35 @@ export function CompanyDirectory({ canEdit, timeZone }: { canEdit: boolean; time
       .sort((a, b) => a.companyName.localeCompare(b.companyName));
   }, [boards, provider, search]);
   const counts = (key: string) => boards.filter((board) => board.provider === key).length;
+  // Selection only counts boards that still exist (a removed or re-fetched board drops out).
+  const selectedIds = useMemo(() => boards.filter((board) => selected.has(board.id)).map((board) => board.id), [boards, selected]);
+  const shownSelected = shown.filter((board) => selected.has(board.id)).length;
+  const allShownSelected = shown.length > 0 && shownSelected === shown.length;
+  const busy = bulkMutation.isPending;
+
+  function toggleOne(id: string, on: boolean) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  function toggleShown(on: boolean) {
+    setSelected((current) => {
+      const next = new Set(current);
+      for (const board of shown) {
+        if (on) next.add(board.id);
+        else next.delete(board.id);
+      }
+      return next;
+    });
+  }
+
+  function runBulk(action: FetchBoardBulkAction) {
+    if (selectedIds.length > 0) bulkMutation.mutate({ ids: selectedIds, action });
+  }
 
   return (
     <Box sx={{ display: "grid", gap: 1.5, minWidth: 0 }}>
@@ -125,6 +171,48 @@ export function CompanyDirectory({ canEdit, timeZone }: { canEdit: boolean; time
           Add company board
         </Button>
       </Box>
+      {canEdit && selectedIds.length > 0 ? (
+        <Box
+          role="toolbar"
+          aria-label="Selected boards"
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            gap: 1,
+            flexWrap: "wrap",
+            px: 1.5,
+            py: 0.75,
+            borderRadius: 2,
+            border: 1,
+            borderColor: "primary.main",
+            bgcolor: (theme) => theme.palette.action.selected,
+          }}
+        >
+          <Box sx={{ fontSize: 13, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>
+            {selectedIds.length.toLocaleString()} selected
+          </Box>
+          {selectedIds.length < boards.length ? (
+            <Button size="small" variant="text" onClick={() => setSelected(new Set(boards.map((board) => board.id)))} disabled={busy}>
+              Select all {boards.length.toLocaleString()}
+            </Button>
+          ) : null}
+          <Box sx={{ flex: 1 }} />
+          <Button size="small" variant="outlined" startIcon={<Power size={14} />} disabled={busy} onClick={() => runBulk("enable")}>
+            Turn on
+          </Button>
+          <Button size="small" variant="outlined" startIcon={<PowerOff size={14} />} disabled={busy} onClick={() => runBulk("disable")}>
+            Turn off
+          </Button>
+          <Button size="small" variant="outlined" color="error" startIcon={<Trash2 size={14} />} disabled={busy} onClick={() => setConfirmRemove(true)}>
+            Remove
+          </Button>
+          <Tooltip title="Clear selection">
+            <IconButton size="small" aria-label="Clear selection" onClick={() => setSelected(new Set())} disabled={busy}>
+              <X size={15} />
+            </IconButton>
+          </Tooltip>
+        </Box>
+      ) : null}
       {notice ? (
         <Alert severity={notice.severity} onClose={() => setNotice(null)}>
           {notice.text}
@@ -140,6 +228,18 @@ export function CompanyDirectory({ canEdit, timeZone }: { canEdit: boolean; time
           <Table size="small" stickyHeader sx={{ minWidth: 760 }}>
             <TableHead>
               <TableRow>
+                {canEdit ? (
+                  <TableCell padding="checkbox">
+                    <Checkbox
+                      size="small"
+                      checked={allShownSelected}
+                      indeterminate={shownSelected > 0 && !allShownSelected}
+                      disabled={shown.length === 0 || busy}
+                      onChange={(event) => toggleShown(event.target.checked)}
+                      slotProps={{ input: { "aria-label": allShownSelected ? "Unselect the boards shown" : "Select the boards shown" } }}
+                    />
+                  </TableCell>
+                ) : null}
                 <TableCell align="left">Company</TableCell>
                 <TableCell align="left">Provider</TableCell>
                 <TableCell align="left">Board</TableCell>
@@ -152,7 +252,7 @@ export function CompanyDirectory({ canEdit, timeZone }: { canEdit: boolean; time
             </TableHead>
             <TableBody>
               {shown.length === 0 ? (
-                <TableEmptyRow colSpan={8}>
+                <TableEmptyRow colSpan={canEdit ? 9 : 8}>
                   <Box sx={{ py: 3, fontSize: 13, color: "text.secondary" }}>
                     {boards.length === 0
                       ? "No company boards yet. Discover them from the links in your sheets, or add one by URL."
@@ -163,7 +263,18 @@ export function CompanyDirectory({ canEdit, timeZone }: { canEdit: boolean; time
                 shown.map((board) => {
                   const status = boardStatus[board.lastStatus];
                   return (
-                    <TableRow key={board.id} hover sx={{ opacity: board.enabled ? 1 : 0.6 }}>
+                    <TableRow key={board.id} hover selected={selected.has(board.id)} sx={{ opacity: board.enabled ? 1 : 0.6 }}>
+                      {canEdit ? (
+                        <TableCell padding="checkbox">
+                          <Checkbox
+                            size="small"
+                            checked={selected.has(board.id)}
+                            disabled={busy}
+                            onChange={(event) => toggleOne(board.id, event.target.checked)}
+                            slotProps={{ input: { "aria-label": `Select ${board.companyName || board.token}` } }}
+                          />
+                        </TableCell>
+                      ) : null}
                       <TableCell align="left" sx={{ fontWeight: 600, maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {board.companyName || board.token}
                       </TableCell>
@@ -225,6 +336,32 @@ export function CompanyDirectory({ canEdit, timeZone }: { canEdit: boolean; time
         Boards that answer &quot;not found&quot; three runs in a row turn themselves off. A removed discovered board can come
         back on the next discovery; turn it off instead to keep it out.
       </Note>
+
+      <Dialog open={confirmRemove} onClose={busy ? undefined : () => setConfirmRemove(false)} maxWidth="xs" fullWidth>
+        <DialogHeading
+          icon={Trash2}
+          title={`Remove ${selectedIds.length.toLocaleString()} board${selectedIds.length === 1 ? "" : "s"}?`}
+          onClose={() => setConfirmRemove(false)}
+          closeDisabled={busy}
+        />
+        <DialogContent>
+          <DialogContentText sx={{ fontSize: 14 }}>
+            Their jobs stop being fetched. Boards found from your sheets can come back on the next &quot;Discover from my sheets&quot;
+            {" "}— to keep them out for good, turn them off instead.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button variant="text" color="inherit" onClick={() => setConfirmRemove(false)} disabled={busy}>
+            Cancel
+          </Button>
+          <Button variant="outlined" onClick={() => runBulk("disable")} disabled={busy}>
+            Turn off instead
+          </Button>
+          <Button color="error" loading={busy} disabled={busy} onClick={() => runBulk("delete")}>
+            Remove
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <AddBoardDialog
         open={addOpen}

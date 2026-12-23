@@ -2,6 +2,8 @@ import { deleteJson, deleteRequest, getJson, postJson, putJson } from "@/shared/
 import { isApiError, userFacingError } from "@/shared/api/errors";
 import type {
   FetchBoard,
+  FetchBoardBulkAction,
+  FetchBoardBulkResult,
   FetchBoardDiscovery,
   FetchFeed,
   FetchFeedWrite,
@@ -107,6 +109,10 @@ export function discoverFetchBoards(): Promise<FetchBoardDiscovery> {
 
 export function updateFetchBoard(id: string, enabled: boolean): Promise<FetchBoard> {
   return putJson<FetchBoard>(`${base}/boards/${id}`, { enabled });
+}
+
+export function bulkFetchBoards(boardIds: string[], action: FetchBoardBulkAction): Promise<FetchBoardBulkResult> {
+  return postJson<FetchBoardBulkResult>(`${base}/boards/bulk`, { boardIds, action });
 }
 
 export function deleteFetchBoard(id: string): Promise<void> {
