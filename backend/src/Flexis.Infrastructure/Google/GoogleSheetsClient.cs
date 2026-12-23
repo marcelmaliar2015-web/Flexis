@@ -1037,16 +1037,16 @@ internal sealed class GoogleSheetsClient : IGoogleSheetsWorkspace
     {
         await EnsureProfileAddedColumnCoreAsync(accessToken, spreadsheetId, mainSheetName, cancellationToken);
         await EnsureProfileTrailingColumnAsync(
-            accessToken, spreadsheetId, mainSheetName, ProfileTimeToLockColumnName, ProfileAddedColumnName, cancellationToken,
-            legacyName: ProfileAppliedAfterLegacyColumnName);
+            accessToken, spreadsheetId, mainSheetName, ProfileSinceAddedColumnName, ProfileAddedColumnName, cancellationToken,
+            legacyNames: ProfileSinceAddedLegacyColumnNames);
         await EnsureProfileTrailingColumnAsync(
-            accessToken, spreadsheetId, mainSheetName, ProfileIdColumnName, ProfileTimeToLockColumnName, cancellationToken);
+            accessToken, spreadsheetId, mainSheetName, ProfileIdColumnName, ProfileSinceAddedColumnName, cancellationToken);
     }
 
     /// <summary>
-    /// Adds a Flexis-written column (for example "Time to lock" after Added, or "ID" after that) on a main
+    /// Adds a Flexis-written column (for example "Since added" after Added, or "ID" after that) on a main
     /// tab that doesn't have it. Refuses when that column already holds something else, or when the column before it
-    /// isn't <paramref name="previousName"/>. No-op when present. A column still headed <paramref name="legacyName"/>
+    /// isn't <paramref name="previousName"/>. No-op when present. A column still headed one of <paramref name="legacyNames"/>
     /// is renamed in place and its old values are cleared (the next sync fills it).
     /// </summary>
     private async Task EnsureProfileTrailingColumnAsync(
@@ -1056,7 +1056,7 @@ internal sealed class GoogleSheetsClient : IGoogleSheetsWorkspace
         string columnName,
         string previousName,
         CancellationToken cancellationToken,
-        string? legacyName = null)
+        IReadOnlyList<string>? legacyNames = null)
     {
         var index = ProfileColumnIndex(columnName);
         var previousIndex = ProfileColumnIndex(previousName);
@@ -1100,7 +1100,7 @@ internal sealed class GoogleSheetsClient : IGoogleSheetsWorkspace
             return;
         }
 
-        if (legacyName is not null && string.Equals(current, legacyName, StringComparison.OrdinalIgnoreCase))
+        if (legacyNames is not null && legacyNames.Any(name => string.Equals(current, name, StringComparison.OrdinalIgnoreCase)))
         {
             // Same column, new meaning: drop the old values, then rename it through the normal path below
             // (table column, header format, width and header text). The next sync fills the new values.
@@ -1178,13 +1178,13 @@ internal sealed class GoogleSheetsClient : IGoogleSheetsWorkspace
             cancellationToken);
     }
 
-    public Task<int> WriteProfileTimeToLockAsync(
+    public Task<int> WriteProfileSinceAddedAsync(
         string accessToken,
         string spreadsheetId,
         string mainSheetName,
         IReadOnlyDictionary<int, string> valuesByRow,
         CancellationToken cancellationToken) =>
-        WriteProfileColumnAsync(accessToken, spreadsheetId, mainSheetName, ProfileTimeToLockColumnName, valuesByRow, cancellationToken);
+        WriteProfileColumnAsync(accessToken, spreadsheetId, mainSheetName, ProfileSinceAddedColumnName, valuesByRow, cancellationToken);
 
     public Task<int> WriteProfileListingIdsAsync(
         string accessToken,
@@ -1451,11 +1451,11 @@ internal sealed class GoogleSheetsClient : IGoogleSheetsWorkspace
     private const string ProfileAddedColumnName = "Added";
     private const string ProfileSalaryColumnName = "Salary range";
 
-    /// <summary>How long the row's Status stays editable before the 24-hour lock (or an unlock) ends. Written by Flexis.</summary>
-    private const string ProfileTimeToLockColumnName = "Time to lock";
+    /// <summary>Applied rows: time from Added to Applied; other rows: time since Added. Written by Flexis.</summary>
+    private const string ProfileSinceAddedColumnName = "Since added";
 
-    /// <summary>Earlier header of the same column (J); existing tabs are renamed by the layout upgrade.</summary>
-    private const string ProfileAppliedAfterLegacyColumnName = "Applied after posting";
+    /// <summary>Earlier headers of the same column (J); existing tabs are renamed by the layout upgrade.</summary>
+    private static readonly string[] ProfileSinceAddedLegacyColumnNames = ["Time to lock", "Applied after posting"];
 
     /// <summary>The job's permanent Flexis ID (FX-00123), given once it has a resume and a link. Written by Flexis.</summary>
     private const string ProfileIdColumnName = "ID";
@@ -3341,7 +3341,7 @@ internal sealed class GoogleSheetsClient : IGoogleSheetsWorkspace
                 new Column("Status", 130),
                 new Column("Issue", 200),
                 new Column(ProfileAddedColumnName, 150),
-                new Column(ProfileTimeToLockColumnName, 130),
+                new Column(ProfileSinceAddedColumnName, 170),
                 new Column(ProfileIdColumnName, 100)
             ],
             JobWorkbookKind.SearchBase =>

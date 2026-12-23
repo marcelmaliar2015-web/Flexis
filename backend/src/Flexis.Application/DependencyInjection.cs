@@ -39,7 +39,7 @@ public static class DependencyInjection
         services.AddScoped<ProfileStatusUnlockService>();
         services.AddScoped<JobFinancialInvoiceService>();
         services.AddScoped<JobStatusTrackingService>();
-        services.AddScoped<ProfileTimeToLockService>();
+        services.AddScoped<ProfileSinceAddedService>();
         services.AddScoped<JobListingIdentityService>();
         services.AddScoped<Flexis.Application.JobApplication.Jobright.JobrightStatisticsService>();
         services.AddScoped<JobApplicationTrackerService>();
