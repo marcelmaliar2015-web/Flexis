@@ -114,49 +114,80 @@ export function ActivityHeaderChip({ day }: { day: number }) {
 
 export const RAIL_WIDTH = 7;
 
-/** Week / day column: thin per-hour intensity strip (fetches | resumes) at the column's left edge. */
+/** Week / day column: exact-time marks at the column's left edge.
+ *  Left lane: each fetch run spans start → finish (failed runs in amber). Right lane: a 2px tick per resume at its minute.
+ *  Hours with activity get a transparent hover / click target that opens the hour's list. */
 export const ActivityRail = memo(function ActivityRail({ day, startHour, endHour, hourHeight }: { day: number; startHour: number; endHour: number; hourHeight: number }) {
-  const { activity, mode, openActivity } = useCalendar();
+  const { activity, mode, openActivity, timeZone } = useCalendar();
   const bucket = activity.days.get(day);
   if (!hasActivity(bucket)) return null;
   const colors = activityColors(mode);
-  const scale = (count: number, max: number) => (count === 0 ? 0 : 0.22 + 0.68 * Math.min(1, count / Math.max(1, max)));
+  const lane = (RAIL_WIDTH - 3) / 2;
+  const minuteOf = (iso: string) => {
+    const instant = Date.parse(iso);
+    if (!Number.isFinite(instant)) return null;
+    const zoned = zonedDayAndMinute(instant, timeZone);
+    // A run that ends after midnight is drawn to the bottom of this day.
+    return zoned.day === day ? zoned.minute : zoned.day > day ? 24 * 60 : 0;
+  };
+  const y = (minute: number) => (minute / 60 - startHour) * hourHeight;
+  const visible = (minute: number) => minute >= startHour * 60 && minute < endHour * 60;
+  const bottom = (endHour - startHour) * hourHeight;
+
+  const fetchMarks = bucket.fetches.flatMap((run) => {
+    const from = minuteOf(run.at);
+    if (from === null || !visible(from)) return [];
+    const to = Math.max(from, minuteOf(run.finishedAt) ?? from);
+    const top = y(from);
+    const height = Math.max(2, Math.min(bottom, y(to)) - top);
+    return [{ id: run.id, top, height, failed: fetchFailed(run.status) }];
+  });
+  const resumeMarks = bucket.resumes.flatMap((resume) => {
+    const at = minuteOf(resume.at);
+    return at === null || !visible(at) ? [] : [{ id: resume.id, top: y(at), failed: !resume.succeeded }];
+  });
+
   return (
     <Box sx={{ position: "absolute", left: 0, top: 0, bottom: 0, width: RAIL_WIDTH, zIndex: 2 }}>
+      {fetchMarks.map((mark) => (
+        <Box
+          key={`f-${mark.id}`}
+          aria-hidden
+          sx={{ position: "absolute", left: 1, width: lane, top: mark.top, height: mark.height, borderRadius: "1px", bgcolor: mark.failed ? colors.warn : alpha(colors.fetch, 0.85), pointerEvents: "none" }}
+        />
+      ))}
+      {resumeMarks.map((mark) => (
+        <Box
+          key={`r-${mark.id}`}
+          aria-hidden
+          sx={{ position: "absolute", left: 2 + lane, width: lane, top: mark.top, height: 2, borderRadius: "1px", bgcolor: mark.failed ? colors.warn : alpha(colors.resume, 0.75), pointerEvents: "none" }}
+        />
+      ))}
       {[...bucket.hours.entries()]
         .filter(([hour]) => hour >= startHour && hour < endHour)
-        .map(([hour, item]) => {
-          const label = `${formatHour(hour, "24h")}: ${longSummary(item)}`;
-          return (
-            <Tooltip key={hour} title={`${formatHour(hour, "12h")} – ${longSummary(item)}`} placement="right">
-              <ButtonBase
-                aria-label={label}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  openActivity(event.currentTarget, day, hour);
-                }}
-                onDoubleClick={(event) => event.stopPropagation()}
-                sx={{
-                  position: "absolute",
-                  left: 1,
-                  width: RAIL_WIDTH - 2,
-                  top: (hour - startHour) * hourHeight + 1,
-                  height: hourHeight - 2,
-                  display: "flex",
-                  gap: "1px",
-                  borderRadius: "3px",
-                  overflow: "hidden",
-                  "&:hover": { outline: `1px solid ${alpha(colors.fetch, 0.6)}` },
-                  "&.Mui-focusVisible": { outline: `2px solid ${colors.fetch}` },
-                }}
-              >
-                <Box component="span" sx={{ flex: 1, height: "100%", bgcolor: alpha(colors.fetch, scale(item.fetches.length, activity.maxHourFetches)) }} />
-                <Box component="span" sx={{ flex: 1, height: "100%", bgcolor: alpha(colors.resume, scale(item.resumes.length, activity.maxHourResumes)) }} />
-                {item.failedRuns > 0 ? <Box component="span" sx={{ position: "absolute", left: 0, right: 0, top: 0, height: 3, bgcolor: colors.warn }} /> : null}
-              </ButtonBase>
-            </Tooltip>
-          );
-        })}
+        .map(([hour, item]) => (
+          <Tooltip key={hour} title={`${formatHour(hour, "12h")} – ${longSummary(item)}`} placement="right">
+            <ButtonBase
+              aria-label={`${formatHour(hour, "24h")}: ${longSummary(item)}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                openActivity(event.currentTarget, day, hour);
+              }}
+              onDoubleClick={(event) => event.stopPropagation()}
+              sx={{
+                position: "absolute",
+                left: 0,
+                width: RAIL_WIDTH,
+                top: (hour - startHour) * hourHeight,
+                height: hourHeight,
+                borderRadius: "3px",
+                transition: cssTransition("fast", "background-color"),
+                "&:hover": { bgcolor: alpha(colors.fetch, 0.14) },
+                "&.Mui-focusVisible": { outline: `2px solid ${colors.fetch}` },
+              }}
+            />
+          </Tooltip>
+        ))}
     </Box>
   );
 });

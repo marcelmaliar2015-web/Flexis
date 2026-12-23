@@ -48,6 +48,7 @@ public static class DependencyInjection
         services.AddScoped<Flexis.Application.MailCheck.MailBodyReader>();
         services.AddScoped<Flexis.Application.Calendar.CalendarSettingsService>();
         services.AddScoped<Flexis.Application.Calendar.CalendarActivityService>();
+        services.AddScoped<Flexis.Application.Dashboard.DashboardSummaryService>();
         services.AddScoped<Flexis.Application.MailCheck.InterviewMailService>();
         services.AddScoped<JobInterviewService>();
         services.AddScoped<Flexis.Application.Notifications.NotificationService>();

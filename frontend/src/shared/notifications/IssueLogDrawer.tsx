@@ -6,7 +6,7 @@ import Tooltip from "@mui/material/Tooltip";
 import { alpha, useTheme } from "@mui/material/styles";
 import { Bug, Check, Copy, Trash2, TriangleAlert, X, CircleAlert } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { closeIssueLog, isIssueLogOpen, openIssueLog, subscribeIssueLog } from "@/shared/notifications/issueLogStore";
+import { closeIssueLog, isIssueLogAvailable, isIssueLogOpen, openIssueLog, subscribeIssueLog } from "@/shared/notifications/issueLogStore";
 import { clearIssueNotices, formatIssueLog, getIssueNotices, subscribeIssues } from "@/shared/notifications/issueStore";
 import { formatDateTimeSeconds } from "@/shared/time/formatTime";
 import { useTimeZone } from "@/shared/time/useTimeZone";
@@ -38,6 +38,7 @@ export function IssueLogDrawer() {
   const theme = useTheme();
   const timeZone = useTimeZone();
   const open = useSyncExternalStore(subscribeIssueLog, isIssueLogOpen, isIssueLogOpen);
+  const available = useSyncExternalStore(subscribeIssueLog, isIssueLogAvailable, isIssueLogAvailable);
   const notices = useIssueNotices();
   const [copied, setCopied] = useState(false);
 
@@ -54,6 +55,10 @@ export function IssueLogDrawer() {
     const timer = window.setTimeout(() => setCopied(false), 1_200);
     return () => window.clearTimeout(timer);
   }, [copied]);
+
+  if (!available) {
+    return null;
+  }
 
   return (
     <Drawer anchor="right" open={open} onClose={closeIssueLog} slotProps={{ paper: { sx: { width: 440, maxWidth: "100vw" } } }}>

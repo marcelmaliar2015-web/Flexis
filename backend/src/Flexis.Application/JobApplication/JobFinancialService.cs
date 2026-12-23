@@ -613,6 +613,34 @@ public sealed class JobFinancialService
     /// Since midnight in the group's time zone: distinct rows whose Status became Applied, and finished interviews
     /// held today. Status changes are stamped when Flexis reads the sheet (every board refresh).
     /// </summary>
+    /// <summary>
+    /// What Applied rows and finished interviews since <paramref name="since"/> earn at each profile's current rates
+    /// (the same rule as the board's Today price). For dashboard "today / this week" amounts.
+    /// </summary>
+    public async Task<(decimal Amount, int Applied, int Interviews)> EarnedSinceAsync(
+        Guid userId,
+        DateTimeOffset since,
+        CancellationToken cancellationToken)
+    {
+        var board = await BuildBoardAsync(userId, cancellationToken);
+        var finished = (await _interviews.ListAsync(userId, cancellationToken))
+            .Where(item => item.Status == JobInterviewStatus.Finished)
+            .ToList();
+        var activity = await TodayActivityAsync(userId, since, finished, cancellationToken);
+        decimal amount = 0;
+        int applied = 0, interviews = 0;
+        foreach (var row in board.Rows.GroupBy(row => row.ProfileId).Select(group => group.First()))
+        {
+            var rowApplied = activity.AppliedByProfile.GetValueOrDefault(row.ProfileId);
+            var rowInterviews = activity.InterviewsByProfile.GetValueOrDefault(row.ProfileId);
+            amount += JobFinancialRules.Price(rowApplied, rowInterviews, row.ApplyRate, row.BonusRate);
+            applied += rowApplied;
+            interviews += rowInterviews;
+        }
+
+        return (amount, applied, interviews);
+    }
+
     private async Task<TodayActivity> TodayActivityAsync(
         Guid userId,
         DateTimeOffset dayStart,

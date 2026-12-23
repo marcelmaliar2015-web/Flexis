@@ -27,6 +27,8 @@ import {
 import type { SignInRequest } from "@/shared/types/auth";
 import { minAccess, tabId, type AccessLevel, type PermissionArea, type SessionDto } from "@/shared/types/groups";
 import type { UserDto } from "@/shared/types/user";
+import { setIssueLogAvailable } from "@/shared/notifications/issueLogStore";
+import { clearIssueNotices } from "@/shared/notifications/issueStore";
 
 type AuthContextValue = {
   user: UserDto | null;
@@ -81,6 +83,7 @@ async function loadSession(): Promise<SessionDto> {
 
 export function AuthProvider({ children }: AuthProviderProps) {
   const [session, setSession] = useState<SessionDto | null>(null);
+  useEffect(() => setIssueLogAvailable(session !== null), [session]);
   const [isReady, setIsReady] = useState(false);
 
   const applySession = useCallback((next: SessionDto | null) => {
@@ -91,6 +94,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
   }, []);
 
   const clearAll = useCallback(() => {
+    // The technical error log belongs to the person signing out: never leave it for the next one on this device.
+    clearIssueNotices();
+    setIssueLogAvailable(false);
     setAccessToken(null);
     writeStoredAccessToken(null);
     clearOriginalSession();
@@ -102,6 +108,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
     consumeGroupFromUrl();
     const stored = readStoredAccessToken();
     if (!stored) {
+      clearIssueNotices();
       setIsReady(true);
       return;
     }

@@ -1,7 +1,8 @@
 import Box from "@mui/material/Box";
+import { DashboardSummaryTiles, UpcomingInterviewsTile } from "@/features/dashboard/DashboardSummaryCards";
 import Button from "@mui/material/Button";
 import { useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, FilePlus2, Hourglass, MailWarning, RotateCw, Send, Sparkles } from "lucide-react";
+import { CalendarClock, FilePlus2, Hourglass, MailWarning, RotateCw, Send } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityChartPanel,
@@ -55,7 +56,6 @@ function delta(today: number, yesterday: number) {
   };
 }
 
-const usd = (value: number) => `$${value.toFixed(2)}`;
 
 /** Section group label between rows of cards. */
 function GroupLabel({ children }: { children: string }) {
@@ -214,7 +214,7 @@ export function DashboardPage() {
 
         <Box component="section" aria-label="At a glance" sx={{ mb: 3.5 }}>
           <GroupLabel>At a glance</GroupLabel>
-          <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr))", xl: "repeat(6, minmax(0, 1fr))" } }}>
+          <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr))", xl: "repeat(5, minmax(0, 1fr))" } }}>
             <DashboardKpi
               label="Rows added"
               icon={<FilePlus2 size={15} />}
@@ -270,17 +270,14 @@ export function DashboardPage() {
               loading={loading.needAction}
               tone={needCount > 0 ? "amber" : "green"}
             />
-            <DashboardKpi
-              label="AI spend today"
-              icon={<Sparkles size={15} />}
-              value={usage?.today.costUsd}
-              format={usd}
-              hint={usage ? `${usd(usage.thisMonth.costUsd)} this month` : ""}
-              failed={Boolean(data.usage.error) && !usage}
-              to={dashboardLinks.usage}
-              loading={loading.usage}
-              tone="sky"
-            />
+          </Box>
+        </Box>
+
+        <Box component="section" aria-label="Money and pace" sx={{ mb: 3.5 }}>
+          <GroupLabel>Money & pace</GroupLabel>
+          <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", xl: "repeat(4, minmax(0, 1fr))" } }}>
+            <DashboardSummaryTiles />
+            <UpcomingInterviewsTile timeZone={timeZone} now={now} />
           </Box>
         </Box>
 

@@ -5,7 +5,7 @@ import { alpha, keyframes, useTheme } from "@mui/material/styles";
 import { Bug, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useMemo, useSyncExternalStore } from "react";
-import { openIssueLog } from "@/shared/notifications/issueLogStore";
+import { isIssueLogAvailable, openIssueLog, subscribeIssueLog } from "@/shared/notifications/issueLogStore";
 import { dismissIssueToast, getIssueToast, subscribeIssues } from "@/shared/notifications/issueStore";
 import { kindColor, kindIcon, toneIcon, type NotificationTone } from "@/shared/notifications/notificationKinds";
 import { dismissToast, getToasts, maxVisibleToasts, subscribeToasts, type Toast, type ToastTone } from "@/shared/notifications/toastStore";
@@ -25,6 +25,8 @@ const toneToNotification: Record<ToastTone, NotificationTone> = {
 
 function useIssueToast(): Toast | null {
   const issue = useSyncExternalStore(subscribeIssues, getIssueToast, () => null);
+  // Signed out: say that something failed, but never offer the technical log.
+  const canOpenLog = useSyncExternalStore(subscribeIssueLog, isIssueLogAvailable, () => false);
   return useMemo(() => {
     if (!issue) {
       return null;
@@ -36,10 +38,10 @@ function useIssueToast(): Toast | null {
       title: issue.severity === "error" ? "Something went wrong" : "Heads up",
       message: issue.message,
       autoHideMs: issue.severity === "error" ? null : 8_000,
-      action: { label: "Details", onClick: openIssueLog },
+      action: canOpenLog ? { label: "Details", onClick: openIssueLog } : undefined,
       onDismiss: dismissIssueToast,
     } satisfies Toast;
-  }, [issue]);
+  }, [issue, canOpenLog]);
 }
 
 /** Stacked toasts, bottom-left (bottom-right belongs to the assistant), newest closest to the corner. */
