@@ -37,6 +37,8 @@ export type AutomationRun = {
   /** "ok", "warning", or "failed" once done. */
   outcome: string;
   message: string;
+  /** The user pressed Stop; the run is winding down. */
+  stopping: boolean;
   added: number;
   resumesQueued: number;
   items: AutomationRunItem[];

@@ -48,6 +48,11 @@ public sealed class AutomationRun(Guid userId, string trigger, IReadOnlyList<Aut
 
     public bool IsActive => FinishedAt is null;
 
+    /// <summary>Signalled when the user stops the run.</summary>
+    public CancellationTokenSource Cancellation { get; } = new();
+
+    public bool StopRequested => Cancellation.IsCancellationRequested;
+
     public AutomationRunDto ToDto() => new(
         Id,
         Trigger,
@@ -57,6 +62,7 @@ public sealed class AutomationRun(Guid userId, string trigger, IReadOnlyList<Aut
         FinishedAt is not null ? "done" : StartedAt is not null ? "running" : "queued",
         Outcome,
         Message,
+        StopRequested && FinishedAt is null,
         Items.Sum(item => item.Added),
         Items.Sum(item => item.ResumesQueued),
         Items.Select(item => item.ToDto()).ToArray());
@@ -90,11 +96,33 @@ public sealed class AutomationRunRegistry
 
     public AutomationRun? Last(Guid userId) => _last.TryGetValue(userId, out var run) ? run : null;
 
+    /// <summary>Asks the user's queued or running run to stop. False when there is none.</summary>
+    public bool Cancel(Guid userId)
+    {
+        if (!_active.TryGetValue(userId, out var run))
+        {
+            return false;
+        }
+
+        run.Message = "Stopping…";
+        try
+        {
+            run.Cancellation.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Finished meanwhile.
+        }
+
+        return true;
+    }
+
     public void Complete(Guid userId)
     {
         if (_active.TryRemove(userId, out var run))
         {
             run.FinishedAt ??= DateTimeOffset.UtcNow;
+            run.Cancellation.Dispose();
             _last[userId] = run;
         }
     }

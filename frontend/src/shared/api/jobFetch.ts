@@ -89,6 +89,11 @@ export function previewFetchFeed(id: string): Promise<FetchFeed> {
   return postJson<FetchFeed>(`${base}/feeds/${id}/preview`, {});
 }
 
+/** Stops the feed's queued or running run (preview included). */
+export function cancelFetchFeedRun(id: string): Promise<FetchFeed> {
+  return postJson<FetchFeed>(`${base}/feeds/${id}/cancel`, {});
+}
+
 export function clearFetchFeedHistory(id: string): Promise<FetchFeed> {
   return deleteJson<FetchFeed>(`${base}/feeds/${id}/history`);
 }

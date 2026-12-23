@@ -19,11 +19,12 @@ import TextField from "@mui/material/TextField";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Play, TriangleAlert, Workflow } from "lucide-react";
+import { Play, Square, TriangleAlert, Workflow } from "lucide-react";
 import { useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import {
   automationPipelinesQueryKey,
+  cancelPipelineAutomationRun,
   intervalLabel,
   savePipelineAutomation,
 } from "@/shared/api/automation";
@@ -170,11 +171,11 @@ export function PipelineAutomationCard() {
           </Alert>
         ) : null}
 
-        {running ? <RunProgress run={running} /> : null}
+        {running ? <RunProgress run={running} canStop={canEdit} /> : null}
 
         {!running && lastRun ? (
           <Alert
-            severity={lastRun.outcome === "failed" ? "error" : lastRun.outcome === "warning" ? "warning" : "success"}
+            severity={lastRun.outcome === "failed" ? "error" : lastRun.outcome === "warning" ? "warning" : lastRun.outcome === "cancelled" ? "info" : "success"}
             action={
               <Button color="inherit" size="small" variant="text" onClick={() => setShowLastDetails((open) => !open)}>
                 {showLastDetails ? "Hide details" : "Details"}
@@ -474,8 +475,8 @@ function LastRunCell({ pipeline, timeZone }: { pipeline: PipelineAutomation; tim
     );
   }
 
-  const tone = pipeline.lastStatus === "failed" ? "red" : pipeline.lastStatus === "warning" ? "amber" : "green";
-  const label = pipeline.lastStatus === "failed" ? "Failed" : pipeline.lastStatus === "warning" ? "Check" : "OK";
+  const tone = pipeline.lastStatus === "failed" ? "red" : pipeline.lastStatus === "warning" ? "amber" : pipeline.lastStatus === "cancelled" ? "gray" : "green";
+  const label = pipeline.lastStatus === "failed" ? "Failed" : pipeline.lastStatus === "warning" ? "Check" : pipeline.lastStatus === "cancelled" ? "Stopped" : "OK";
   return (
     <Tooltip title={pipeline.lastMessage || ""}>
       <Box sx={{ display: "grid", gap: "2px", minWidth: 0 }}>
@@ -497,16 +498,42 @@ function LastRunCell({ pipeline, timeZone }: { pipeline: PipelineAutomation; tim
   );
 }
 
-export function RunProgress({ run }: { run: AutomationRun }) {
+export function RunProgress({ run, canStop = true }: { run: AutomationRun; canStop?: boolean }) {
+  const queryClient = useQueryClient();
+  const [stopError, setStopError] = useState<string | null>(null);
+  const stopMutation = useMutation({
+    mutationFn: cancelPipelineAutomationRun,
+    onSuccess: (next) => {
+      queryClient.setQueryData(automationPipelinesQueryKey, next);
+      setStopError(null);
+    },
+    onError: (failure) => setStopError(userFacingError(failure) ?? "Could not stop the run."),
+  });
   const finished = run.items.filter((item) => item.state !== "pending" && item.state !== "updating").length;
   return (
     <Inset tone="info">
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
         <StatusChip status={run.trigger === "schedule" ? "Scheduled run" : "Run"} tone="sky" />
         <Typography variant="body2" sx={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
-          In progress · {finished} of {run.items.length} pipeline(s) updated
+          {run.stopping ? "Stopping" : "In progress"} · {finished} of {run.items.length} pipeline(s) updated
         </Typography>
+        <Box sx={{ flex: 1 }} />
+        {canStop ? (
+          <Button
+            size="small"
+            variant="outlined"
+            color="error"
+            startIcon={<Square size={13} />}
+            disabled={run.stopping || stopMutation.isPending}
+            loading={stopMutation.isPending}
+            onClick={() => stopMutation.mutate()}
+            title="Stops after the current step; pipelines already updated stay updated"
+          >
+            {run.stopping ? "Stopping…" : "Stop run"}
+          </Button>
+        ) : null}
       </Box>
+      {stopError ? <Alert severity="error">{stopError}</Alert> : null}
       <LinearProgress
         aria-label="Run progress"
         variant={run.state === "queued" ? "indeterminate" : "determinate"}
@@ -526,6 +553,7 @@ const runItemStates: Record<string, { label: string; tone: StatusTone }> = {
   failed: { label: "Failed", tone: "red" },
   warning: { label: "Check", tone: "amber" },
   done: { label: "Done", tone: "green" },
+  cancelled: { label: "Stopped", tone: "gray" },
 };
 
 function RunItems({ run }: { run: AutomationRun }) {

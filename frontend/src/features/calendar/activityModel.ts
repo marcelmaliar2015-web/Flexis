@@ -32,7 +32,7 @@ function emptyBucket(): ActivityBucket {
 /** A run that didn't finish well ("ok", "partial" and runs still going are fine). */
 export function fetchFailed(status: string): boolean {
   const value = (status ?? "").toLowerCase();
-  return value !== "ok" && value !== "partial" && value !== "running" && value !== "succeeded" && value !== "";
+  return value !== "ok" && value !== "partial" && value !== "running" && value !== "succeeded" && value !== "cancelled" && value !== "";
 }
 
 export const emptyActivity: ActivityIndex = { days: new Map(), maxHourFetches: 0, maxHourResumes: 0 };

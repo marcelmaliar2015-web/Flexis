@@ -53,6 +53,8 @@ export function runStatusMeta(status: FetchRunStatus, added: number, trigger?: F
       return { label: "Session expired", tone: "amber" };
     case "failed":
       return { label: "Failed", tone: "red" };
+    case "cancelled":
+      return { label: "Stopped", tone: "gray" };
     default:
       return { label: status, tone: "gray" };
   }
@@ -60,6 +62,7 @@ export function runStatusMeta(status: FetchRunStatus, added: number, trigger?: F
 
 export function runSeverity(status: FetchRunStatus, added: number): "success" | "info" | "warning" | "error" {
   if (status === "ok") return added > 0 ? "success" : "info";
+  if (status === "cancelled") return "info";
   return status === "failed" ? "error" : "warning";
 }
 
@@ -71,6 +74,7 @@ const engineStatusText: Record<string, string> = {
   failed: "Failed",
   expired: "Session expired",
   limited: "Rate limited",
+  cancelled: "Stopped",
 };
 
 export function engineStatusLabel(status: FetchEngineRunStatus): string {

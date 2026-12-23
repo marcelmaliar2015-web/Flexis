@@ -2,7 +2,7 @@
 
 export type FetchEngineKey = "jobright" | "himalayas" | "greenhouse" | "lever" | "ashby";
 
-export type FetchRunStatus = "ok" | "partial" | "failed" | "expired" | string;
+export type FetchRunStatus = "ok" | "partial" | "failed" | "expired" | "cancelled" | string;
 
 export type FetchTrigger = "schedule" | "manual" | "preview" | string;
 
@@ -40,6 +40,8 @@ export type FetchEngineProgress = {
 
 export type FetchRunProgress = {
   queuedAt: string;
+  /** The user pressed Stop; the run is winding down. */
+  stopping: boolean;
   trigger: FetchTrigger;
   message: string;
   target: number;

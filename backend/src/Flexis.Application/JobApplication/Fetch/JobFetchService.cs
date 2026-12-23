@@ -283,6 +283,14 @@ public sealed class JobFetchService
         return await FeedDtoAsync(userId, feed, cancellationToken);
     }
 
+    /// <summary>Stops the feed's queued or running run (preview included). Jobs already found are kept.</summary>
+    public async Task<FetchFeedDto> CancelRunAsync(Guid userId, Guid feedId, CancellationToken cancellationToken)
+    {
+        var feed = await RequireFeedAsync(userId, feedId, cancellationToken);
+        _runs.Cancel(userId, feedId);
+        return await FeedDtoAsync(userId, feed, cancellationToken);
+    }
+
     public async Task<FetchFeedDto> ClearHistoryAsync(Guid userId, Guid feedId, CancellationToken cancellationToken)
     {
         var feed = await RequireFeedAsync(userId, feedId, cancellationToken);
@@ -659,9 +667,17 @@ public sealed class JobFetchService
     }
 
     /// <summary>Runs one queued feed run. Called by the background worker.</summary>
-    public async Task ExecuteAsync(FetchRunRequest request, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(FetchRunRequest request, CancellationToken stoppingToken)
     {
         var progress = _runs.Get(request.FeedId) ?? new FetchRunProgress(request.UserId, "manual");
+        if (progress.StopRequested)
+        {
+            return; // Stopped while it was still waiting in the queue.
+        }
+
+        // Stops on server shutdown or when the user presses Stop.
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, progress.Cancellation.Token);
+        var cancellationToken = linked.Token;
         var feed = await _repository.GetFeedAsync(request.UserId, request.FeedId, cancellationToken);
         if (feed is null || !feed.HasTarget)
         {
@@ -751,7 +767,38 @@ public sealed class JobFetchService
                     : ran.Any(state => state.Status is "failed" or "expired" or "limited") ? "partial" : "ok";
             message = Summary(progress, pipeline.Count, location, carried, feed.MaxNewJobs, states, preview);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (progress.StopRequested && !stoppingToken.IsCancellationRequested)
+        {
+            // Stopped by the user: keep the jobs already accepted (a preview only lists them).
+            var saveError = string.Empty;
+            if (!preview && pipeline is not null)
+            {
+                try
+                {
+                    await pipeline.FlushAsync(stoppingToken);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    saveError = $" The last jobs found could not be saved: {exception.Message}";
+                }
+            }
+
+            var kept = preview ? pipeline?.Count ?? 0 : pipeline?.Saved ?? 0;
+            foreach (var engineState in engineProgress.Select(item => item.Progress).Where(state => state.Status is "running" or "waiting"))
+            {
+                engineState.Status = "cancelled";
+            }
+
+            progress.CurrentEngine = null;
+            status = "cancelled";
+            message = preview
+                ? $"Preview stopped by you. {kept} matching job(s) found before it stopped."
+                : kept > 0 ? $"Stopped by you. {kept} job(s) were added to the sheet before it stopped." : "Stopped by you before any job was added.";
+            message += saveError;
+            await FinishAsync(request.UserId, feed, progress, startedAt, target, kept, status, message, pipeline, engineProgress.Select(item => item.Progress).ToArray());
+            return;
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
             var saved = pipeline?.Saved ?? 0;
             status = saved > 0 ? "partial" : "failed";

@@ -24,6 +24,11 @@ export function runPipelineAutomation(request: AutomationRunRequest): Promise<Au
   return postJson<AutomationPipelines>("/api/automation/pipelines/run", request);
 }
 
+/** Stops the queued or running pipeline automation run. */
+export function cancelPipelineAutomationRun(): Promise<AutomationPipelines> {
+  return postJson<AutomationPipelines>("/api/automation/pipelines/run/cancel", {});
+}
+
 export function intervalLabel(hours: number): string {
   return hours === 1 ? "Every hour" : `Every ${hours} hours`;
 }

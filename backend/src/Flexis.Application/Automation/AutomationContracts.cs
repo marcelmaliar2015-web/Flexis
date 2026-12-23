@@ -38,6 +38,7 @@ public sealed record AutomationRunDto(
     string State,
     string Outcome,
     string Message,
+    bool Stopping,
     int Added,
     int ResumesQueued,
     IReadOnlyList<AutomationRunItemDto> Items);

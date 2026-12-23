@@ -89,6 +89,11 @@ public sealed class JobFetchController : FlexisControllerBase
         fetch.RequestRunAsync(CurrentGroupId(), feedId, preview: true, cancellationToken);
 
     [PermissionArea(PermissionArea.Automation, Tab = "sources")]
+    [HttpPost("feeds/{feedId:guid}/cancel")]
+    public Task<FetchFeedDto> CancelRun(Guid feedId, [FromServices] JobFetchService fetch, CancellationToken cancellationToken) =>
+        fetch.CancelRunAsync(CurrentGroupId(), feedId, cancellationToken);
+
+    [PermissionArea(PermissionArea.Automation, Tab = "sources")]
     [HttpDelete("feeds/{feedId:guid}/history")]
     public Task<FetchFeedDto> ClearHistory(Guid feedId, [FromServices] JobFetchService fetch, CancellationToken cancellationToken) =>
         fetch.ClearHistoryAsync(CurrentGroupId(), feedId, cancellationToken);

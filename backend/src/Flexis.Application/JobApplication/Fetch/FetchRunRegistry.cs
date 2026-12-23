@@ -31,7 +31,25 @@ public sealed class FetchRunRegistry
 
     public bool AnyFor(Guid userId) => _runs.Values.Any(run => run.UserId == userId);
 
-    public void Complete(Guid feedId) => _runs.TryRemove(feedId, out _);
+    /// <summary>Asks a queued or running feed run to stop. False when the feed has no run.</summary>
+    public bool Cancel(Guid userId, Guid feedId)
+    {
+        if (!_runs.TryGetValue(feedId, out var progress) || progress.UserId != userId)
+        {
+            return false;
+        }
+
+        progress.RequestStop();
+        return true;
+    }
+
+    public void Complete(Guid feedId)
+    {
+        if (_runs.TryRemove(feedId, out var progress))
+        {
+            progress.Cancellation.Dispose();
+        }
+    }
 }
 
 /// <summary>Live progress of one run, per engine.</summary>
@@ -48,6 +66,24 @@ public sealed class FetchRunProgress(Guid userId, string trigger)
     public string Trigger { get; } = trigger;
 
     public bool IsPreview => Trigger == "preview";
+
+    /// <summary>Signalled when the user stops the run.</summary>
+    public CancellationTokenSource Cancellation { get; } = new();
+
+    public bool StopRequested => Cancellation.IsCancellationRequested;
+
+    public void RequestStop()
+    {
+        Message = "Stopping…";
+        try
+        {
+            Cancellation.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Finished meanwhile.
+        }
+    }
 
     public string Message { get; set; } = "Waiting to start";
 
@@ -121,6 +157,7 @@ public sealed class FetchRunProgress(Guid userId, string trigger)
 
     public FetchRunProgressDto ToDto() => new(
         QueuedAt,
+        StopRequested,
         Trigger,
         Message,
         Target,

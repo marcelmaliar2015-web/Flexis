@@ -155,6 +155,7 @@ public sealed record FetchEngineProgressDto(
 
 public sealed record FetchRunProgressDto(
     DateTimeOffset QueuedAt,
+    bool Stopping,
     string Trigger,
     string Message,
     int Target,

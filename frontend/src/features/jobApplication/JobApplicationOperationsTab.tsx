@@ -303,7 +303,7 @@ export function JobApplicationOperationsTab({ bulkRun, resumeRuns }: JobApplicat
       {!automationRun && lastRunNotice ? (
         <Alert
           severity={
-            lastRunNotice.outcome === "failed" ? "error" : lastRunNotice.outcome === "warning" ? "warning" : "success"
+            lastRunNotice.outcome === "failed" ? "error" : lastRunNotice.outcome === "warning" ? "warning" : lastRunNotice.outcome === "cancelled" ? "info" : "success"
           }
           onClose={() => setAutomationNotice(lastRunNotice.id)}
         >

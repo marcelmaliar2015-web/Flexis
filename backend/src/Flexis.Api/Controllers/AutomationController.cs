@@ -42,6 +42,15 @@ public sealed class AutomationController : FlexisControllerBase
         return automation.RequestRunAsync(CurrentGroupId(), request, cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.Automation, Tab = "pipelines")]
+    [HttpPost("pipelines/run/cancel")]
+    public Task<AutomationPipelinesDto> CancelRun(
+        [FromServices] PipelineAutomationService automation,
+        CancellationToken cancellationToken)
+    {
+        return automation.CancelRunAsync(CurrentGroupId(), cancellationToken);
+    }
+
     [PermissionArea(PermissionArea.Automation, Tab = "unlock")]
     [HttpGet("status-unlocks")]
     public Task<ProfileStatusUnlocksDto> ListStatusUnlocks(

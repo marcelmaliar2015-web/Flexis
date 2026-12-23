@@ -5,13 +5,14 @@ import Chip from "@mui/material/Chip";
 import Switch from "@mui/material/Switch";
 import Typography from "@mui/material/Typography";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Eye, History, Pencil, Play, SlidersHorizontal, Target, Trash2 } from "lucide-react";
+import { CalendarClock, Eye, History, Pencil, Play, SlidersHorizontal, Square, Target, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Note } from "@/features/automation/automationUi";
 import { FeedProgress } from "@/features/automation/fetch/FeedProgress";
 import { engineName, runSeverity, scheduleLabel } from "@/features/automation/fetch/fetchUi";
 import { ConfirmDialog } from "@/features/jobApplication/jobApplicationUi";
 import {
+  cancelFetchFeedRun,
   clearFetchFeedHistory,
   deleteFetchFeed,
   fetchErrorMessage,
@@ -101,6 +102,7 @@ export function FeedCard({
 
   const runMutation = useMutation({ mutationFn: () => runFetchFeed(feed.id), onSuccess: apply, onError: (failure) => setError(fetchErrorMessage(failure, "Could not start the run.")) });
   const previewMutation = useMutation({ mutationFn: () => previewFetchFeed(feed.id), onSuccess: apply, onError: (failure) => setError(fetchErrorMessage(failure, "Could not start the preview.")) });
+  const stopMutation = useMutation({ mutationFn: () => cancelFetchFeedRun(feed.id), onSuccess: apply, onError: (failure) => setError(fetchErrorMessage(failure, "Could not stop the run.")) });
   const toggleMutation = useMutation({
     mutationFn: (enabled: boolean) => updateFetchFeed(feed.id, feedWrite(feed, { enabled })),
     onSuccess: apply,
@@ -207,6 +209,20 @@ export function FeedCard({
       )}
 
       <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", alignItems: "center" }}>
+        {running ? (
+          <Button
+            size="small"
+            variant="outlined"
+            color="error"
+            startIcon={<Square size={13} />}
+            disabled={readOnly || running.stopping || stopMutation.isPending}
+            loading={stopMutation.isPending}
+            onClick={() => stopMutation.mutate()}
+            title={running.trigger === "preview" ? "Stops the preview" : "Stops the run; jobs already found are kept"}
+          >
+            {running.stopping ? "Stopping…" : running.trigger === "preview" ? "Stop preview" : "Stop run"}
+          </Button>
+        ) : null}
         <Button size="small" startIcon={<Play size={15} />} disabled={readOnly || busy || runBlocker !== null} loading={runMutation.isPending} onClick={() => runMutation.mutate()}>
           Run now
         </Button>

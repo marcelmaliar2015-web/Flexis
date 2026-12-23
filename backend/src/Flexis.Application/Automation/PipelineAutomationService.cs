@@ -149,6 +149,13 @@ public sealed class PipelineAutomationService
         return await GetAsync(userId, cancellationToken);
     }
 
+    /// <summary>Stops the user's queued or running run. Pipelines already updated stay updated.</summary>
+    public async Task<AutomationPipelinesDto> CancelRunAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        _runs.Cancel(userId);
+        return await GetAsync(userId, cancellationToken);
+    }
+
     /// <summary>Called by the worker every minute: queues one run per user with every pipeline that is due.</summary>
     public async Task<int> QueueDueAsync(CancellationToken cancellationToken)
     {
@@ -181,7 +188,7 @@ public sealed class PipelineAutomationService
         return queued;
     }
 
-    public async Task ExecuteAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task ExecuteAsync(Guid userId, CancellationToken stoppingToken)
     {
         var run = _runs.Active(userId);
         if (run is null)
@@ -190,10 +197,18 @@ public sealed class PipelineAutomationService
         }
 
         run.StartedAt = DateTimeOffset.UtcNow;
+        // Stops on server shutdown or when the user presses Stop.
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, run.Cancellation.Token);
+        var cancellationToken = linked.Token;
 
         // 1. Update every pipeline row (copy new source rows onto the profile main tab).
         foreach (var item in run.Items)
         {
+            if (run.StopRequested)
+            {
+                break;
+            }
+
             run.Message = $"Updating {item.Label}";
             item.State = "updating";
             try
@@ -214,6 +229,11 @@ public sealed class PipelineAutomationService
                 item.State = "failed";
                 item.Message = $"Update failed: {exception.Message}";
             }
+            catch (OperationCanceledException) when (run.StopRequested && !stoppingToken.IsCancellationRequested)
+            {
+                item.State = "cancelled";
+                item.Message = "Stopped by you while updating.";
+            }
         }
 
         // 2. Queue resumes once per profile (several pipeline rows can feed the same profile).
@@ -221,6 +241,12 @@ public sealed class PipelineAutomationService
                      .Where(item => item.GenerateResumes && item.State == "done")
                      .GroupBy(item => item.ProfileId))
         {
+            if (run.StopRequested)
+            {
+                AppendAll(profile, "Resumes not queued: stopped by you.");
+                continue;
+            }
+
             var first = profile.First();
             run.Message = $"Checking resumes for {first.Label}";
             try
@@ -262,15 +288,28 @@ public sealed class PipelineAutomationService
             {
                 MarkWarning(profile, $"Resumes not generated: {exception.Message}");
             }
+            catch (OperationCanceledException) when (run.StopRequested && !stoppingToken.IsCancellationRequested)
+            {
+                AppendAll(profile, "Resumes not queued: stopped by you.");
+            }
+        }
+
+        if (run.StopRequested)
+        {
+            foreach (var item in run.Items.Where(item => item.State == "pending"))
+            {
+                item.State = "cancelled";
+                item.Message = "Not run: stopped by you.";
+            }
         }
 
         // 3. Record the outcome on each pipeline's schedule, and in the activity log.
         var failed = run.Items.Count(item => item.State == "failed");
         var warnings = run.Items.Count(item => item.State == "warning");
-        run.Outcome = failed == run.Items.Count ? "failed" : failed + warnings > 0 ? "warning" : "ok";
+        run.Outcome = run.StopRequested ? "cancelled" : failed == run.Items.Count ? "failed" : failed + warnings > 0 ? "warning" : "ok";
         var added = run.Items.Sum(item => item.Added);
         var queued = run.Items.Sum(item => item.ResumesQueued);
-        run.Message = $"{(run.Trigger == "schedule" ? "Scheduled run" : "Run")} finished: added {added} row(s) on {run.Items.Count} pipeline(s)"
+        run.Message = $"{(run.Trigger == "schedule" ? "Scheduled run" : "Run")} {(run.StopRequested ? "stopped by you" : "finished")}: added {added} row(s) on {run.Items.Count} pipeline(s)"
             + (run.Items.Any(item => item.GenerateResumes) ? $", queued {queued} resume(s)." : ".")
             + (failed > 0 ? $" {failed} pipeline(s) failed." : string.Empty)
             + (warnings > 0 ? $" {warnings} need attention." : string.Empty);
@@ -285,7 +324,7 @@ public sealed class PipelineAutomationService
             {
                 automation.RecordRun(
                     finishedAt,
-                    item.State switch { "failed" => "failed", "warning" => "warning", _ => "ok" },
+                    item.State switch { "failed" => "failed", "warning" => "warning", "cancelled" => "cancelled", _ => "ok" },
                     item.Message);
             }
         }
