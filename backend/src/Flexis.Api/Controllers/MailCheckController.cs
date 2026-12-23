@@ -92,6 +92,7 @@ public sealed class MailCheckController : FlexisControllerBase
         return mailCheck.ListModelsAsync(CurrentGroupId(), cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.MailCheck, Tab = "check")]
     [HttpPost("run")]
     public Task<MailCheckRunDto> Run(
         [FromBody] MailCheckRunRequest? request,
@@ -111,6 +112,7 @@ public sealed class MailCheckController : FlexisControllerBase
         return mailCheck.GetRunProgress(CurrentGroupId());
     }
 
+    [PermissionArea(PermissionArea.MailCheck, Tab = "inbox")]
     [HttpGet("inbox")]
     public Task<MailCheckInboxDto> GetInbox(
         [FromQuery] string? label,
@@ -120,6 +122,7 @@ public sealed class MailCheckController : FlexisControllerBase
         return mailCheck.GetInboxAsync(CurrentGroupId(), label, cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.MailCheck, Tab = "deleted")]
     [HttpGet("trash")]
     public Task<MailCheckTrashDto> GetTrash(
         [FromQuery] Guid? mailboxId,
@@ -215,7 +218,7 @@ public sealed class MailCheckController : FlexisControllerBase
         return mailCheck.GetNeedActionInboxAsync(CurrentGroupId(), cancellationToken);
     }
 
-    [PermissionArea(PermissionArea.Logs)]
+    [PermissionArea(PermissionArea.Logs, Tab = "mail-check")]
     [HttpGet("logs")]
     public Task<MailCheckActionLogPageDto> ListLogs(
         [FromQuery] int page,

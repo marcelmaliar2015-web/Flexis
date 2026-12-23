@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Flexis.Api.Controllers;
 
 [ApiController]
-[PermissionArea(PermissionArea.JobApplication)]
+[PermissionArea(PermissionArea.JobApplication, Tab = "search")]
 [Route("api/job-application/search")]
 public sealed class JobSearchController : FlexisControllerBase
 {
@@ -20,7 +20,7 @@ public sealed class JobSearchController : FlexisControllerBase
         return search.GetMetaAsync(CurrentGroupId(), cancellationToken);
     }
 
-    [PermissionArea(PermissionArea.JobApplication, Level = AccessLevel.View)]
+    [PermissionArea(PermissionArea.JobApplication, Level = AccessLevel.View, Tab = "search")]
     [HttpPost]
     public Task<JobSearchResultDto> Search(
         [FromBody] JobSearchRequest request,

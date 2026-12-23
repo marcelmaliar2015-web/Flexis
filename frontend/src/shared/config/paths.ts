@@ -7,6 +7,8 @@ export const appPaths = {
   jobApplicationSourcesTab: "/job-application?tab=sources",
   jobApplicationPipeline: (id: string) => `/job-application/pipeline/${id}`,
   jobApplicationProfile: (id: string) => `/job-application/profiles/${id}`,
+  calendar: "/calendar",
+  settingsCalendarTab: "/settings?tab=calendar",
   statistics: "/statistics",
   mailCheck: "/mail-check",
   automation: "/automation",

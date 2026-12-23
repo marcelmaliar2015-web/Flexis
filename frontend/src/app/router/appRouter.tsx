@@ -12,6 +12,7 @@ import { AreaGate } from "@/shared/auth/AreaGate";
 // Pages load on demand so the landing and sign-in screens stay light; the shell shows a skeleton meanwhile.
 const AutomationPage = lazyPage(() => import("@/features/automation/AutomationPage").then((m) => ({ default: m.AutomationPage })));
 const UsagePage = lazyPage(() => import("@/features/usage/UsagePage").then((m) => ({ default: m.UsagePage })));
+const CalendarPage = lazyPage(() => import("@/features/calendar/CalendarPage").then((m) => ({ default: m.CalendarPage })));
 const DashboardPage = lazyPage(() => import("@/features/dashboard/DashboardPage").then((m) => ({ default: m.DashboardPage })));
 const HealthPage = lazyPage(() => import("@/features/health/HealthPage").then((m) => ({ default: m.HealthPage })));
 const HelpPage = lazyPage(() => import("@/features/help/HelpPage").then((m) => ({ default: m.HelpPage })));
@@ -97,6 +98,14 @@ export const appRouter = createBrowserRouter([
                 element: (
                   <AreaGate area="JobApplication">
                     <JobApplicationProfilePage />
+                  </AreaGate>
+                ),
+              },
+              {
+                path: "calendar",
+                element: (
+                  <AreaGate area="JobApplication">
+                    <CalendarPage />
                   </AreaGate>
                 ),
               },

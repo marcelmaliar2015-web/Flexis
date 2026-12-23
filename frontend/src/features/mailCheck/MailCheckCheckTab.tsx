@@ -45,8 +45,8 @@ export function MailCheckCheckTab({ settings, mailCheckRun }: MailCheckCheckTabP
     startCheck,
   } = mailCheckRun;
   const mailboxes = settings?.mailboxes ?? [];
-  // View-only members (ADR 061) can watch a check but not start one.
-  const canEdit = usePermissions().canEdit("MailCheck");
+  // View-only members (ADR 061, or View on this tab, ADR 066) can watch a check but not start one.
+  const canEdit = usePermissions().canEditTab("MailCheck", "check");
   const ready = canEdit && Boolean(mailboxes.length > 0 && settings?.hasApiKey);
   const hasMailbox = mailboxes.length > 0;
   const totals = session?.totals;

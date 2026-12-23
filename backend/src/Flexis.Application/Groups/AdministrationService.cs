@@ -100,9 +100,11 @@ public sealed class AdministrationService
     {
         var users = await _users.ListAsync(cancellationToken);
         var groups = (await _groups.ListAsync(cancellationToken)).ToDictionary(group => group.Id);
-        var memberships = (await _groups.ListAllMembershipsAsync(cancellationToken)).ToLookup(item => item.UserId);
+        var all = await _groups.ListAllMembershipsAsync(cancellationToken);
+        var roleNames = await RoleNamesAsync(all, cancellationToken);
+        var memberships = all.ToLookup(item => item.UserId);
         return users
-            .Select(user => ToDto(user, memberships[user.Id], groups))
+            .Select(user => ToDto(user, memberships[user.Id], groups, roleNames))
             .ToList();
     }
 
@@ -240,7 +242,7 @@ public sealed class AdministrationService
             await _members.UpdateAsync(
                 groupId,
                 userId,
-                new UpdateMemberRequest(request.Role, existing.Overrides()),
+                new UpdateMemberRequest(request.Role, existing.Overrides(), existing.CustomRoleId, existing.OverrideSet().Tabs),
                 cancellationToken);
         }
 
@@ -265,7 +267,7 @@ public sealed class AdministrationService
         else
         {
             membership.ChangeRole(GroupRole.Admin);
-            membership.SetOverrides(new Dictionary<PermissionArea, AccessLevel>());
+            membership.SetOverrides(PermissionSet.Empty, null);
         }
 
         user.SetSuperAdmin(true);
@@ -278,7 +280,7 @@ public sealed class AdministrationService
             ?? throw new NotFoundException("User was not found.");
         var groups = (await _groups.ListAsync(cancellationToken)).ToDictionary(group => group.Id);
         var memberships = await _groups.ListMembershipsForUserAsync(id, cancellationToken);
-        return ToDto(user, memberships, groups);
+        return ToDto(user, memberships, groups, await RoleNamesAsync(memberships, cancellationToken));
     }
 
     private async Task<string> UniqueSlugAsync(string slug, Guid? exceptId, CancellationToken cancellationToken)
@@ -299,10 +301,22 @@ public sealed class AdministrationService
     private static AdminGroupDto ToDto(Group group, int members) =>
         new(group.Id, group.Name, group.Slug, group.TimeZoneId, group.IsFlexis, members, group.CreatedAt);
 
+    /// <summary>Names of the custom roles these memberships use (ADR 066).</summary>
+    private async Task<IReadOnlyDictionary<Guid, string>> RoleNamesAsync(
+        IReadOnlyCollection<GroupMembership> memberships,
+        CancellationToken cancellationToken)
+    {
+        var ids = memberships.Where(item => item.CustomRoleId is not null).Select(item => item.CustomRoleId!.Value).Distinct().ToArray();
+        return ids.Length == 0
+            ? new Dictionary<Guid, string>()
+            : (await _groups.ListRolesByIdsAsync(ids, cancellationToken)).ToDictionary(role => role.Id, role => role.Name);
+    }
+
     private static AdminUserDto ToDto(
         User user,
         IEnumerable<GroupMembership> memberships,
-        IReadOnlyDictionary<Guid, Group> groups) => new(
+        IReadOnlyDictionary<Guid, Group> groups,
+        IReadOnlyDictionary<Guid, string> roleNames) => new(
         user.Id,
         user.Email,
         user.DisplayName,
@@ -311,7 +325,11 @@ public sealed class AdministrationService
         user.CreatedAt,
         memberships
             .Where(item => groups.ContainsKey(item.GroupId))
-            .Select(item => new AdminMembershipDto(item.GroupId, groups[item.GroupId].Name, item.Role))
+            .Select(item => new AdminMembershipDto(
+                item.GroupId,
+                groups[item.GroupId].Name,
+                item.Role,
+                item.CustomRoleId is { } roleId ? roleNames.GetValueOrDefault(roleId, "Custom role") : item.Role.ToString()))
             .OrderBy(item => item.GroupName, StringComparer.OrdinalIgnoreCase)
             .ToList());
 }

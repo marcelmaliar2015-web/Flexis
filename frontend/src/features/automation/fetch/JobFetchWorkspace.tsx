@@ -34,7 +34,7 @@ export function JobFetchWorkspace() {
   const timeZone = useTimeZone();
   const queryClient = useQueryClient();
   const permissions = usePermissions();
-  const canEdit = permissions.canEdit("Automation");
+  const canEdit = permissions.canEditTab("Automation", "sources");
   const canEditSession = permissions.canEdit("Integrations");
   const overviewQuery = useJobFetchOverview();
   const sourcesQuery = useQuery({ queryKey: jobCatalogQueryKey("sources"), queryFn: () => listJobCatalogItems("sources") });

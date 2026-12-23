@@ -18,6 +18,7 @@ import { usePipelineBulkRunState } from "@/app/providers/PipelineBulkRunProvider
 import { useResumeRuns } from "@/features/jobApplication/useResumeRuns";
 import { PageContainer, PageHeader, PageStagger, PageTabs, type PageTab } from "@/ui/page";
 import { reducedMotionQuery } from "@/ui/motion";
+import { NoTabsAvailable, TabViewOnlyNote, useTabAccess } from "@/shared/auth/tabAccess";
 
 // Tab content cross-fades in (fast). Panels stay mounted once visited, so the fade restarts each time a
 // hidden panel becomes visible again without losing its state.
@@ -55,11 +56,27 @@ function parseJobApplicationTab(raw: string | null): JobApplicationTab {
   return jobApplicationTabs.find((tab) => tab === raw) ?? "operations";
 }
 
+const tabLabels: Record<JobApplicationTab, string> = {
+  operations: "Pipeline",
+  applications: "Applications",
+  interviews: "Interviews",
+  profiles: "Profiles",
+  resume: "Resume",
+  sources: "Sources",
+  search: "Search",
+  financial: "Financial",
+};
+
 export function JobApplicationPage() {
   const [searchParams] = useSearchParams();
+  const access = useTabAccess("JobApplication", jobApplicationTabs);
   if (searchParams.get("tab") === "statistics") {
     // Statistics moved to its own page.
     return <Navigate to={appPaths.statistics} replace />;
+  }
+
+  if (access.allowed.length === 0) {
+    return <NoTabsAvailable area="JobApplication" />;
   }
 
   return <JobApplicationWorkspace />;
@@ -67,7 +84,10 @@ export function JobApplicationPage() {
 
 function JobApplicationWorkspace() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [tab, setTab] = useState<JobApplicationTab>(() => parseJobApplicationTab(searchParams.get("tab")));
+  const access = useTabAccess("JobApplication", jobApplicationTabs);
+  // A tab the member may not open (ADR 066) falls back to the first allowed one.
+  const allowedTab = (raw: string | null): JobApplicationTab => access.resolve(parseJobApplicationTab(raw)) ?? "operations";
+  const [tab, setTab] = useState<JobApplicationTab>(() => allowedTab(searchParams.get("tab")));
   const [visited, setVisited] = useState({
     profiles: false,
     sources: false,
@@ -77,7 +97,7 @@ function JobApplicationWorkspace() {
     financial: false,
     resume: false,
   });
-  const urlTab = parseJobApplicationTab(searchParams.get("tab"));
+  const urlTab = allowedTab(searchParams.get("tab"));
   useEffect(() => {
     // Follow in-app links such as ?tab=resume while this page is already open.
     setTab(urlTab);
@@ -88,7 +108,13 @@ function JobApplicationWorkspace() {
   const bulkRun = usePipelineBulkRunState();
   const resumeRuns = useResumeRuns();
   // Badge on the Interviews tab: scheduled mails to add plus past interviews without an outcome.
-  const interviewsQuery = useQuery({ queryKey: interviewsQueryKey, queryFn: getInterviews, refetchInterval: 120_000 });
+  const canSeeInterviews = access.canView("interviews");
+  const interviewsQuery = useQuery({
+    queryKey: interviewsQueryKey,
+    queryFn: getInterviews,
+    refetchInterval: 120_000,
+    enabled: canSeeInterviews,
+  });
   const interviewAttention = interviewAttentionCount(interviewsQuery.data);
 
   const changeTab = (value: JobApplicationTab) => {
@@ -111,10 +137,10 @@ function JobApplicationWorkspace() {
     }
   };
 
-  const tabs: PageTab<JobApplicationTab>[] = [
+  const allTabs: PageTab<JobApplicationTab>[] = [
     {
       value: "operations",
-      label: "Pipeline",
+      label: tabLabels.operations,
       busy: bulkRun.running || resumeRuns.running,
       busyLabel: bulkRun.running ? "Pipeline run in progress" : "Resume generation in progress",
     },
@@ -131,6 +157,8 @@ function JobApplicationWorkspace() {
     { value: "search", label: "Search" },
     { value: "financial", label: "Financial" },
   ];
+  const tabs = allTabs.filter((item) => access.canView(item.value));
+  const note = (value: JobApplicationTab) => <TabViewOnlyNote area="JobApplication" tab={value} label={tabLabels[value]} />;
 
   const panel = (value: JobApplicationTab) => ({
     role: "tabpanel" as const,
@@ -154,41 +182,51 @@ function JobApplicationWorkspace() {
             </Box>
           ) : null}
           <PageTabs tabs={tabs} value={tab} onChange={changeTab} aria-label="Job Application sections" />
-          <Box {...panel("operations")}>
-            <JobApplicationOperationsTab bulkRun={bulkRun} resumeRuns={resumeRuns} />
-          </Box>
-          {tab === "profiles" || visited.profiles ? (
+          {access.canView("operations") ? (
+            <Box {...panel("operations")}>
+              {note("operations")}
+              <JobApplicationOperationsTab bulkRun={bulkRun} resumeRuns={resumeRuns} />
+            </Box>
+          ) : null}
+          {access.canView("profiles") && (tab === "profiles" || visited.profiles) ? (
             <Box {...panel("profiles")}>
+              {note("profiles")}
               <JobApplicationProfilesTab />
             </Box>
           ) : null}
-          {tab === "sources" || visited.sources ? (
+          {access.canView("sources") && (tab === "sources" || visited.sources) ? (
             <Box {...panel("sources")}>
+              {note("sources")}
               <JobApplicationSourcesTab />
             </Box>
           ) : null}
-          {tab === "search" || visited.search ? (
+          {access.canView("search") && (tab === "search" || visited.search) ? (
             <Box {...panel("search")}>
+              {note("search")}
               <JobApplicationSearchTab />
             </Box>
           ) : null}
-          {tab === "applications" || visited.applications ? (
+          {access.canView("applications") && (tab === "applications" || visited.applications) ? (
             <Box {...panel("applications")}>
+              {note("applications")}
               <JobApplicationApplicationsTab />
             </Box>
           ) : null}
-          {tab === "interviews" || visited.interviews ? (
+          {access.canView("interviews") && (tab === "interviews" || visited.interviews) ? (
             <Box {...panel("interviews")}>
+              {note("interviews")}
               <JobApplicationInterviewsTab />
             </Box>
           ) : null}
-          {tab === "financial" || visited.financial ? (
+          {access.canView("financial") && (tab === "financial" || visited.financial) ? (
             <Box {...panel("financial")}>
+              {note("financial")}
               <JobApplicationFinancialTab />
             </Box>
           ) : null}
-          {tab === "resume" || visited.resume ? (
+          {access.canView("resume") && (tab === "resume" || visited.resume) ? (
             <Box {...panel("resume")}>
+              {note("resume")}
               <JobApplicationResumeTab />
             </Box>
           ) : null}

@@ -21,6 +21,8 @@ public sealed class FlexisDbContext : DbContext
 
     public DbSet<Flexis.Domain.Groups.GroupMembership> GroupMemberships => Set<Flexis.Domain.Groups.GroupMembership>();
 
+    public DbSet<Flexis.Domain.Groups.GroupCustomRole> GroupRoles => Set<Flexis.Domain.Groups.GroupCustomRole>();
+
     public DbSet<Flexis.Domain.Groups.ImpersonationSession> ImpersonationSessions => Set<Flexis.Domain.Groups.ImpersonationSession>();
 
     public DbSet<Flexis.Domain.Groups.ImpersonationAuditEntry> ImpersonationAuditEntries => Set<Flexis.Domain.Groups.ImpersonationAuditEntry>();
@@ -56,6 +58,7 @@ public sealed class FlexisDbContext : DbContext
     public DbSet<Flexis.Domain.Notifications.UserNotificationState> UserNotificationStates => Set<Flexis.Domain.Notifications.UserNotificationState>();
 
     public DbSet<Flexis.Domain.Notifications.UserNotificationPreferences> UserNotificationPreferences => Set<Flexis.Domain.Notifications.UserNotificationPreferences>();
+    public DbSet<Flexis.Domain.Calendar.UserCalendarSettings> UserCalendarSettings => Set<Flexis.Domain.Calendar.UserCalendarSettings>();
 
     public DbSet<Flexis.Domain.Desktop.DesktopDevice> DesktopDevices => Set<Flexis.Domain.Desktop.DesktopDevice>();
 

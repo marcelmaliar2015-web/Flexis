@@ -6,6 +6,7 @@ import { JobApplicationLogsTab } from "@/features/jobApplication/JobApplicationL
 import { MailCheckLogTab } from "@/features/mailCheck/MailCheckLogTab";
 import { PageContainer, PageHeader, PageTabs } from "@/ui/page";
 import { reducedMotionQuery } from "@/ui/motion";
+import { NoTabsAvailable, useTabAccess } from "@/shared/auth/tabAccess";
 
 export type LogsTabId = "job-application" | "mail-check";
 
@@ -20,12 +21,26 @@ function parseLogsTab(raw: string | null): LogsTabId {
 }
 
 export function LogsPage() {
+  const access = useTabAccess("Logs", logsTabIds);
+  if (access.allowed.length === 0) {
+    return <NoTabsAvailable area="Logs" />;
+  }
+
+  return <LogsWorkspace />;
+}
+
+function LogsWorkspace() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const tabFromUrl = useMemo(() => parseLogsTab(searchParams.get("tab")), [searchParams]);
+  const access = useTabAccess("Logs", logsTabIds);
+  // A tab the member may not open (ADR 066) falls back to the first allowed one.
+  const tabFromUrl = useMemo(
+    () => access.resolve(parseLogsTab(searchParams.get("tab"))) ?? "job-application",
+    [searchParams, access],
+  );
   const [tab, setTab] = useState<LogsTabId>(tabFromUrl);
   const [visited, setVisited] = useState<Record<LogsTabId, boolean>>({
-    "job-application": true,
-    "mail-check": false,
+    "job-application": tabFromUrl === "job-application",
+    "mail-check": tabFromUrl === "mail-check",
   });
 
   useEffect(() => {
@@ -52,14 +67,16 @@ export function LogsPage() {
         value={tab}
         onChange={selectTab}
         tabs={[
-          { value: "job-application", label: "Job Application", icon: <BriefcaseBusiness size={16} aria-hidden /> },
-          { value: "mail-check", label: "Mail Check", icon: <Mail size={16} aria-hidden /> },
-        ]}
+          { value: "job-application" as const, label: "Job Application", icon: <BriefcaseBusiness size={16} aria-hidden /> },
+          { value: "mail-check" as const, label: "Mail Check", icon: <Mail size={16} aria-hidden /> },
+        ].filter((item) => access.canView(item.value))}
       />
-      <Box role="tabpanel" id="tabpanel-job-application" aria-labelledby="tab-job-application" hidden={tab !== "job-application"} sx={panelSx}>
-        <JobApplicationLogsTab />
-      </Box>
-      {tab === "mail-check" || visited["mail-check"] ? (
+      {access.canView("job-application") && (tab === "job-application" || visited["job-application"]) ? (
+        <Box role="tabpanel" id="tabpanel-job-application" aria-labelledby="tab-job-application" hidden={tab !== "job-application"} sx={panelSx}>
+          <JobApplicationLogsTab />
+        </Box>
+      ) : null}
+      {access.canView("mail-check") && (tab === "mail-check" || visited["mail-check"]) ? (
         <Box role="tabpanel" id="tabpanel-mail-check" aria-labelledby="tab-mail-check" hidden={tab !== "mail-check"} sx={panelSx}>
           <MailCheckLogTab />
         </Box>

@@ -35,18 +35,22 @@ public sealed class JobFetchController : FlexisControllerBase
 
     // Presets
 
+    [PermissionArea(PermissionArea.Automation, Tab = "sources")]
     [HttpPost("presets")]
     public Task<FetchPresetDto> CreatePreset([FromBody] FetchPresetRequest request, [FromServices] JobFetchService fetch, CancellationToken cancellationToken) =>
         fetch.CreatePresetAsync(CurrentGroupId(), request, cancellationToken);
 
+    [PermissionArea(PermissionArea.Automation, Tab = "sources")]
     [HttpPut("presets/{presetId:guid}")]
     public Task<FetchPresetDto> UpdatePreset(Guid presetId, [FromBody] FetchPresetRequest request, [FromServices] JobFetchService fetch, CancellationToken cancellationToken) =>
         fetch.UpdatePresetAsync(CurrentGroupId(), presetId, request, cancellationToken);
 
+    [PermissionArea(PermissionArea.Automation, Tab = "sources")]
     [HttpPost("presets/{presetId:guid}/duplicate")]
     public Task<FetchPresetDto> DuplicatePreset(Guid presetId, [FromServices] JobFetchService fetch, CancellationToken cancellationToken) =>
         fetch.DuplicatePresetAsync(CurrentGroupId(), presetId, cancellationToken);
 
+    [PermissionArea(PermissionArea.Automation, Tab = "sources")]
     [HttpDelete("presets/{presetId:guid}")]
     public async Task<IActionResult> DeletePreset(Guid presetId, [FromServices] JobFetchService fetch, CancellationToken cancellationToken)
     {
@@ -56,14 +60,17 @@ public sealed class JobFetchController : FlexisControllerBase
 
     // Feeds
 
+    [PermissionArea(PermissionArea.Automation, Tab = "sources")]
     [HttpPost("feeds")]
     public Task<FetchFeedDto> CreateFeed([FromBody] FetchFeedRequest request, [FromServices] JobFetchService fetch, CancellationToken cancellationToken) =>
         fetch.CreateFeedAsync(CurrentGroupId(), request, cancellationToken);
 
+    [PermissionArea(PermissionArea.Automation, Tab = "sources")]
     [HttpPut("feeds/{feedId:guid}")]
     public Task<FetchFeedDto> UpdateFeed(Guid feedId, [FromBody] FetchFeedRequest request, [FromServices] JobFetchService fetch, CancellationToken cancellationToken) =>
         fetch.UpdateFeedAsync(CurrentGroupId(), feedId, request, cancellationToken);
 
+    [PermissionArea(PermissionArea.Automation, Tab = "sources")]
     [HttpDelete("feeds/{feedId:guid}")]
     public async Task<IActionResult> DeleteFeed(Guid feedId, [FromServices] JobFetchService fetch, CancellationToken cancellationToken)
     {
@@ -71,14 +78,17 @@ public sealed class JobFetchController : FlexisControllerBase
         return NoContent();
     }
 
+    [PermissionArea(PermissionArea.Automation, Tab = "sources")]
     [HttpPost("feeds/{feedId:guid}/run")]
     public Task<FetchFeedDto> Run(Guid feedId, [FromServices] JobFetchService fetch, CancellationToken cancellationToken) =>
         fetch.RequestRunAsync(CurrentGroupId(), feedId, preview: false, cancellationToken);
 
+    [PermissionArea(PermissionArea.Automation, Tab = "sources")]
     [HttpPost("feeds/{feedId:guid}/preview")]
     public Task<FetchFeedDto> Preview(Guid feedId, [FromServices] JobFetchService fetch, CancellationToken cancellationToken) =>
         fetch.RequestRunAsync(CurrentGroupId(), feedId, preview: true, cancellationToken);
 
+    [PermissionArea(PermissionArea.Automation, Tab = "sources")]
     [HttpDelete("feeds/{feedId:guid}/history")]
     public Task<FetchFeedDto> ClearHistory(Guid feedId, [FromServices] JobFetchService fetch, CancellationToken cancellationToken) =>
         fetch.ClearHistoryAsync(CurrentGroupId(), feedId, cancellationToken);
@@ -89,18 +99,22 @@ public sealed class JobFetchController : FlexisControllerBase
     public Task<IReadOnlyList<FetchBoardDto>> Boards([FromServices] JobFetchService fetch, CancellationToken cancellationToken) =>
         fetch.ListBoardsAsync(CurrentGroupId(), cancellationToken);
 
+    [PermissionArea(PermissionArea.Automation, Tab = "sources")]
     [HttpPost("boards")]
     public Task<FetchBoardDto> AddBoard([FromBody] FetchBoardAddRequest request, [FromServices] JobFetchService fetch, CancellationToken cancellationToken) =>
         fetch.AddBoardAsync(CurrentGroupId(), request, cancellationToken);
 
+    [PermissionArea(PermissionArea.Automation, Tab = "sources")]
     [HttpPost("boards/discover")]
     public Task<FetchBoardDiscoveryDto> DiscoverBoards([FromServices] JobFetchService fetch, CancellationToken cancellationToken) =>
         fetch.DiscoverBoardsAsync(CurrentGroupId(), cancellationToken);
 
+    [PermissionArea(PermissionArea.Automation, Tab = "sources")]
     [HttpPut("boards/{boardId:guid}")]
     public Task<FetchBoardDto> UpdateBoard(Guid boardId, [FromBody] FetchBoardUpdateRequest request, [FromServices] JobFetchService fetch, CancellationToken cancellationToken) =>
         fetch.UpdateBoardAsync(CurrentGroupId(), boardId, request, cancellationToken);
 
+    [PermissionArea(PermissionArea.Automation, Tab = "sources")]
     [HttpDelete("boards/{boardId:guid}")]
     public async Task<IActionResult> DeleteBoard(Guid boardId, [FromServices] JobFetchService fetch, CancellationToken cancellationToken)
     {

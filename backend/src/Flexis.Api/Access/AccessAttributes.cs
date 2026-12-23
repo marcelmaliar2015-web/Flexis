@@ -13,7 +13,8 @@ public interface IAccessRule
 /// <summary>
 /// Group data in one area. GET/HEAD need View, any other method needs Edit (or <see cref="Level"/> when set, e.g. a
 /// search sent as POST). <see cref="ReadFrom"/> lists other areas whose View also allows reading (a page in another
-/// area shows this data).
+/// area shows this data). <see cref="Tab"/> narrows the rule to one tab of the area's page (ADR 066): the caller's
+/// level is then the tab's effective level, which is never more than the area's.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = false)]
 public sealed class PermissionAreaAttribute : Attribute, IAccessRule
@@ -29,6 +30,13 @@ public sealed class PermissionAreaAttribute : Attribute, IAccessRule
 
     /// <summary>Overrides the level the HTTP method implies.</summary>
     public AccessLevel Level { get; init; } = AccessLevel.Hidden;
+
+    /// <summary>
+    /// Key of the area's tab this endpoint belongs to (the page's <c>?tab=</c> value, see
+    /// <see cref="PermissionTabs"/>). Only for endpoints that serve that one tab; shared data stays area-level.
+    /// Unknown keys stop the API from starting (<see cref="AccessCoverage"/>).
+    /// </summary>
+    public string? Tab { get; init; }
 }
 
 /// <summary>Needs an active group but no particular area (each part filters by permission itself).</summary>

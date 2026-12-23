@@ -9,8 +9,12 @@ import type {
   ImpersonationEntry,
   ImpersonationSession,
   ImpersonationStart,
+  GroupRoleInfo,
   MemberDto,
   PermissionArea,
+  PermissionCatalog,
+  SaveRoleRequest,
+  TabLevels,
 } from "@/shared/types/groups";
 
 // ---- The active group (its Admins) ---------------------------------------------------------------------------
@@ -30,7 +34,10 @@ export function listMembers(): Promise<MemberDto[]> {
   return getJson<MemberDto[]>("/api/group/members");
 }
 
-export function addExistingMember(request: { email: string; role: GroupRole }): Promise<MemberDto> {
+/** Built-in role, or "Custom" with the custom role's id (ADR 066). */
+export type RoleChoice = { role: GroupRole; customRoleId?: string | null };
+
+export function addExistingMember(request: { email: string } & RoleChoice): Promise<MemberDto> {
   return postJson<MemberDto>("/api/group/members", request);
 }
 
@@ -38,20 +45,46 @@ export function createMember(request: {
   email: string;
   displayName: string;
   password: string;
-  role: GroupRole;
-}): Promise<MemberDto> {
+} & RoleChoice): Promise<MemberDto> {
   return postJson<MemberDto>("/api/group/members/new", request);
 }
 
 export function updateMember(
   userId: string,
-  request: { role: GroupRole; overrides: Partial<Record<PermissionArea, AccessLevel>> },
+  request: RoleChoice & { overrides: Partial<Record<PermissionArea, AccessLevel>>; tabOverrides?: TabLevels },
 ): Promise<MemberDto> {
   return putJson<MemberDto>(`/api/group/members/${userId}`, request);
 }
 
 export function removeMember(userId: string): Promise<void> {
   return deleteRequest(`/api/group/members/${userId}`);
+}
+
+// ---- Roles and the permission catalog (ADR 066) --------------------------------------------------------------------
+
+export const groupRolesQueryKey = ["group", "roles"] as const;
+export const permissionCatalogQueryKey = ["group", "permission-catalog"] as const;
+
+export function getPermissionCatalog(): Promise<PermissionCatalog> {
+  return getJson<PermissionCatalog>("/api/group/permission-catalog");
+}
+
+export function listGroupRoles(): Promise<GroupRoleInfo[]> {
+  return getJson<GroupRoleInfo[]>("/api/group/roles");
+}
+
+export function createGroupRole(request: SaveRoleRequest): Promise<GroupRoleInfo> {
+  return postJson<GroupRoleInfo>("/api/group/roles", request);
+}
+
+export function updateGroupRole(id: string, request: SaveRoleRequest): Promise<GroupRoleInfo> {
+  return putJson<GroupRoleInfo>(`/api/group/roles/${id}`, request);
+}
+
+/** reassignTo: "User", "Viewer" or another custom role's id; required while members have the role. */
+export function deleteGroupRole(id: string, reassignTo?: string | null): Promise<void> {
+  const query = reassignTo ? `?reassignTo=${encodeURIComponent(reassignTo)}` : "";
+  return deleteRequest(`/api/group/roles/${id}${query}`);
 }
 
 export const memberDevicesQueryKey = (userId: string) => ["group", "members", userId, "devices"] as const;

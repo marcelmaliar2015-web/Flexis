@@ -26,27 +26,7 @@ export function AreaGate({ area, children }: AreaGateProps) {
   }
 
   if (!permissions.canView(area)) {
-    return (
-      <Box sx={{ py: { xs: 6, md: 10 } }}>
-        <Container maxWidth="sm">
-          <Stack spacing={2} sx={{ textAlign: "center", alignItems: "center" }}>
-            <Typography variant="overline" color="secondary">
-              {session.activeGroup.name}
-            </Typography>
-            <Typography variant="h4" component="h1">
-              {label} isn&apos;t available to you
-            </Typography>
-            <Typography variant="body2" color="textSecondary">
-              An Admin of {session.activeGroup.name} has not given you access to {label}. Ask them to change your
-              permissions in Settings → Members.
-            </Typography>
-            <Button component={RouterLink} to={appPaths.dashboard} variant="outlined">
-              Back to Dashboard
-            </Button>
-          </Stack>
-        </Container>
-      </Box>
-    );
+    return <AreaUnavailable label={label} />;
   }
 
   return (
@@ -54,6 +34,33 @@ export function AreaGate({ area, children }: AreaGateProps) {
       {permissions.canEdit(area) ? null : <ViewOnlyStrip area={area} />}
       {children}
     </>
+  );
+}
+
+/** "<label> isn't available to you": a Hidden area, or a page whose tabs are all hidden (ADR 066). */
+export function AreaUnavailable({ label, detail }: { label: string; detail?: string }) {
+  const { session } = useAuth();
+  const groupName = session?.activeGroup?.name ?? "this group";
+  return (
+    <Box sx={{ py: { xs: 6, md: 10 } }}>
+      <Container maxWidth="sm">
+        <Stack spacing={2} sx={{ textAlign: "center", alignItems: "center" }}>
+          <Typography variant="overline" color="secondary">
+            {groupName}
+          </Typography>
+          <Typography variant="h4" component="h1">
+            {label} isn&apos;t available to you
+          </Typography>
+          <Typography variant="body2" color="textSecondary">
+            {detail ?? `An Admin of ${groupName} has not given you access to ${label}.`} Ask them to change your
+            permissions in Settings → Members.
+          </Typography>
+          <Button component={RouterLink} to={appPaths.dashboard} variant="outlined">
+            Back to Dashboard
+          </Button>
+        </Stack>
+      </Container>
+    </Box>
   );
 }
 

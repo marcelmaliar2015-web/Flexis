@@ -29,6 +29,17 @@ public interface IGroupRepository
 
     void RemoveMembership(GroupMembership membership);
 
+    /// <summary>Custom roles of a group (ADR 066), by name.</summary>
+    Task<IReadOnlyList<GroupCustomRole>> ListRolesAsync(Guid groupId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<GroupCustomRole>> ListRolesByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    Task<GroupCustomRole?> GetRoleAsync(Guid groupId, Guid roleId, CancellationToken cancellationToken);
+
+    Task AddRoleAsync(GroupCustomRole role, CancellationToken cancellationToken);
+
+    void RemoveRole(GroupCustomRole role);
+
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }
 

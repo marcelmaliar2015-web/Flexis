@@ -74,7 +74,7 @@ function useGroupSwitcher() {
   const allGroupsQuery = useQuery({ queryKey: adminGroupsQueryKey, queryFn: listAdminGroups, enabled: isSuperAdmin && menuOpened });
 
   const memberGroups: ShellGroup[] = useMemo(
-    () => (session?.groups ?? []).filter((group) => group.isMember).map((group) => ({ id: group.id, name: group.name, role: group.role })),
+    () => (session?.groups ?? []).filter((group) => group.isMember).map((group) => ({ id: group.id, name: group.name, role: group.roleName ?? group.role })),
     [session],
   );
   const active = session?.activeGroup ?? null;
@@ -176,7 +176,7 @@ function AuthenticatedShell() {
 
   const roleLabel = session?.isSuperAdmin
     ? ["Super Admin", session.activeGroup?.name].filter(Boolean).join(" · ")
-    : [session?.activeGroup?.role ?? "No group", session?.activeGroup?.name].filter(Boolean).join(" · ");
+    : [session?.activeGroup?.roleName ?? session?.activeGroup?.role ?? "No group", session?.activeGroup?.name].filter(Boolean).join(" · ");
 
   const userMenu: UserMenuProps | undefined = user
     ? {

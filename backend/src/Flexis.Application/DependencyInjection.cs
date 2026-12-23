@@ -16,6 +16,7 @@ public static class DependencyInjection
         services.AddScoped<UserManagementService>();
         services.AddScoped<Flexis.Application.Groups.GroupAccessResolver>();
         services.AddScoped<Flexis.Application.Groups.GroupMembersService>();
+        services.AddScoped<Flexis.Application.Groups.GroupRolesService>();
         services.AddScoped<Flexis.Application.Groups.AdministrationService>();
         services.AddScoped<Flexis.Application.Groups.ImpersonationService>();
         services.AddScoped<GoogleConnectionService>();
@@ -45,6 +46,7 @@ public static class DependencyInjection
         services.AddScoped<JobApplicationTrackerService>();
         services.AddScoped<Flexis.Application.MailCheck.MailJobDetailsService>();
         services.AddScoped<Flexis.Application.MailCheck.MailBodyReader>();
+        services.AddScoped<Flexis.Application.Calendar.CalendarSettingsService>();
         services.AddScoped<Flexis.Application.MailCheck.InterviewMailService>();
         services.AddScoped<JobInterviewService>();
         services.AddScoped<Flexis.Application.Notifications.NotificationService>();

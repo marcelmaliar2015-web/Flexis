@@ -233,6 +233,24 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                     b.ToTable("pipeline_automations", (string)null);
                 });
 
+            modelBuilder.Entity("Flexis.Domain.Calendar.UserCalendarSettings", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SettingsJson")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("user_calendar_settings", (string)null);
+                });
+
             modelBuilder.Entity("Flexis.Domain.Desktop.DesktopDevice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -580,6 +598,49 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                     b.ToTable("groups", (string)null);
                 });
 
+            modelBuilder.Entity("Flexis.Domain.Groups.GroupCustomRole", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Permissions")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupId", "NameKey")
+                        .IsUnique();
+
+                    b.ToTable("group_roles", (string)null);
+                });
+
             modelBuilder.Entity("Flexis.Domain.Groups.GroupMembership", b =>
                 {
                     b.Property<Guid>("Id")
@@ -589,13 +650,16 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<Guid?>("CustomRoleId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("GroupId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("PermissionOverrides")
                         .IsRequired()
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
 
                     b.Property<string>("Role")
                         .IsRequired()
@@ -606,6 +670,8 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CustomRoleId");
 
                     b.HasIndex("UserId");
 
@@ -2831,6 +2897,15 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Flexis.Domain.Calendar.UserCalendarSettings", b =>
+                {
+                    b.HasOne("Flexis.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Flexis.Domain.Desktop.DesktopDevice", b =>
                 {
                     b.HasOne("Flexis.Domain.Users.User", null)
@@ -2887,8 +2962,22 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Flexis.Domain.Groups.GroupCustomRole", b =>
+                {
+                    b.HasOne("Flexis.Domain.Groups.Group", null)
+                        .WithMany()
+                        .HasForeignKey("GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Flexis.Domain.Groups.GroupMembership", b =>
                 {
+                    b.HasOne("Flexis.Domain.Groups.GroupCustomRole", null)
+                        .WithMany()
+                        .HasForeignKey("CustomRoleId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("Flexis.Domain.Groups.Group", null)
                         .WithMany()
                         .HasForeignKey("GroupId")

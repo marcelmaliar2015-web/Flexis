@@ -17,6 +17,7 @@ import { UsageLogTab } from "@/features/usage/UsageLogTab";
 import { UsageOverviewTab } from "@/features/usage/UsageOverviewTab";
 import { featureName } from "@/features/usage/usageUi";
 import { PageContainer, PageHeader, PageTabs, TabPanels } from "@/ui/page";
+import { NoTabsAvailable, useTabAccess } from "@/shared/auth/tabAccess";
 import { getUsageSummary, usageRootQueryKey } from "@/shared/api/usage";
 import { formatClockTime } from "@/shared/time/formatTime";
 import { useTimeZone } from "@/shared/time/useTimeZone";
@@ -51,6 +52,8 @@ const usageTabs: { id: UsageTabId; label: string }[] = [
   { id: "log", label: "Request log" },
 ];
 
+const usageTabIds = usageTabs.map((item) => item.id);
+
 function parseUsageTab(raw: string | null): UsageTabId {
   return usageTabs.find((tab) => tab.id === raw)?.id ?? "overview";
 }
@@ -77,7 +80,9 @@ export function UsagePage() {
   const theme = useTheme();
   const timeZone = useTimeZone();
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab = parseUsageTab(searchParams.get("tab"));
+  const access = useTabAccess("Usage", usageTabIds);
+  // A tab the member may not open (ADR 066) falls back to the first allowed one.
+  const tab = access.resolve(parseUsageTab(searchParams.get("tab"))) ?? "overview";
   const [query, setQuery] = useState<UsageQuery>(emptyQuery);
   const [granularity, setGranularity] = useState<UsageGranularity | "auto">("auto");
 
@@ -136,6 +141,10 @@ export function UsagePage() {
   const purposeOptions = (summary?.byPurpose ?? []).filter((group) => !featureTab || group.key.startsWith(`${featureTab}|`));
   const usedForValue = effective.purpose ? `${effective.feature}|${effective.purpose}` : featureTab ? "" : effective.feature;
 
+  if (access.allowed.length === 0) {
+    return <NoTabsAvailable area="Usage" />;
+  }
+
   return (
     <PageContainer>
       <PageHeader
@@ -161,7 +170,7 @@ export function UsagePage() {
 
       <PageTabs
         aria-label="Usage sections"
-        tabs={usageTabs.map((item) => ({ value: item.id, label: item.label }))}
+        tabs={usageTabs.filter((item) => access.canView(item.id)).map((item) => ({ value: item.id, label: item.label }))}
         value={tab}
         onChange={openTab}
       />

@@ -1,3 +1,4 @@
+using Flexis.Domain.Groups;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 
@@ -20,9 +21,27 @@ public static class AccessCoverage
             .Order(StringComparer.Ordinal)
             .ToList();
 
+    /// <summary>Tab rules naming a tab that is not in the catalog (ADR 066); such a rule would never match.</summary>
+    public static IReadOnlyList<string> FindUnknownTabs(IEnumerable<ControllerActionDescriptor> actions) =>
+        actions
+            .Select(action => (action, rule: AccessFilter.RuleFor(action) as PermissionAreaAttribute))
+            .Where(item => item.rule?.Tab is { } tab && PermissionTabs.Find(item.rule.Area, tab)?.Key != tab)
+            .Select(item => $"{item.action.ControllerName}.{item.action.ActionName} ({item.rule!.Area}.{item.rule.Tab})")
+            .Distinct()
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
     public static void Verify(IServiceProvider services)
     {
-        var uncovered = FindUncovered(services.GetRequiredService<IActionDescriptorCollectionProvider>());
+        var provider = services.GetRequiredService<IActionDescriptorCollectionProvider>();
+        var unknownTabs = FindUnknownTabs(provider.ActionDescriptors.Items.OfType<ControllerActionDescriptor>());
+        if (unknownTabs.Count > 0)
+        {
+            throw new InvalidOperationException(
+                "These API actions name a tab that is not in the permission catalog: " + string.Join(", ", unknownTabs));
+        }
+
+        var uncovered = FindUncovered(provider);
         if (uncovered.Count > 0)
         {
             throw new InvalidOperationException(

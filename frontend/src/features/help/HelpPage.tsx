@@ -9,6 +9,7 @@ import { alpha, useTheme } from "@mui/material/styles";
 import { Search, SearchX, X } from "lucide-react";
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
+import { HelpCalendarTab } from "@/features/help/HelpCalendarTab";
 import { HelpFinancialTab } from "@/features/help/HelpFinancialTab";
 import { HelpGoogleTab } from "@/features/help/HelpGoogleTab";
 import { HelpLogsTab } from "@/features/help/HelpLogsTab";
@@ -66,6 +67,7 @@ export function HelpPage() {
     microsoft: false,
     operations: false,
     financial: false,
+    calendar: false,
     logs: false,
     mailCheck: false,
     problems: false,
@@ -141,6 +143,7 @@ export function HelpPage() {
     microsoft: () => <HelpMicrosoftTab />,
     operations: () => <HelpOperationsTab />,
     financial: () => <HelpFinancialTab />,
+    calendar: () => <HelpCalendarTab />,
     logs: () => <HelpLogsTab />,
     mailCheck: () => <HelpMailCheckTab onOpenTab={openTab} />,
     problems: () => <HelpProblemsTab />,

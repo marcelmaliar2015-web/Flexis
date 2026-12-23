@@ -12,6 +12,7 @@ import { StatisticsTrendsTab } from "@/features/statistics/StatisticsTrendsTab";
 import { getJobStatisticsBoard, jobStatisticsQueryKey } from "@/shared/api/financial";
 import { jobFetchStatisticsQueryKey } from "@/shared/api/jobFetch";
 import { PageContainer, PageHeader, PageStagger, PageTabs, SegmentedControl, TabPanels, type PageTab } from "@/ui/page";
+import { NoTabsAvailable, useTabAccess } from "@/shared/auth/tabAccess";
 
 const applicationsRootQueryKey = ["job-applications"] as const;
 
@@ -25,6 +26,8 @@ const tabs: PageTab<StatisticsTab>[] = [
   { value: "mail-check", label: "Mail Check", icon: <Mail size={16} /> },
 ];
 
+const statisticsTabs = tabs.map((item) => item.value);
+
 function parseTab(raw: string | null): StatisticsTab {
   return tabs.find((tab) => tab.value === raw)?.value ?? "overview";
 }
@@ -32,7 +35,10 @@ function parseTab(raw: string | null): StatisticsTab {
 /** Statistics: today's numbers, trends over time, application confirmation, and job fetch history. */
 export function StatisticsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab = parseTab(searchParams.get("tab"));
+  const access = useTabAccess("Statistics", statisticsTabs);
+  // A tab the member may not open (ADR 066) falls back to the first allowed one.
+  const tab = access.resolve(parseTab(searchParams.get("tab"))) ?? "overview";
+  const visibleTabs = tabs.filter((item) => access.canView(item.value));
   const [profileId, setProfileId] = useState<string | "all">("all");
   const queryClient = useQueryClient();
   const boardQuery = useQuery({ queryKey: jobStatisticsQueryKey, queryFn: getJobStatisticsBoard });
@@ -65,6 +71,10 @@ export function StatisticsPage() {
     );
   }
 
+  if (access.allowed.length === 0) {
+    return <NoTabsAvailable area="Statistics" />;
+  }
+
   return (
     <PageContainer>
       <PageStagger id="statistics">
@@ -79,7 +89,7 @@ export function StatisticsPage() {
           }
         />
         <Box>
-          <PageTabs tabs={tabs} value={tab} onChange={selectTab} aria-label="Statistics sections" />
+          <PageTabs tabs={visibleTabs} value={tab} onChange={selectTab} aria-label="Statistics sections" />
           {profiles.length > 1 && tab !== "mail-check" ? (
             <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap", mt: -1, mb: 3 }}>
               <Box component="span" sx={{ fontSize: 13, fontWeight: 600, color: "text.secondary" }}>

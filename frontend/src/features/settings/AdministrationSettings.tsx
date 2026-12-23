@@ -658,6 +658,12 @@ function MembershipsDialog({ user, onClose }: { user: AdminUser; onClose: () => 
                   slotProps={{ htmlInput: { "aria-label": `Role in ${membership.groupName}` } }}
                   sx={{ width: 128 }}
                 >
+                  {membership.role === "Custom" ? (
+                    // Custom roles (ADR 066) are given by the group's Admins in Settings → Members.
+                    <MenuItem value="Custom" disabled>
+                      {membership.roleName ?? "Custom role"}
+                    </MenuItem>
+                  ) : null}
                   {groupRoles.map((role) => (
                     <MenuItem key={role} value={role}>
                       {role}

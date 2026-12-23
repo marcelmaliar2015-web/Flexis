@@ -23,14 +23,34 @@ import {
 } from "@/shared/api/mailCheck";
 import { usePermissions } from "@/shared/auth/AuthProvider";
 import { transition } from "@/ui/motion";
+import { NoTabsAvailable, TabViewOnlyNote, useTabAccess } from "@/shared/auth/tabAccess";
 import { PageContainer, PageHeader, PageStagger, PageTabs, StatusChip, type PageTab } from "@/ui/page";
 
 type MailCheckTab = "need-action" | "inbox" | "deleted" | "check";
 
+const mailCheckTabs: MailCheckTab[] = ["need-action", "inbox", "deleted", "check"];
+
+const tabLabels: Record<MailCheckTab, string> = {
+  "need-action": "Need action",
+  inbox: "Pinned",
+  deleted: "Deleted",
+  check: "Check",
+};
+
 export function MailCheckPage() {
+  const access = useTabAccess("MailCheck", mailCheckTabs);
+  if (access.allowed.length === 0) {
+    return <NoTabsAvailable area="MailCheck" />;
+  }
+
+  return <MailCheckWorkspace />;
+}
+
+function MailCheckWorkspace() {
   const theme = useTheme();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [tab, setTab] = useState<MailCheckTab>("need-action");
+  const access = useTabAccess("MailCheck", mailCheckTabs);
+  const [tab, setTab] = useState<MailCheckTab>(() => access.resolve("need-action") ?? "need-action");
   const [visited, setVisited] = useState({
     inbox: false,
     deleted: false,
@@ -40,9 +60,11 @@ export function MailCheckPage() {
   const tabFromUrl = searchParams.get("tab");
   useEffect(() => {
     if (tabFromUrl === "need-action" || tabFromUrl === "inbox" || tabFromUrl === "deleted" || tabFromUrl === "check") {
-      setTab(tabFromUrl);
-      if (tabFromUrl !== "need-action") {
-        setVisited((current) => ({ ...current, [tabFromUrl]: true }));
+      // A tab the member may not open (ADR 066) falls back to the first allowed one.
+      const allowed = access.resolve(tabFromUrl) ?? tabFromUrl;
+      setTab(allowed);
+      if (allowed !== "need-action") {
+        setVisited((current) => ({ ...current, [allowed]: true }));
       }
       setSearchParams((current) => {
         const next = new URLSearchParams(current);
@@ -50,7 +72,7 @@ export function MailCheckPage() {
         return next;
       }, { replace: true });
     }
-  }, [tabFromUrl, setSearchParams]);
+  }, [tabFromUrl, setSearchParams, access]);
   // Flexis Desktop notifications link to /mail-check?mailbox=…&message=…: open that mail in the reader.
   const [linkedMail, setLinkedMail] = useState<MailReaderTarget | null>(null);
   const linkedMailbox = searchParams.get("mailbox");
@@ -75,12 +97,13 @@ export function MailCheckPage() {
   const hasMailbox = mailboxes.length > 0;
   const mailCheckRun = useMailCheckRunState();
   const autoCheck = useMailCheckAuto();
-  const canEdit = usePermissions().canEdit("MailCheck");
+  // "Check all" runs a manual check: the Check tab's action, so it needs Edit there too (ADR 066).
+  const canEdit = usePermissions().canEdit("MailCheck") && access.canEdit("check");
   const ready = canEdit && hasMailbox && Boolean(settings?.hasApiKey);
   const needActionQuery = useQuery({
     queryKey: mailCheckNeedActionQueryKey,
     queryFn: getMailCheckNeedAction,
-    enabled: hasMailbox,
+    enabled: hasMailbox && access.canView("need-action"),
     refetchInterval: 30_000,
   });
   const needActionCount = needActionQuery.data?.items.length ?? 0;
@@ -92,7 +115,7 @@ export function MailCheckPage() {
     }
   };
 
-  const tabs: PageTab<MailCheckTab>[] = [
+  const allTabs: PageTab<MailCheckTab>[] = [
     { value: "need-action", label: "Need action", icon: <CircleAlert size={16} />, count: needActionCount > 0 ? needActionCount : undefined },
     { value: "inbox", label: "Pinned", icon: <Pin size={16} /> },
     { value: "deleted", label: "Deleted", icon: <Trash2 size={16} /> },
@@ -102,6 +125,8 @@ export function MailCheckPage() {
       icon: mailCheckRun.checking ? <CircularProgress size={14} thickness={5} aria-label="Manual check in progress" /> : <ListChecks size={16} />,
     },
   ];
+  const tabs = allTabs.filter((item) => access.canView(item.value));
+  const note = (value: MailCheckTab) => <TabViewOnlyNote area="MailCheck" tab={value} label={tabLabels[value]} />;
 
   const autoStatus = autoCheck.isLive ? (
     <StatusChip status={autoCheck.isRunning ? "Auto-check running" : `Auto-check every ${autoCheck.intervalSeconds}s`} tone={autoCheck.isRunning ? "sky" : "green"} />
@@ -165,7 +190,7 @@ export function MailCheckPage() {
                         {mailCheckRun.session?.stageMessage ?? "Open the Check tab for stages, elapsed time, and server timing."}
                       </Box>
                     </Box>
-                    {tab !== "check" ? (
+                    {tab !== "check" && access.canView("check") ? (
                       <Button size="small" variant="text" onClick={() => selectTab("check")}>
                         View progress
                       </Button>
@@ -179,21 +204,27 @@ export function MailCheckPage() {
 
           <PageTabs tabs={tabs} value={tab} onChange={selectTab} aria-label="Mail Check sections" />
 
-          <Box role="tabpanel" id="tabpanel-need-action" aria-labelledby="tab-need-action" hidden={tab !== "need-action"}>
-            <MailCheckNeedActionTab active={tab === "need-action" && !linkedMail} />
-          </Box>
-          {tab === "inbox" || visited.inbox ? (
+          {access.canView("need-action") ? (
+            <Box role="tabpanel" id="tabpanel-need-action" aria-labelledby="tab-need-action" hidden={tab !== "need-action"}>
+              {note("need-action")}
+              <MailCheckNeedActionTab active={tab === "need-action" && !linkedMail} />
+            </Box>
+          ) : null}
+          {access.canView("inbox") && (tab === "inbox" || visited.inbox) ? (
             <Box role="tabpanel" id="tabpanel-inbox" aria-labelledby="tab-inbox" hidden={tab !== "inbox"}>
+              {note("inbox")}
               <MailCheckInboxTab active={tab === "inbox" && !linkedMail} />
             </Box>
           ) : null}
-          {tab === "deleted" || visited.deleted ? (
+          {access.canView("deleted") && (tab === "deleted" || visited.deleted) ? (
             <Box role="tabpanel" id="tabpanel-deleted" aria-labelledby="tab-deleted" hidden={tab !== "deleted"}>
+              {note("deleted")}
               <MailCheckTrashTab active={tab === "deleted" && !linkedMail} />
             </Box>
           ) : null}
-          {tab === "check" || visited.check ? (
+          {access.canView("check") && (tab === "check" || visited.check) ? (
             <Box role="tabpanel" id="tabpanel-check" aria-labelledby="tab-check" hidden={tab !== "check"}>
+              {note("check")}
               <MailCheckCheckTab settings={settings} mailCheckRun={mailCheckRun} />
             </Box>
           ) : null}

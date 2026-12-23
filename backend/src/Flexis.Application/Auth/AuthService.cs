@@ -1,6 +1,7 @@
 using Flexis.Application.Common;
 using Flexis.Application.Groups;
 using Flexis.Application.Users;
+using Flexis.Domain.Groups;
 
 namespace Flexis.Application.Auth;
 
@@ -50,9 +51,19 @@ public sealed class AuthService
 
         var memberships = await _groups.ListMembershipsForUserAsync(user.Id, cancellationToken);
         var groups = (await _groups.ListAsync(cancellationToken)).ToDictionary(group => group.Id);
+        var roleIds = memberships.Where(item => item.CustomRoleId is not null).Select(item => item.CustomRoleId!.Value).ToArray();
+        var roleNames = roleIds.Length == 0
+            ? new Dictionary<Guid, string>()
+            : (await _groups.ListRolesByIdsAsync(roleIds, cancellationToken)).ToDictionary(role => role.Id, role => role.Name);
         var summaries = memberships
             .Where(item => groups.ContainsKey(item.GroupId))
-            .Select(item => new GroupSummaryDto(item.GroupId, groups[item.GroupId].Name, groups[item.GroupId].Slug, item.Role, true))
+            .Select(item => new GroupSummaryDto(
+                item.GroupId,
+                groups[item.GroupId].Name,
+                groups[item.GroupId].Slug,
+                item.Role,
+                true,
+                item.CustomRoleId is { } roleId ? roleNames.GetValueOrDefault(roleId, "Custom role") : item.Role.ToString()))
             .ToList();
         if (access.IsSuperAdmin)
         {
@@ -67,7 +78,18 @@ public sealed class AuthService
             .ToList();
 
         ActiveGroupDto? active = access.Group is { } group
-            ? new ActiveGroupDto(group.Id, group.Name, group.Slug, group.TimeZoneId, access.Role, access.IsGroupAdmin, access.Permissions)
+            ? new ActiveGroupDto(
+                group.Id,
+                group.Name,
+                group.Slug,
+                group.TimeZoneId,
+                access.Role,
+                access.IsGroupAdmin,
+                access.Permissions,
+                // Every catalog tab, so the web app never has to guess (a tab follows its area when not listed).
+                PermissionTabs.All.ToDictionary(tab => tab.Id, tab => access.TabLevel(tab.Area, tab.Key)),
+                access.CustomRole?.Id,
+                access.RoleName)
             : null;
 
         ImpersonationInfoDto? impersonation = null;

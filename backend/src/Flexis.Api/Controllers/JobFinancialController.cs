@@ -40,6 +40,7 @@ public sealed class JobFinancialController : FlexisControllerBase
         return financial.UpdateRatesAsync(CurrentGroupId(), entryId, request, cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.JobApplication, Tab = "financial")]
     [HttpGet("invoice")]
     public Task<JobInvoiceDraftDto> GetInvoice(
         [FromServices] JobFinancialInvoiceService invoices,
@@ -48,6 +49,7 @@ public sealed class JobFinancialController : FlexisControllerBase
         return invoices.GetDraftAsync(CurrentGroupId(), cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.JobApplication, Tab = "financial")]
     [HttpPost("invoice/pay")]
     public Task<JobInvoiceDto> PayInvoice(
         [FromBody] JobInvoicePayRequest request,
@@ -57,6 +59,7 @@ public sealed class JobFinancialController : FlexisControllerBase
         return invoices.PayAsync(CurrentGroupId(), request, cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.JobApplication, Tab = "financial")]
     [HttpGet("invoices")]
     public Task<IReadOnlyList<JobInvoiceDto>> ListInvoices(
         [FromServices] JobFinancialInvoiceService invoices,
@@ -65,6 +68,7 @@ public sealed class JobFinancialController : FlexisControllerBase
         return invoices.ListAsync(CurrentGroupId(), cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.JobApplication, Tab = "financial")]
     [HttpPost("invoices/{id:guid}/undo")]
     public Task<JobInvoiceDto> UndoInvoice(
         Guid id,
@@ -74,6 +78,7 @@ public sealed class JobFinancialController : FlexisControllerBase
         return invoices.UndoAsync(CurrentGroupId(), id, cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.JobApplication, Tab = "financial")]
     [HttpGet("history")]
     public Task<IReadOnlyList<JobFinancialSnapshotDto>> GetHistory(
         [FromServices] JobFinancialService financial,

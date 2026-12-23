@@ -13,7 +13,9 @@ public sealed record GroupAccess(
     Group? Group,
     GroupRole? Role,
     IReadOnlyDictionary<PermissionArea, AccessLevel> Permissions,
-    ImpersonationSession? Impersonation)
+    ImpersonationSession? Impersonation,
+    IReadOnlyDictionary<string, AccessLevel>? TabPermissions = null,
+    GroupCustomRole? CustomRole = null)
 {
     /// <summary>The active group's id; work data is owned by it.</summary>
     public Guid GroupId => Group?.Id
@@ -26,6 +28,21 @@ public sealed record GroupAccess(
 
     public AccessLevel Level(PermissionArea area) =>
         Permissions.TryGetValue(area, out var level) ? level : AccessLevel.Hidden;
+
+    /// <summary>
+    /// Effective level of one tab (ADR 066): never more than the area's. A tab missing from
+    /// <see cref="TabPermissions"/> (or from the catalog) follows its area.
+    /// </summary>
+    public AccessLevel TabLevel(PermissionArea area, string tab)
+    {
+        var areaLevel = Level(area);
+        return TabPermissions is not null && TabPermissions.TryGetValue(PermissionTabs.IdOf(area, tab), out var level)
+            ? GroupPermissions.Min(areaLevel, level)
+            : areaLevel;
+    }
+
+    /// <summary>The role's display name: "Admin", "User", "Viewer" or the custom role's name.</summary>
+    public string? RoleName => Role == GroupRole.Custom ? CustomRole?.Name : Role?.ToString();
 }
 
 public static class PermissionAreaNames
@@ -41,4 +58,10 @@ public static class PermissionAreaNames
         PermissionArea.Integrations => "Integrations",
         _ => area.ToString()
     };
+
+    /// <summary>"Job Application › Interviews".</summary>
+    public static string Display(PermissionArea area, string? tab) =>
+        tab is not null && PermissionTabs.Find(area, tab) is { } found
+            ? $"{Display(area)} › {found.Label}"
+            : Display(area);
 }

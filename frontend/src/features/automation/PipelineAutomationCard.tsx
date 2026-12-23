@@ -130,7 +130,7 @@ export function PipelineAutomationCard() {
   const pipelines = data?.pipelines ?? [];
   const enabledCount = pipelines.filter((item) => item.enabled).length;
   // View-only members (ADR 061) see schedules and runs but cannot start one.
-  const canEdit = usePermissions().canEdit("Automation");
+  const canEdit = usePermissions().canEditTab("Automation", "pipelines");
   const busy = !canEdit || running !== null || runMutation.isPending;
   const lastRun = data?.lastRun ?? null;
 

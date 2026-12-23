@@ -78,8 +78,14 @@ public sealed class GroupAccessResolver
 
         var group = await _groups.GetAsync(chosen.GroupId, cancellationToken)
             ?? throw new ForbiddenException("This group no longer exists.");
-        var permissions = user.IsSuperAdmin ? GroupPermissions.All(AccessLevel.Edit) : chosen.Effective();
-        return new GroupAccess(userId, user.IsSuperAdmin, group, chosen.Role, permissions, session);
+        var customRole = chosen.CustomRoleId is { } roleId
+            ? await _groups.GetRoleAsync(chosen.GroupId, roleId, cancellationToken)
+            : null;
+        var effective = user.IsSuperAdmin
+            ? EffectivePermissions.All(AccessLevel.Edit)
+            : chosen.Resolve(customRole?.Definition());
+        return new GroupAccess(
+            userId, user.IsSuperAdmin, group, chosen.Role, effective.Areas, session, effective.Tabs, customRole);
     }
 
     /// <summary>Groups where the user has at least <paramref name="level"/> on <paramref name="area"/> (desktop events).</summary>
@@ -95,8 +101,15 @@ public sealed class GroupAccessResolver
             return [];
         }
 
-        return (await _groups.ListMembershipsForUserAsync(userId, cancellationToken))
-            .Where(item => user.IsSuperAdmin || item.Effective()[area] >= level)
+        var memberships = await _groups.ListMembershipsForUserAsync(userId, cancellationToken);
+        var roleIds = memberships.Where(item => item.CustomRoleId is not null).Select(item => item.CustomRoleId!.Value).ToArray();
+        var roles = roleIds.Length == 0
+            ? new Dictionary<Guid, GroupCustomRole>()
+            : (await _groups.ListRolesByIdsAsync(roleIds, cancellationToken)).ToDictionary(role => role.Id);
+        return memberships
+            .Where(item => user.IsSuperAdmin
+                || item.Resolve(item.CustomRoleId is { } id && roles.TryGetValue(id, out var role) ? role.Definition() : null)
+                    .Area(area) >= level)
             .Select(item => item.GroupId)
             .ToList();
     }

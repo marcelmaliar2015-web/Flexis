@@ -30,6 +30,11 @@ export const helpTabItems = [
     summary: "Listings, Applied, Interview, rates, and price.",
   },
   {
+    value: "calendar",
+    label: "Calendar",
+    summary: "Interviews by month, week, day or agenda; status colors, shortcuts and settings.",
+  },
+  {
     value: "logs",
     label: "Logs",
     summary: "Dated activity for pipeline, catalog, financial, and Gmail.",

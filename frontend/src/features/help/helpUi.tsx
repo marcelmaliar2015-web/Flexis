@@ -20,6 +20,7 @@ import {
   ScrollText,
   Workflow,
   type LucideIcon,
+  CalendarDays,
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
@@ -42,6 +43,7 @@ export const helpTabIcons: Record<HelpTabValue, LucideIcon> = {
   microsoft: Inbox,
   operations: Workflow,
   financial: ReceiptText,
+  calendar: CalendarDays,
   logs: ScrollText,
   mailCheck: Mail,
   problems: LifeBuoy,

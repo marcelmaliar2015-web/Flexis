@@ -13,7 +13,7 @@ import type { AccessLevel, GroupRole } from "@/shared/types/groups";
 
 /** Shared bits for Members / Administration / client settings (ADR 062 visuals). */
 
-export const roleTones: Record<GroupRole, StatusTone> = { Admin: "indigo", User: "sky", Viewer: "gray" };
+export const roleTones: Record<GroupRole, StatusTone> = { Admin: "indigo", User: "sky", Viewer: "gray", Custom: "amber" };
 export const accessTones: Record<AccessLevel, StatusTone> = { Hidden: "gray", View: "sky", Edit: "green" };
 
 /** Selected-state colors for a Hidden / View / Edit toggle button, from the shared status palette. */

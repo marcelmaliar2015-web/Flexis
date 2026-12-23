@@ -118,7 +118,7 @@ export function AccountProfile() {
               <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
                 {auth.session?.isSuperAdmin ? <StatusChip status="Super Admin" tone="violet" /> : null}
                 {auth.session?.activeGroup?.role ? (
-                  <StatusChip status={`${auth.session.activeGroup.role} · ${auth.session.activeGroup.name}`} tone="indigo" />
+                  <StatusChip status={`${auth.session.activeGroup.roleName ?? auth.session.activeGroup.role} · ${auth.session.activeGroup.name}`} tone="indigo" />
                 ) : null}
                 <Typography variant="body2" component="span" sx={{ color: "text.secondary" }}>
                   Email and roles stay as assigned.

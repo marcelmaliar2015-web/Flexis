@@ -69,3 +69,4 @@ One file per significant architecture choice. Record a decision when you introdu
 | [047](047-usage-page.md) | Usage page and per-request AI usage log |
 | [061](061-groups-roles-permissions.md) | Groups, roles, per-area permissions and Super Admin impersonation |
 | [063](063-time-to-lock-column.md) | Profile sheet "Since added" column (replaced Time to lock, Applied after posting) |
+| [066](066-tab-permissions-custom-roles.md) | Tab permissions and custom roles |

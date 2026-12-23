@@ -25,7 +25,7 @@ import {
   writeStoredAccessToken,
 } from "@/shared/auth/tokenStorage";
 import type { SignInRequest } from "@/shared/types/auth";
-import type { AccessLevel, PermissionArea, SessionDto } from "@/shared/types/groups";
+import { minAccess, tabId, type AccessLevel, type PermissionArea, type SessionDto } from "@/shared/types/groups";
 import type { UserDto } from "@/shared/types/user";
 
 type AuthContextValue = {
@@ -252,6 +252,10 @@ export type PermissionsView = {
   level: (area: PermissionArea) => AccessLevel;
   canView: (area: PermissionArea) => boolean;
   canEdit: (area: PermissionArea) => boolean;
+  /** Effective level of one tab of an area's page (ADR 066): never more than the area's. */
+  tabLevel: (area: PermissionArea, tab: string) => AccessLevel;
+  canViewTab: (area: PermissionArea, tab: string) => boolean;
+  canEditTab: (area: PermissionArea, tab: string) => boolean;
   isGroupAdmin: boolean;
   isSuperAdmin: boolean;
   isImpersonating: boolean;
@@ -262,11 +266,19 @@ export function usePermissions(): PermissionsView {
   const { session } = useAuth();
   return useMemo(() => {
     const permissions = session?.activeGroup?.permissions;
+    const tabs = session?.activeGroup?.tabPermissions;
     const level = (area: PermissionArea): AccessLevel => permissions?.[area] ?? "Hidden";
+    const tabLevel = (area: PermissionArea, tab: string): AccessLevel => {
+      const own = tabs?.[tabId(area, tab)];
+      return own ? minAccess(level(area), own) : level(area);
+    };
     return {
       level,
       canView: (area) => level(area) !== "Hidden",
       canEdit: (area) => level(area) === "Edit",
+      tabLevel,
+      canViewTab: (area, tab) => tabLevel(area, tab) !== "Hidden",
+      canEditTab: (area, tab) => tabLevel(area, tab) === "Edit",
       isGroupAdmin: session?.activeGroup?.isGroupAdmin ?? false,
       isSuperAdmin: session?.isSuperAdmin ?? false,
       isImpersonating: Boolean(session?.impersonation),

@@ -117,6 +117,7 @@ public static class DependencyInjection
         services.AddScoped<IGoogleFallbackGrantRepository, GoogleFallbackGrantRepository>();
         services.AddScoped<IMicrosoftClientCredentialStore, MicrosoftClientCredentialStore>();
         services.AddScoped<IJobCatalogRepository, JobCatalogRepository>();
+        services.AddScoped<Flexis.Application.Calendar.ICalendarSettingsRepository, CalendarSettingsRepository>();
         services.AddScoped<Flexis.Application.JobApplication.Jobright.IJobrightConnectionRepository, Flexis.Infrastructure.Persistence.Postgres.JobApplication.JobrightConnectionRepository>();
         services.AddScoped<Flexis.Application.JobApplication.Fetch.IJobFetchRepository, Flexis.Infrastructure.Persistence.Postgres.JobApplication.JobFetchRepository>();
         services.AddScoped<Flexis.Application.JobApplication.IJobListingIdentityRepository, Flexis.Infrastructure.Persistence.Postgres.JobApplication.JobListingIdentityRepository>();

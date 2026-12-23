@@ -107,7 +107,7 @@ public sealed class AccessFilter : IAsyncAuthorizationFilter
 
                 var reading = HttpMethods.IsGet(method) || HttpMethods.IsHead(method);
                 var needed = area.Level != AccessLevel.Hidden ? area.Level : reading ? AccessLevel.View : AccessLevel.Edit;
-                var level = access.Level(area.Area);
+                var level = area.Tab is null ? access.Level(area.Area) : access.TabLevel(area.Area, area.Tab);
                 if (needed == AccessLevel.View && level < AccessLevel.View)
                 {
                     level = area.ReadFrom.Select(access.Level).DefaultIfEmpty(AccessLevel.Hidden).Max();
@@ -118,7 +118,7 @@ public sealed class AccessFilter : IAsyncAuthorizationFilter
                     return null;
                 }
 
-                var name = PermissionAreaNames.Display(area.Area);
+                var name = PermissionAreaNames.Display(area.Area, area.Tab);
                 return level == AccessLevel.View
                     ? $"You have view-only access to {name}."
                     : $"You don't have access to {name}.";

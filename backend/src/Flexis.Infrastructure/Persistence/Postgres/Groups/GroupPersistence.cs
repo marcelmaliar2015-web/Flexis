@@ -27,11 +27,30 @@ internal sealed class GroupMembershipConfiguration : IEntityTypeConfiguration<Gr
         builder.ToTable("group_memberships");
         builder.HasKey(item => item.Id);
         builder.Property(item => item.Role).HasConversion<string>().HasMaxLength(16);
-        builder.Property(item => item.PermissionOverrides).HasMaxLength(500).IsRequired();
+        builder.Property(item => item.PermissionOverrides).HasMaxLength(2000).IsRequired();
         builder.HasIndex(item => new { item.GroupId, item.UserId }).IsUnique();
         builder.HasIndex(item => item.UserId);
+        builder.HasIndex(item => item.CustomRoleId);
+        // NO ACTION (checked at the end of the statement), so deleting a group can cascade to both its memberships
+        // and its roles; deleting a role still in use is refused (ADR 066).
+        builder.HasOne<GroupCustomRole>().WithMany().HasForeignKey(item => item.CustomRoleId).OnDelete(DeleteBehavior.NoAction);
         builder.HasOne<Group>().WithMany().HasForeignKey(item => item.GroupId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<User>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class GroupCustomRoleConfiguration : IEntityTypeConfiguration<GroupCustomRole>
+{
+    public void Configure(EntityTypeBuilder<GroupCustomRole> builder)
+    {
+        builder.ToTable("group_roles");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.Name).HasMaxLength(GroupCustomRole.NameMaxLength).IsRequired();
+        builder.Property(item => item.NameKey).HasMaxLength(GroupCustomRole.NameMaxLength).IsRequired();
+        builder.Property(item => item.Description).HasMaxLength(GroupCustomRole.DescriptionMaxLength).IsRequired();
+        builder.Property(item => item.Permissions).HasMaxLength(2000).IsRequired();
+        builder.HasIndex(item => new { item.GroupId, item.NameKey }).IsUnique();
+        builder.HasOne<Group>().WithMany().HasForeignKey(item => item.GroupId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -121,6 +140,22 @@ internal sealed class GroupRepository : IGroupRepository
 
     public void RemoveMembership(GroupMembership membership) => _db.GroupMemberships.Remove(membership);
 
+    public async Task<IReadOnlyList<GroupCustomRole>> ListRolesAsync(Guid groupId, CancellationToken cancellationToken) =>
+        await _db.GroupRoles.Where(role => role.GroupId == groupId).OrderBy(role => role.NameKey).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<GroupCustomRole>> ListRolesByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken) =>
+        await _db.GroupRoles.Where(role => ids.Contains(role.Id)).ToListAsync(cancellationToken);
+
+    public Task<GroupCustomRole?> GetRoleAsync(Guid groupId, Guid roleId, CancellationToken cancellationToken) =>
+        _db.GroupRoles.FirstOrDefaultAsync(role => role.GroupId == groupId && role.Id == roleId, cancellationToken);
+
+    public async Task AddRoleAsync(GroupCustomRole role, CancellationToken cancellationToken) =>
+        await _db.GroupRoles.AddAsync(role, cancellationToken);
+
+    public void RemoveRole(GroupCustomRole role) => _db.GroupRoles.Remove(role);
+
     public Task SaveChangesAsync(CancellationToken cancellationToken) => _db.SaveChangesAsync(cancellationToken);
 }
 
@@ -143,6 +178,7 @@ internal static class GroupOwnedTables
             .SelectMany(type => type.GetForeignKeys())
             .Where(key => key.PrincipalEntityType == groupType)
             .Where(key => key.DeclaringEntityType.ClrType != typeof(GroupMembership)
+                && key.DeclaringEntityType.ClrType != typeof(GroupCustomRole)
                 && key.DeclaringEntityType.ClrType != typeof(User))
             .Select(key => (key.DeclaringEntityType.GetTableName()!, key.Properties[0].GetColumnName()));
         var unkeyed = WithoutForeignKey

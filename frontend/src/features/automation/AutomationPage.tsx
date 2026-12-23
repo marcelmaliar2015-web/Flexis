@@ -6,6 +6,7 @@ import { JobFetchWorkspace, useJobFetchOverview } from "@/features/automation/fe
 import { StatusUnlockCard } from "@/features/automation/StatusUnlockCard";
 import { useAutomationRun } from "@/features/automation/useAutomationRun";
 import { PageContainer, PageHeader, PageTabs, TabPanels, type PageTab } from "@/ui/page";
+import { NoTabsAvailable, TabViewOnlyNote, useTabAccess } from "@/shared/auth/tabAccess";
 
 const automationTabs = ["sources", "pipelines", "mail", "unlock"] as const;
 type AutomationTab = (typeof automationTabs)[number];
@@ -17,17 +18,25 @@ function parseTab(raw: string | null): AutomationTab {
 /** Every scheduled trigger in one place: source fetches, pipeline update + generate, and Mail Check. */
 export function AutomationPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab = parseTab(searchParams.get("tab"));
+  const access = useTabAccess("Automation", automationTabs);
+  // A tab the member may not open (ADR 066) falls back to the first allowed one.
+  const tab = access.resolve(parseTab(searchParams.get("tab"))) ?? "sources";
   const fetchOverview = useJobFetchOverview();
   const fetching = Boolean(fetchOverview.data?.feeds.some((feed) => feed.running));
   const pipelines = useAutomationRun();
 
-  const tabs: PageTab<AutomationTab>[] = [
+  const allTabs: PageTab<AutomationTab>[] = [
     { value: "sources", label: "Sources", icon: fetching ? <BusyDot title="Fetching jobs" /> : undefined },
     { value: "pipelines", label: "Pipelines", icon: pipelines.running !== null ? <BusyDot title="Pipeline run in progress" /> : undefined },
     { value: "mail", label: "Mail Check" },
     { value: "unlock", label: "Status unlock" },
   ];
+  const tabs = allTabs.filter((item) => access.canView(item.value));
+  const label = allTabs.find((item) => item.value === tab)?.label ?? "";
+
+  if (access.allowed.length === 0) {
+    return <NoTabsAvailable area="Automation" />;
+  }
 
   return (
     <PageContainer>
@@ -52,6 +61,7 @@ export function AutomationPage() {
         }
       />
 
+      <TabViewOnlyNote area="Automation" tab={tab} label={label} />
       <TabPanels value={tab}>
         {tab === "sources" ? <JobFetchWorkspace /> : null}
         {tab === "pipelines" ? <PipelineAutomationCard /> : null}

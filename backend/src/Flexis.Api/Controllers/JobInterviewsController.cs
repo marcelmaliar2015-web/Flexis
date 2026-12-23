@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Flexis.Api.Controllers;
 
 [ApiController]
-[PermissionArea(PermissionArea.JobApplication)]
+[PermissionArea(PermissionArea.JobApplication, Tab = "interviews")]
 [Route("api/job-application/interviews")]
 public sealed class JobInterviewsController : FlexisControllerBase
 {

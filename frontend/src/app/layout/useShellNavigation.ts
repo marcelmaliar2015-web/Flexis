@@ -1,6 +1,7 @@
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import {
   BriefcaseBusiness,
+  CalendarDays,
   ChartColumn,
   CircleHelp,
   Gauge,
@@ -21,6 +22,7 @@ import {
   mailCheckSettingsQueryKey,
 } from "@/shared/api/mailCheck";
 import { getInterviews, interviewAttentionCount, interviewsQueryKey } from "@/shared/api/interviews";
+import { useTodayInterviewCount } from "@/features/calendar/useTodayInterviewCount";
 import { jobPipelineRunMutationKey } from "@/shared/api/pipeline";
 import { usePermissions } from "@/shared/auth/AuthProvider";
 import { appPaths } from "@/shared/config/paths";
@@ -37,6 +39,7 @@ const sectionDefinitions: { id: string; label: string; items: NavDefinition[] }[
     items: [
       { id: "dashboard", label: "Dashboard", path: appPaths.dashboard, icon: LayoutDashboard },
       { id: "job-application", label: "Job Application", path: appPaths.jobApplication, icon: BriefcaseBusiness, area: "JobApplication" },
+      { id: "calendar", label: "Calendar", path: appPaths.calendar, icon: CalendarDays, area: "JobApplication" },
       { id: "mail-check", label: "Mail Check", path: appPaths.mailCheck, icon: Mail, area: "MailCheck" },
       { id: "statistics", label: "Statistics", path: appPaths.statistics, icon: ChartColumn, area: "Statistics" },
     ],
@@ -117,11 +120,17 @@ export function useShellNavigation(): { sections: ShellNavSection[]; footerItems
   const permissions = usePermissions();
   const activity = useNavActivity();
   const needAction = useNeedActionCount(permissions.canView("MailCheck"));
-  const interviewAttention = useInterviewAttentionCount(permissions.canView("JobApplication"));
+  // Interviews are their own tab (ADR 066): the calendar and both badges follow it, not the whole page.
+  const interviewsVisible = permissions.canViewTab("JobApplication", "interviews");
+  const interviewAttention = useInterviewAttentionCount(interviewsVisible);
+  const interviewsToday = useTodayInterviewCount(interviewsVisible);
 
   const build = (definition: NavDefinition): ShellNavItem | null => {
     const { area, ...item } = definition;
     if (area && !permissions.canView(area)) {
+      return null;
+    }
+    if (item.id === "calendar" && !interviewsVisible) {
       return null;
     }
     const state = activity[item.id];
@@ -129,11 +138,17 @@ export function useShellNavigation(): { sections: ShellNavSection[]; footerItems
       ...item,
       busy: state?.busy ?? false,
       busyTitle: state?.busyTitle,
-      viewOnly: area ? !permissions.canEdit(area) : false,
+      viewOnly:
+        item.id === "calendar"
+          ? !permissions.canEditTab("JobApplication", "interviews")
+          : area
+            ? !permissions.canEdit(area)
+            : false,
       ...(item.id === "mail-check" && needAction > 0 ? { count: needAction, countTone: "warning" as const } : {}),
       ...(item.id === "job-application" && interviewAttention > 0
         ? { count: interviewAttention, countTone: "warning" as const }
         : {}),
+      ...(item.id === "calendar" && interviewsToday > 0 ? { count: interviewsToday, countTone: "neutral" as const } : {}),
     };
   };
 
@@ -150,6 +165,7 @@ export function useShellNavigation(): { sections: ShellNavSection[]; footerItems
 const areaLabels: Record<string, string> = {
   dashboard: "Dashboard",
   "job-application": "Job Application",
+  calendar: "Calendar",
   "mail-check": "Mail Check",
   statistics: "Statistics",
   automation: "Automation",

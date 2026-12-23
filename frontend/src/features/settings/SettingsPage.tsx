@@ -5,6 +5,7 @@ import { alpha, keyframes, useTheme } from "@mui/material/styles";
 import {
   BriefcaseBusiness,
   Building2,
+  CalendarDays,
   KeyRound,
   Mail,
   MonitorSmartphone,
@@ -17,6 +18,7 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AssistantSettings } from "@/features/assistant";
+import { CalendarSettingsTab } from "@/features/calendar/settings/CalendarSettingsTab";
 import { JobApplicationSettingsTab } from "@/features/jobApplication/JobApplicationSettingsTab";
 import { MailCheckSettingsTab } from "@/features/mailCheck/MailCheckSettingsTab";
 import { ApiKeysSettingsTab } from "@/features/aiKeys/ApiKeysSettingsTab";
@@ -33,6 +35,7 @@ import { cssTransition, reducedMotionQuery } from "@/ui/motion";
 
 export type SettingsTabId =
   | "account"
+  | "calendar"
   | "api-keys"
   | "assistant"
   | "job-application"
@@ -45,6 +48,7 @@ export type SettingsTabId =
 const settingsTabIds: SettingsTabId[] = [
   "account",
   "devices",
+  "calendar",
   "group",
   "members",
   "api-keys",
@@ -64,6 +68,7 @@ function tabAllowed(tab: SettingsTabId, permissions: PermissionsView, hasGroup: 
     case "assistant":
       return hasGroup && permissions.canView("Integrations");
     case "job-application":
+    case "calendar":
       return hasGroup && permissions.canView("JobApplication");
     case "mail-check":
       return hasGroup && permissions.canView("MailCheck");
@@ -95,6 +100,12 @@ const sections: Record<SettingsTabId, SectionMeta> = {
     icon: MonitorSmartphone,
     scope: "personal",
     description: () => "Flexis Desktop devices that get your alerts.",
+  },
+  calendar: {
+    label: "Calendar",
+    icon: CalendarDays,
+    scope: "personal",
+    description: () => "How your interview calendar looks: views, hours, theme and what it shows. Only for you.",
   },
   group: {
     label: "Group",
@@ -165,6 +176,7 @@ const panelEnter = keyframes`
 
 const initialVisited: Record<SettingsTabId, boolean> = {
   account: true,
+  calendar: false,
   "api-keys": false,
   assistant: false,
   "job-application": false,
@@ -291,6 +303,7 @@ export function SettingsPage() {
         <Box sx={{ minWidth: 0, maxWidth: 1040 }}>
           {panel("account", <AccountProfile />)}
           {panel("devices", <DesktopDevicesSettings />)}
+          {panel("calendar", <CalendarSettingsTab />)}
           {panel("group", <GroupSettingsTab />)}
           {panel("members", <MembersSettings />)}
           {panel("api-keys", <ApiKeysSettingsTab />)}

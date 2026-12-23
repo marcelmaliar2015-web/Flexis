@@ -21,6 +21,7 @@ public sealed class AutomationController : FlexisControllerBase
         return automation.GetAsync(CurrentGroupId(), cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.Automation, Tab = "pipelines")]
     [HttpPut("pipelines/{pipelineId:guid}")]
     public Task<AutomationPipelinesDto> SavePipeline(
         Guid pipelineId,
@@ -31,6 +32,7 @@ public sealed class AutomationController : FlexisControllerBase
         return automation.SaveAsync(CurrentGroupId(), pipelineId, request, cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.Automation, Tab = "pipelines")]
     [HttpPost("pipelines/run")]
     public Task<AutomationPipelinesDto> Run(
         [FromBody] AutomationRunRequest request,
@@ -40,6 +42,7 @@ public sealed class AutomationController : FlexisControllerBase
         return automation.RequestRunAsync(CurrentGroupId(), request, cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.Automation, Tab = "unlock")]
     [HttpGet("status-unlocks")]
     public Task<ProfileStatusUnlocksDto> ListStatusUnlocks(
         [FromServices] ProfileStatusUnlockService unlocks,
@@ -48,6 +51,7 @@ public sealed class AutomationController : FlexisControllerBase
         return unlocks.ListAsync(CurrentGroupId(), cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.Automation, Tab = "unlock")]
     [HttpPost("status-unlocks")]
     public Task<ProfileStatusUnlocksDto> CreateStatusUnlock(
         [FromBody] ProfileStatusUnlockCreateRequest request,
@@ -57,6 +61,7 @@ public sealed class AutomationController : FlexisControllerBase
         return unlocks.CreateAsync(CurrentGroupId(), request, cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.Automation, Tab = "unlock")]
     [HttpPost("status-unlocks/{id:guid}/end")]
     public Task<ProfileStatusUnlocksDto> EndStatusUnlock(
         Guid id,
@@ -66,6 +71,7 @@ public sealed class AutomationController : FlexisControllerBase
         return unlocks.EndAsync(CurrentGroupId(), id, cancellationToken);
     }
 
+    [PermissionArea(PermissionArea.Automation, Tab = "unlock")]
     [HttpPost("status-unlocks/{id:guid}/extend")]
     public Task<ProfileStatusUnlocksDto> ExtendStatusUnlock(
         Guid id,

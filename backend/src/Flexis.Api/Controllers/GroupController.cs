@@ -8,8 +8,8 @@ using Microsoft.AspNetCore.Mvc;
 namespace Flexis.Api.Controllers;
 
 /// <summary>
-/// The active group (ADR 061): its settings, and for its Admins the members, their roles, per-area permissions and
-/// desktop devices.
+/// The active group (ADR 061): its settings, and for its Admins the members, their roles, per-area and per-tab
+/// permissions, custom roles (ADR 066) and desktop devices.
 /// </summary>
 [ApiController]
 [GroupAdmin]
@@ -78,6 +78,59 @@ public sealed class GroupController : FlexisControllerBase
         await _members.RemoveAsync(CurrentGroupId(), userId, cancellationToken);
         return NoContent();
     }
+
+    // ---- Roles (ADR 066) --------------------------------------------------------------------------------------------
+
+    /// <summary>Areas and their tabs, for permission editors. Any member may read it (it holds no group data).</summary>
+    [GroupScoped]
+    [HttpGet("permission-catalog")]
+    public PermissionCatalogDto PermissionCatalog() => GroupRolesService.Catalog();
+
+    /// <summary>Built-in roles (read-only) and the group's custom roles, with member counts.</summary>
+    [HttpGet("roles")]
+    public Task<IReadOnlyList<GroupRoleDto>> ListRoles([FromServices] GroupRolesService roles, CancellationToken cancellationToken)
+    {
+        return roles.ListAsync(CurrentGroupId(), cancellationToken);
+    }
+
+    [NotWhileImpersonating]
+    [HttpPost("roles")]
+    public Task<GroupRoleDto> CreateRole(
+        [FromBody] SaveGroupRoleRequest request,
+        [FromServices] GroupRolesService roles,
+        CancellationToken cancellationToken)
+    {
+        return roles.CreateAsync(CurrentGroupId(), request, cancellationToken);
+    }
+
+    [NotWhileImpersonating]
+    [HttpPut("roles/{roleId:guid}")]
+    public Task<GroupRoleDto> UpdateRole(
+        Guid roleId,
+        [FromBody] SaveGroupRoleRequest request,
+        [FromServices] GroupRolesService roles,
+        CancellationToken cancellationToken)
+    {
+        return roles.UpdateAsync(CurrentGroupId(), roleId, request, cancellationToken);
+    }
+
+    /// <summary>
+    /// Deletes a custom role. While members have it, <paramref name="reassignTo"/> ("User", "Viewer" or a custom role
+    /// id) says where they move; without it the request is refused (409).
+    /// </summary>
+    [NotWhileImpersonating]
+    [HttpDelete("roles/{roleId:guid}")]
+    public async Task<IActionResult> DeleteRole(
+        Guid roleId,
+        [FromQuery] string? reassignTo,
+        [FromServices] GroupRolesService roles,
+        CancellationToken cancellationToken)
+    {
+        await roles.DeleteAsync(CurrentGroupId(), roleId, reassignTo, cancellationToken);
+        return NoContent();
+    }
+
+    // ---- Devices ----------------------------------------------------------------------------------------------------
 
     [HttpGet("members/{userId:guid}/devices")]
     public async Task<IReadOnlyList<DesktopDeviceDto>> MemberDevices(

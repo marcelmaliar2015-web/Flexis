@@ -1,4 +1,6 @@
 import Alert from "@mui/material/Alert";
+import { usePermissions } from "@/shared/auth/AuthProvider";
+import { AreaUnavailable } from "@/shared/auth/AreaGate";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import InputAdornment from "@mui/material/InputAdornment";
@@ -50,7 +52,17 @@ const backLink = (
   </Link>
 );
 
+/** Part of the Profiles tab: hidden with it (ADR 066). */
 export function JobApplicationProfilePage() {
+  const canView = usePermissions().canViewTab("JobApplication", "profiles");
+  if (!canView) {
+    return <AreaUnavailable label="This page" detail="It belongs to a Job Application tab you don't have access to." />;
+  }
+
+  return <JobApplicationProfilePageContent />;
+}
+
+function JobApplicationProfilePageContent() {
   const { entryId } = useParams<{ entryId: string }>();
   const queryClient = useQueryClient();
   const connectionQuery = useQuery({
