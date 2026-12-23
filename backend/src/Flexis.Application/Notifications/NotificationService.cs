@@ -5,6 +5,7 @@ using Flexis.Application.Ai;
 using Flexis.Application.Automation;
 using Flexis.Application.Google;
 using Flexis.Application.JobApplication;
+using Flexis.Application.JobApplication.Fetch;
 using Flexis.Application.JobApplication.Jobright;
 using Flexis.Application.MailCheck;
 using Flexis.Domain.JobApplication;
@@ -26,7 +27,7 @@ public sealed class NotificationService
         ("interviews", "Interviews", "Interviews scheduled by mail, upcoming interviews, and past ones without an outcome"),
         ("mail", "Mail Check", "Mail that needs your action, and Mail Check problems"),
         ("ai", "AI usage", "API keys that reached or are close to their daily spend limit"),
-        ("jobright", "jobright", "Expired session and failed fetches"),
+        ("jobright", "Job fetch", "Expired jobright session and failed feed runs"),
         ("automation", "Automation", "Failed pipeline runs"),
         ("resume", "Resume generation", "Finished resume runs and failed resumes"),
         ("integrations", "Connections", "Google not set up, not connected, or rate limited"),
@@ -44,7 +45,8 @@ public sealed class NotificationService
     private readonly IMailConnectionRepository _mailConnections;
     private readonly MailCheckService _mailCheck;
     private readonly AiApiKeyService _aiKeys;
-    private readonly JobrightService _jobright;
+    private readonly JobrightAccountService _jobright;
+    private readonly JobFetchService _fetch;
     private readonly PipelineAutomationService _automation;
     private readonly JobResumeRunRegistry _resumeRuns;
     private readonly GoogleConnectionService _google;
@@ -58,7 +60,8 @@ public sealed class NotificationService
         IMailConnectionRepository mailConnections,
         MailCheckService mailCheck,
         AiApiKeyService aiKeys,
-        JobrightService jobright,
+        JobrightAccountService jobright,
+        JobFetchService fetch,
         PipelineAutomationService automation,
         JobResumeRunRegistry resumeRuns,
         GoogleConnectionService google,
@@ -72,6 +75,7 @@ public sealed class NotificationService
         _mailCheck = mailCheck;
         _aiKeys = aiKeys;
         _jobright = jobright;
+        _fetch = fetch;
         _automation = automation;
         _resumeRuns = resumeRuns;
         _google = google;
@@ -436,35 +440,41 @@ public sealed class NotificationService
 
     private async Task JobrightAsync(Guid userId, List<Draft> drafts, CancellationToken cancellationToken)
     {
-        var status = await _jobright.GetAsync(userId, cancellationToken);
-        const string link = "/job-application?tab=sources";
-        if (status.HasSession && string.Equals(status.SessionState, "expired", StringComparison.OrdinalIgnoreCase))
+        const string link = "/automation?tab=sources";
+        var account = await _jobright.GetAsync(userId, cancellationToken);
+        var feeds = await _fetch.ListFeedsAsync(userId, cancellationToken);
+        var usesJobright = feeds.Any(feed => feed.Engines.Any(engine => engine.Enabled && engine.Engine == FetchEngines.Jobright));
+        if (usesJobright && account.HasSession && string.Equals(account.SessionState, "expired", StringComparison.OrdinalIgnoreCase))
         {
             drafts.Add(new Draft(
                 "jobright-session",
-                Stamp(status.SessionCheckedAt),
+                Stamp(account.SessionCheckedAt),
                 "jobright",
                 "critical",
                 "jobright session expired",
-                "Scheduled fetches stop until you paste a fresh jobright session on Job Application → Sources.",
-                status.SessionCheckedAt ?? DateTimeOffset.UtcNow,
-                "/job-application?tab=sources",
+                "The jobright engine stops until you paste a fresh session on Automation → Sources → Engines.",
+                account.SessionCheckedAt ?? DateTimeOffset.UtcNow,
+                link,
                 "Fix session"));
         }
-        else if (status.LastRun is { } run
-            && status.Running is null
-            && (run.Status == "failed" || run.Status == "partial"))
+
+        foreach (var feed in feeds)
         {
-            drafts.Add(new Draft(
-                "jobright-run",
-                Stamp(run.At),
-                "jobright",
-                run.Status == "failed" ? "warning" : "info",
-                run.Status == "failed" ? "jobright fetch failed" : "jobright fetch stopped early",
-                run.Message,
-                run.At,
-                link,
-                "View fetches"));
+            if (feed.LastRun is { } run
+                && feed.Running is null
+                && (run.Status == "failed" || run.Status == "partial"))
+            {
+                drafts.Add(new Draft(
+                    $"jobright-run:{feed.Id:N}",
+                    Stamp(run.At),
+                    "jobright",
+                    run.Status == "failed" ? "warning" : "info",
+                    run.Status == "failed" ? $"{feed.Name}: fetch failed" : $"{feed.Name}: some engines stopped early",
+                    run.Message,
+                    run.At,
+                    link,
+                    "View feeds"));
+            }
         }
     }
 

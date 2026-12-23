@@ -162,7 +162,7 @@ export function HelpUsingTab({ onOpenTab }: HelpUsingTabProps) {
               <TableRow>
                 <TableCell align="left">Sources</TableCell>
                 <TableCell align="left">
-                  Source sheets and their location tabs, plus the jobright session and filters.
+                  Source sheets and their location tabs. Job fetching is set up on Automation → Sources.
                 </TableCell>
               </TableRow>
               <TableRow>
@@ -246,7 +246,7 @@ export function HelpUsingTab({ onOpenTab }: HelpUsingTabProps) {
             <ListItemText primary="Applications" secondary="Which Applied rows a mail confirmed, and how long rows took from Added to Applied." />
           </ListItem>
           <ListItem disableGutters>
-            <ListItemText primary="jobright" secondary="Fetch runs, jobs added over time, what happened to the jobs read, and run outcomes." />
+            <ListItemText primary="Job fetch" secondary="Feed runs (with the feed name), jobs added over time, what happened to the jobs read, and run outcomes. Previews are not counted." />
           </ListItem>
           <ListItem disableGutters>
             <ListItemText primary="Mail Check" secondary="Mail labels over time and by mailbox." />
@@ -263,7 +263,7 @@ export function HelpUsingTab({ onOpenTab }: HelpUsingTabProps) {
         </Typography>
         <List disablePadding>
           <ListItem disableGutters>
-            <ListItemText primary="Sources" secondary="When and where jobright fetches new jobs, how many per fetch, Fetch now, live progress, and recent fetches." />
+            <ListItemText primary="Sources" secondary="Job fetch feeds (target tab, search preset, ordered engines, new jobs per run, schedule), Run now and Preview, live progress per engine, search presets, engines and connections (jobright session, company directory), and run history." />
           </ListItem>
           <ListItem disableGutters>
             <ListItemText
@@ -373,7 +373,7 @@ export function HelpUsingTab({ onOpenTab }: HelpUsingTabProps) {
       <HelpSection title="Notifications">
         <Typography variant="body2">
           The bell in the top bar collects everything worth acting on: interview suggestions and reminders,
-          Need action mail, Mail Check or AI key problems, jobright, pipeline and resume runs, Google
+          Need action mail, Mail Check or AI key problems, the jobright session and failed feed runs, pipeline and resume runs, Google
           connection, and unlocked Status columns. The badge turns red when something stops Flexis from working.
         </Typography>
         <List disablePadding>
@@ -396,7 +396,7 @@ export function HelpUsingTab({ onOpenTab }: HelpUsingTabProps) {
           </Link>{" "}
           under Insights. It counts every AI request Flexis sends with the group&apos;s API keys (Mail Check,
           Resume generation, and the AI assistant): tokens, requests, and the estimated cost at list prices.
-          Your provider&apos;s invoice is the final word. Google, Microsoft, and jobright calls are not metered.
+          Your provider&apos;s invoice is the final word. Google, Microsoft, and job fetch engine calls are not metered.
         </Typography>
         <List disablePadding>
           <ListItem disableGutters>

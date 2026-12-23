@@ -2,9 +2,10 @@ using System.Text.Json;
 using Flexis.Application.Google;
 using Flexis.Domain.JobApplication;
 
-namespace Flexis.Application.JobApplication.Jobright;
+namespace Flexis.Application.JobApplication.Fetch;
 
-public sealed record JobrightFetchRunDto(
+public sealed record FetchStatisticsRunDto(
+    string FeedName,
     DateTimeOffset StartedAt,
     DateTimeOffset FinishedAt,
     string Trigger,
@@ -16,8 +17,8 @@ public sealed record JobrightFetchRunDto(
     IReadOnlyDictionary<string, int> Reasons,
     string Message);
 
-/// <summary>A jobright listing on a profile main tab (a row whose JD has jobright's "Posted:" line).</summary>
-public sealed record JobrightListingStatDto(
+/// <summary>A fetched listing on a profile main tab (a row whose JD has the "Posted:" fact line).</summary>
+public sealed record FetchListingStatDto(
     Guid ProfileId,
     string ProfileTitle,
     DateTimeOffset PostedAt,
@@ -25,36 +26,39 @@ public sealed record JobrightListingStatDto(
     bool Applied,
     DateTimeOffset? AppliedAt);
 
-public sealed record JobrightStatisticsDto(
-    IReadOnlyList<JobrightFetchRunDto> Runs,
-    IReadOnlyList<JobrightListingStatDto> Listings);
+public sealed record FetchStatisticsDto(
+    IReadOnlyList<FetchStatisticsRunDto> Runs,
+    IReadOnlyList<FetchListingStatDto> Listings);
 
-/// <summary>Statistics → jobright: fetch-run history plus how the jobright listings on profile sheets did.</summary>
-public sealed class JobrightStatisticsService
+/// <summary>Statistics → Job fetch: fetch-run history plus how fetched listings on profile sheets did.</summary>
+public sealed class FetchStatisticsService
 {
     private static readonly TimeSpan History = TimeSpan.FromDays(366);
 
-    private readonly IJobrightConnectionRepository _connections;
+    private readonly IJobFetchRepository _fetch;
     private readonly IJobCatalogRepository _catalog;
     private readonly JobListingProjectionService _projections;
     private readonly IJobListingStatusRepository _statuses;
 
-    public JobrightStatisticsService(
-        IJobrightConnectionRepository connections,
+    public FetchStatisticsService(
+        IJobFetchRepository fetch,
         IJobCatalogRepository catalog,
         JobListingProjectionService projections,
         IJobListingStatusRepository statuses)
     {
-        _connections = connections;
+        _fetch = fetch;
         _catalog = catalog;
         _projections = projections;
         _statuses = statuses;
     }
 
-    public async Task<JobrightStatisticsDto> GetAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task<FetchStatisticsDto> GetAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var runs = (await _connections.ListFetchRunsAsync(userId, DateTimeOffset.UtcNow - History, cancellationToken))
-            .Select(run => new JobrightFetchRunDto(
+        var runs = (await _fetch.ListRunsAsync(userId, null, DateTimeOffset.UtcNow - History, 5000, cancellationToken))
+            .Where(run => !run.IsPreview)
+            .OrderBy(run => run.FinishedAt)
+            .Select(run => new FetchStatisticsRunDto(
+                run.FeedName,
                 run.StartedAt,
                 run.FinishedAt,
                 run.Trigger,
@@ -73,7 +77,7 @@ public sealed class JobrightStatisticsService
             .GroupBy(item => (item.ProfileId, item.ListingKey))
             .ToDictionary(group => group.Key, group => group.Min(item => item.OccurredAt));
         var profiles = await _catalog.ListAsync(userId, JobCatalogKind.Profile, cancellationToken);
-        var listings = new List<JobrightListingStatDto>();
+        var listings = new List<FetchListingStatDto>();
         foreach (var profile in profiles)
         {
             var rows = await _projections.ListProfileMainAsync(userId, profile.Id, cancellationToken);
@@ -91,11 +95,11 @@ public sealed class JobrightStatisticsService
                     && appliedAt.TryGetValue((profile.Id, JobFinancialRules.ListingKey(listing)), out var value)
                     ? value
                     : null;
-                listings.Add(new JobrightListingStatDto(profile.Id, profile.Title, posted, status, applied, at));
+                listings.Add(new FetchListingStatDto(profile.Id, profile.Title, posted, status, applied, at));
             }
         }
 
-        return new JobrightStatisticsDto(runs, listings);
+        return new FetchStatisticsDto(runs, listings);
     }
 
     private static IReadOnlyDictionary<string, int> ParseReasons(string json)

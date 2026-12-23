@@ -96,6 +96,13 @@ public static class DependencyInjection
         services.AddHttpClient<OpenAiClient>();
         services.AddHttpClient<ClaudeClient>();
         services.AddHttpClient<Flexis.Application.JobApplication.Jobright.IJobrightGateway, Flexis.Infrastructure.Jobright.JobrightClient>();
+        services.AddHttpClient<Flexis.Application.JobApplication.Fetch.IHimalayasGateway, Flexis.Infrastructure.JobBoards.HimalayasClient>();
+        services.AddHttpClient<Flexis.Infrastructure.JobBoards.GreenhouseClient>();
+        services.AddHttpClient<Flexis.Infrastructure.JobBoards.LeverClient>();
+        services.AddHttpClient<Flexis.Infrastructure.JobBoards.AshbyClient>();
+        services.AddTransient<Flexis.Application.JobApplication.Fetch.IJobBoardGateway>(provider => provider.GetRequiredService<Flexis.Infrastructure.JobBoards.GreenhouseClient>());
+        services.AddTransient<Flexis.Application.JobApplication.Fetch.IJobBoardGateway>(provider => provider.GetRequiredService<Flexis.Infrastructure.JobBoards.LeverClient>());
+        services.AddTransient<Flexis.Application.JobApplication.Fetch.IJobBoardGateway>(provider => provider.GetRequiredService<Flexis.Infrastructure.JobBoards.AshbyClient>());
         services.AddTransient<IMailClassifierGateway>(provider => provider.GetRequiredService<OpenAiClient>());
         services.AddTransient<IMailClassifierGateway>(provider => provider.GetRequiredService<ClaudeClient>());
         services.AddTransient<IAiJsonGateway>(provider => provider.GetRequiredService<OpenAiClient>());
@@ -111,6 +118,7 @@ public static class DependencyInjection
         services.AddScoped<IMicrosoftClientCredentialStore, MicrosoftClientCredentialStore>();
         services.AddScoped<IJobCatalogRepository, JobCatalogRepository>();
         services.AddScoped<Flexis.Application.JobApplication.Jobright.IJobrightConnectionRepository, Flexis.Infrastructure.Persistence.Postgres.JobApplication.JobrightConnectionRepository>();
+        services.AddScoped<Flexis.Application.JobApplication.Fetch.IJobFetchRepository, Flexis.Infrastructure.Persistence.Postgres.JobApplication.JobFetchRepository>();
         services.AddScoped<Flexis.Application.JobApplication.IJobListingIdentityRepository, Flexis.Infrastructure.Persistence.Postgres.JobApplication.JobListingIdentityRepository>();
         services.AddScoped<Flexis.Application.JobApplication.IJobInterviewRepository, Flexis.Infrastructure.Persistence.Postgres.JobApplication.JobInterviewRepository>();
         services.AddScoped<Flexis.Application.Notifications.IUserNotificationRepository, Flexis.Infrastructure.Persistence.Postgres.UserNotificationRepository>();
@@ -152,7 +160,7 @@ public static class DependencyInjection
         if (workersEnabled)
         {
             services.AddHostedService<MailCheckAutoCheckWorker>();
-            services.AddHostedService<Flexis.Infrastructure.Jobright.JobrightFetchWorker>();
+            services.AddHostedService<Flexis.Infrastructure.JobBoards.JobFetchWorker>();
             services.AddHostedService<Flexis.Infrastructure.Automation.PipelineAutomationWorker>();
             services.AddHostedService<Flexis.Infrastructure.Automation.ProfileSheetLayoutWorker>();
             services.AddHostedService<Flexis.Infrastructure.Automation.ApplicationTrackingWorker>();

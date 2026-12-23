@@ -112,12 +112,12 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
                 <TableRow>
                   <TableCell align="left">Statistics</TableCell>
                   <TableCell align="left">
-                    Overview, Trends, Applications, jobright, and Mail Check tabs, with one profile
+                    Overview, Trends, Applications, Job fetch, and Mail Check tabs, with one profile
                     filter for the page.
                   </TableCell>
                   <TableCell align="left">
-                    Follow applied, interviews, and price over time, mail confirmations, and jobright
-                    fetches.
+                    Follow applied, interviews, and price over time, mail confirmations, and job
+                    fetch runs.
                   </TableCell>
                   <TableCell align="left">
                     <Link component={RouterLink} to={appPaths.statistics}>
@@ -128,7 +128,7 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
                 <TableRow>
                   <TableCell align="left">Automation</TableCell>
                   <TableCell align="left">
-                    Sources (jobright fetch schedule), Pipelines (automatic Update and resumes), Mail
+                    Sources (job fetch feeds, presets and engines), Pipelines (automatic Update and resumes), Mail
                     Check (auto check), and Status unlock. Everything runs on the server.
                   </TableCell>
                   <TableCell align="left">
@@ -217,7 +217,7 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
             <ListItem disableGutters>
               <ListItemText
                 primary="Notifications (bell)"
-                secondary="Far right of the top bar, after the clock. The badge counts unread items and turns red when something stops Flexis from working. It lists: interviews suggested from Scheduled mail, interviews whose time passed without an outcome, interviews starting within 24 hours, mail on Mail Check → Need action (same live list as the tab: once you relabel or delete what you handled, it drops out), Mail Check problems or a missing Mail Check AI key, AI keys at 80% or 100% of their daily limit, an expired jobright session or failed fetch, a failed pipeline run, resume runs finished in the last 24 hours, Google not set up / not connected / rate limited, and Status columns that are unlocked. Each item opens the page that fixes it. Mark read or dismiss (x); an item comes back as unread only when it changes, for example a new day at the AI limit. The panel's settings mute whole kinds (red problems still show) and can turn on desktop alerts in this browser. Checked every minute."
+                secondary="Far right of the top bar, after the clock. The badge counts unread items and turns red when something stops Flexis from working. It lists: interviews suggested from Scheduled mail, interviews whose time passed without an outcome, interviews starting within 24 hours, mail on Mail Check → Need action (same live list as the tab: once you relabel or delete what you handled, it drops out), Mail Check problems or a missing Mail Check AI key, AI keys at 80% or 100% of their daily limit, an expired jobright session or a failed feed run, a failed pipeline run, resume runs finished in the last 24 hours, Google not set up / not connected / rate limited, and Status columns that are unlocked. Each item opens the page that fixes it. Mark read or dismiss (x); an item comes back as unread only when it changes, for example a new day at the AI limit. The panel's settings mute whole kinds (red problems still show) and can turn on desktop alerts in this browser. Checked every minute."
               />
             </ListItem>
 
@@ -330,7 +330,7 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
                 <TableRow>
                   <TableCell align="left">Sources</TableCell>
                   <TableCell align="left">
-                    Source workbooks and their location tabs, plus the jobright session and filters.
+                    Source workbooks and their location tabs. Job fetching is set up on Automation → Sources.
                   </TableCell>
                   <TableCell align="left">
                     <Button variant="text" onClick={() => onOpenTab("operations")}>

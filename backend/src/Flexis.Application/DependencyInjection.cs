@@ -41,7 +41,7 @@ public static class DependencyInjection
         services.AddScoped<JobStatusTrackingService>();
         services.AddScoped<ProfileSinceAddedService>();
         services.AddScoped<JobListingIdentityService>();
-        services.AddScoped<Flexis.Application.JobApplication.Jobright.JobrightStatisticsService>();
+        services.AddScoped<Flexis.Application.JobApplication.Fetch.FetchStatisticsService>();
         services.AddScoped<JobApplicationTrackerService>();
         services.AddScoped<Flexis.Application.MailCheck.MailJobDetailsService>();
         services.AddScoped<Flexis.Application.MailCheck.MailBodyReader>();
@@ -51,8 +51,11 @@ public static class DependencyInjection
         services.AddScoped<Flexis.Application.Desktop.DesktopService>();
         services.AddSingleton<Flexis.Application.Automation.AutomationRunRegistry>();
         services.AddScoped<Flexis.Application.Automation.PipelineAutomationService>();
-        services.AddSingleton<Flexis.Application.JobApplication.Jobright.JobrightRunRegistry>();
-        services.AddScoped<Flexis.Application.JobApplication.Jobright.JobrightService>();
+        services.AddSingleton<Flexis.Application.JobApplication.Fetch.FetchRunRegistry>();
+        services.AddScoped<Flexis.Application.JobApplication.Jobright.JobrightAccountService>();
+        services.AddScoped<Flexis.Application.JobApplication.Fetch.Engines.JobrightEngine>();
+        services.AddScoped<Flexis.Application.JobApplication.Fetch.Engines.HimalayasEngine>();
+        services.AddScoped<Flexis.Application.JobApplication.Fetch.JobFetchService>();
         services.AddScoped<JobListingProjectionService>();
         services.AddScoped<JobListingSearchService>();
         services.AddScoped<JobApplicationLogService>();

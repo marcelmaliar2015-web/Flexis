@@ -5,12 +5,12 @@ import { BarChart3, Briefcase, LineChart, Mail, RotateCw, Zap } from "lucide-rea
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { StatisticsApplicationsTab } from "@/features/statistics/StatisticsApplicationsTab";
-import { StatisticsJobrightTab } from "@/features/statistics/StatisticsJobrightTab";
+import { StatisticsJobFetchTab } from "@/features/statistics/StatisticsJobFetchTab";
 import { StatisticsMailCheckTab } from "@/features/statistics/StatisticsMailCheckTab";
 import { StatisticsOverviewTab } from "@/features/statistics/StatisticsOverviewTab";
 import { StatisticsTrendsTab } from "@/features/statistics/StatisticsTrendsTab";
 import { getJobStatisticsBoard, jobStatisticsQueryKey } from "@/shared/api/financial";
-import { jobrightStatisticsQueryKey } from "@/shared/api/jobrightStatistics";
+import { jobFetchStatisticsQueryKey } from "@/shared/api/jobFetch";
 import { PageContainer, PageHeader, PageStagger, PageTabs, SegmentedControl, TabPanels, type PageTab } from "@/ui/page";
 
 const applicationsRootQueryKey = ["job-applications"] as const;
@@ -21,7 +21,7 @@ const tabs: PageTab<StatisticsTab>[] = [
   { value: "overview", label: "Overview", icon: <BarChart3 size={16} /> },
   { value: "trends", label: "Trends", icon: <LineChart size={16} /> },
   { value: "applications", label: "Applications", icon: <Briefcase size={16} /> },
-  { value: "jobright", label: "jobright", icon: <Zap size={16} /> },
+  { value: "jobright", label: "Job fetch", icon: <Zap size={16} /> },
   { value: "mail-check", label: "Mail Check", icon: <Mail size={16} /> },
 ];
 
@@ -29,7 +29,7 @@ function parseTab(raw: string | null): StatisticsTab {
   return tabs.find((tab) => tab.value === raw)?.value ?? "overview";
 }
 
-/** Statistics: today's numbers, trends over time, application confirmation, and jobright fetch history. */
+/** Statistics: today's numbers, trends over time, application confirmation, and job fetch history. */
 export function StatisticsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = parseTab(searchParams.get("tab"));
@@ -39,12 +39,12 @@ export function StatisticsPage() {
   const profiles = boardQuery.data?.profiles ?? [];
   const fetching =
     useIsFetching({ queryKey: jobStatisticsQueryKey })
-    + useIsFetching({ queryKey: jobrightStatisticsQueryKey })
+    + useIsFetching({ queryKey: jobFetchStatisticsQueryKey })
     + useIsFetching({ queryKey: applicationsRootQueryKey });
 
   function refresh() {
     void queryClient.invalidateQueries({ queryKey: jobStatisticsQueryKey });
-    void queryClient.invalidateQueries({ queryKey: jobrightStatisticsQueryKey });
+    void queryClient.invalidateQueries({ queryKey: jobFetchStatisticsQueryKey });
     void queryClient.invalidateQueries({ queryKey: applicationsRootQueryKey });
     void queryClient.invalidateQueries({ queryKey: ["mail-check", "insights"] });
     void queryClient.invalidateQueries({ queryKey: ["mail-check", "messages"] });
@@ -71,7 +71,7 @@ export function StatisticsPage() {
         <PageHeader
           overline="Insights"
           title="Statistics"
-          description="Today's numbers, trends over time, mail confirmations and jobright fetches."
+          description="Today's numbers, trends over time, mail confirmations and job fetches."
           actions={
             <Button variant="outlined" size="small" onClick={refresh} loading={fetching > 0} loadingPosition="start" startIcon={<RotateCw size={15} />}>
               Refresh
@@ -97,7 +97,7 @@ export function StatisticsPage() {
             {tab === "overview" ? <StatisticsOverviewTab board={boardQuery} profileId={profileId} /> : null}
             {tab === "trends" ? <StatisticsTrendsTab board={boardQuery} profileId={profileId} /> : null}
             {tab === "applications" ? <StatisticsApplicationsTab profileId={profileId} /> : null}
-            {tab === "jobright" ? <StatisticsJobrightTab profileId={profileId} /> : null}
+            {tab === "jobright" ? <StatisticsJobFetchTab profileId={profileId} /> : null}
             {tab === "mail-check" ? <StatisticsMailCheckTab /> : null}
           </TabPanels>
         </Box>

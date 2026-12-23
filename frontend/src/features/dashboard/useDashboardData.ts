@@ -5,7 +5,7 @@ import { getJobFinancialBoard, jobFinancialQueryKey } from "@/shared/api/financi
 import { getGoogleConnection, googleConnectionQueryKey } from "@/shared/api/google";
 import { getHealthStatus, healthQueryKey } from "@/shared/api/health";
 import { jobApplicationLogsQueryKey, listJobApplicationLogs } from "@/shared/api/jobApplicationLogs";
-import { getJobright, jobrightQueryKey } from "@/shared/api/jobright";
+import { getJobrightAccount, listFetchFeeds } from "@/shared/api/jobFetch";
 import {
   getMailCheckNeedAction,
   getMailCheckSettings,
@@ -18,6 +18,7 @@ import { getUsageSummary, usageRootQueryKey } from "@/shared/api/usage";
 import { useAuth, usePermissions } from "@/shared/auth/AuthProvider";
 import type { JobApplicationLogQuery } from "@/shared/types/jobApplication";
 import type { UsageQuery } from "@/shared/types/usage";
+import type { JobFetchStatus } from "@/features/dashboard/dashboardStats";
 
 const recentLogsQuery: JobApplicationLogQuery = { page: 1, pageSize: 8 };
 
@@ -61,11 +62,15 @@ export function useDashboardData(timeZone: string) {
     // Mail matching makes this the heaviest call on the page; a minute-old copy is fine for an overview.
     staleTime: 60_000,
   });
-  const jobright = useQuery({
-    queryKey: jobrightQueryKey,
-    queryFn: getJobright,
-    enabled: can.jobApplication,
-    refetchInterval: (query) => (query.state.data?.running ? 2_000 : 60_000),
+  // Feeds + jobright account only: the full overview seeds presets, which the dashboard should not do.
+  const jobFetch = useQuery({
+    queryKey: ["job-fetch", "dashboard"],
+    queryFn: async (): Promise<JobFetchStatus> => {
+      const [feeds, jobright] = await Promise.all([listFetchFeeds(), getJobrightAccount()]);
+      return { feeds, jobright };
+    },
+    enabled: can.automation || can.jobApplication,
+    refetchInterval: (query) => (query.state.data?.feeds.some((feed) => feed.running) ? 3_000 : 60_000),
   });
   const automation = useQuery({
     queryKey: automationPipelinesQueryKey,
@@ -105,7 +110,7 @@ export function useDashboardData(timeZone: string) {
     pipeline,
     financial,
     applications,
-    jobright,
+    jobFetch,
     automation,
     resumeRuns,
     mail,

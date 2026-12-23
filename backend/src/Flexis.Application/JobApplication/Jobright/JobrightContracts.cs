@@ -2,55 +2,6 @@ using Flexis.Domain.JobApplication;
 
 namespace Flexis.Application.JobApplication.Jobright;
 
-public sealed record JobrightStatusDto(
-    bool HasSession,
-    string SessionState,
-    DateTimeOffset? SessionCheckedAt,
-    string FilterName,
-    Guid? SourceId,
-    int? LocationSheetId,
-    string LocationName,
-    int MaxNewJobs,
-    int MaxNewJobsLimit,
-    int IntervalHours,
-    IReadOnlyList<int> IntervalOptions,
-    DateTimeOffset? NextRunAt,
-    JobrightLastRunDto? LastRun,
-    JobrightRunProgressDto? Running,
-    JobrightFilterSettings Filters,
-    JobrightFilterSettings DefaultFilters,
-    IReadOnlyList<int> PostedWithinOptions,
-    int HistoryCount = 0,
-    int CarryOverJobs = 0,
-    int NextRunTarget = 0);
-
-public sealed record JobrightLastRunDto(
-    DateTimeOffset At,
-    string Status,
-    string Message,
-    int Read,
-    int Added,
-    int Skipped);
-
-public sealed record JobrightRunProgressDto(
-    DateTimeOffset QueuedAt,
-    string Trigger,
-    string Message,
-    int Read,
-    int Added,
-    int Skipped,
-    int Filtered,
-    int Checked = 0);
-
-public sealed record JobrightSessionRequest(string? Session);
-
-public sealed record JobrightSettingsRequest(
-    Guid? SourceId,
-    int? LocationSheetId,
-    int MaxNewJobs,
-    int IntervalHours,
-    JobrightFilterSettings? Filters = null);
-
 /// <summary>One job from the jobright Recommended feed, already shaped for a source row.</summary>
 public sealed record JobrightJob(string JobId, string Company, string Position, string Link, string Jd, JobrightJobFacts Facts);
 
@@ -94,26 +45,7 @@ public interface IJobrightConnectionRepository
 {
     Task<JobrightConnection?> GetAsync(Guid userId, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<JobrightConnection>> ListScheduledAsync(CancellationToken cancellationToken);
-
     Task AddAsync(JobrightConnection connection, CancellationToken cancellationToken);
-
-    /// <summary>Fetch history: ids of jobright jobs earlier runs already checked.</summary>
-    Task<HashSet<string>> ListSeenJobIdsAsync(Guid userId, CancellationToken cancellationToken);
-
-    Task<int> CountSeenJobsAsync(Guid userId, CancellationToken cancellationToken);
-
-    /// <summary>Adds ids that are not in the history yet (callers pass only new ids) and saves.</summary>
-    Task AddSeenJobsAsync(Guid userId, IReadOnlyCollection<string> jobIds, DateTimeOffset seenAt, CancellationToken cancellationToken);
-
-    /// <summary>Deletes history entries older than <paramref name="before"/>, or all of them when null.</summary>
-    Task<int> DeleteSeenJobsAsync(Guid userId, DateTimeOffset? before, CancellationToken cancellationToken);
-
-    /// <summary>Stores one finished fetch run (saved immediately).</summary>
-    Task AddFetchRunAsync(JobrightFetchRun run, CancellationToken cancellationToken);
-
-    /// <summary>Fetch runs that finished at or after <paramref name="since"/>, oldest first.</summary>
-    Task<IReadOnlyList<JobrightFetchRun>> ListFetchRunsAsync(Guid userId, DateTimeOffset since, CancellationToken cancellationToken);
 
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }

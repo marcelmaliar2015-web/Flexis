@@ -2,44 +2,56 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Flexis.Application.Common;
 
-namespace Flexis.Application.JobApplication.Jobright;
+namespace Flexis.Application.JobApplication.Fetch;
 
 /// <summary>
-/// Flexis-side filters applied to every jobright job before it is added to the sheet.
-/// Basic filters use jobright's own job fields; the advanced auto check adds word, company,
-/// link-site and one-job-per-company rules. Stored as JSON on the connection.
+/// The settings of a search preset, applied to every job a feed reads. Property names keep the JSON shape of the
+/// former jobright filters, so presets migrated from them read back unchanged.
 /// </summary>
-public sealed record JobrightFilterSettings
+public sealed record FetchPresetFilters
 {
     public static readonly int[] PostedWithinOptions = [0, 6, 12, 24, 48, 72, 168];
-
-    /// <summary>"recent" = newest first (jobright sortCondition 1); "recommended" = jobright's ranking (0).</summary>
-    public string Sort { get; init; } = SortRecent;
 
     public const string SortRecent = "recent";
     public const string SortRecommended = "recommended";
 
+    /// <summary>jobright only: "recent" = newest first; "recommended" = jobright's ranking.</summary>
+    public string Sort { get; init; } = SortRecent;
+
     [System.Text.Json.Serialization.JsonIgnore]
     public bool NewestFirst => !string.Equals(Sort, SortRecommended, StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Fully remote roles only (hybrid does not count).</summary>
     public bool RemoteOnly { get; init; } = true;
-
-    /// <summary>
-    /// Catch-up: when a run adds fewer than New jobs per run, the shortfall is added to the next run's amount
-    /// (up to one extra run's worth).
-    /// </summary>
-    public bool CatchUpShortfall { get; init; }
 
     /// <summary>0 = any age.</summary>
     public int PostedWithinHours { get; init; } = 24;
 
+    /// <summary>Location catalog keys (see <see cref="FetchLocations"/>). Empty = any location.</summary>
+    public IReadOnlyList<string> Locations { get; init; } = [];
+
+    /// <summary>With Locations set: jobs open to any country pass.</summary>
+    public bool AcceptWorldwide { get; init; } = true;
+
+    /// <summary>With Locations set: remote jobs that name no country pass.</summary>
+    public bool AcceptUnspecifiedLocation { get; init; } = true;
+
+    /// <summary>
+    /// Every engine except jobright (whose own filter picks roles): the title must contain one of these words.
+    /// Empty = any role.
+    /// </summary>
+    public IReadOnlyList<string> RoleKeywords { get; init; } = [];
+
+    /// <summary>Skip postings not written in English.</summary>
+    public bool EnglishOnly { get; init; }
+
     public IReadOnlyList<string> ExcludeTitleWords { get; init; } =
     [
-        "Intern", "Internship", "Volunteer", "Unpaid", "Hybrid", "Onsite", "On-site", "Clearance",
-        "LATAM", "EMEA", "EU", "Canada", "India", "Pakistan", "Vietnam"
+        "Intern", "Internship", "Volunteer", "Unpaid", "Hybrid", "Onsite", "On-site", "Clearance"
     ];
 
-    public bool SkipNoH1b { get; init; } = true;
+    /// <summary>Skip jobs that won't sponsor a visa (jobright "No H1B" tag, or the JD says so).</summary>
+    public bool SkipNoH1b { get; init; }
 
     public bool SkipCitizenOnly { get; init; } = true;
 
@@ -47,7 +59,7 @@ public sealed record JobrightFilterSettings
 
     public bool SkipWorkAuthRequired { get; init; }
 
-    /// <summary>Extra jobright tags to skip, matched case-insensitively (for example "No H1B").</summary>
+    /// <summary>Extra jobright tags to skip, matched case-insensitively.</summary>
     public IReadOnlyList<string> SkipTags { get; init; } = [];
 
     public bool AdvancedEnabled { get; init; }
@@ -55,29 +67,22 @@ public sealed record JobrightFilterSettings
     /// <summary>Empty = any title. Otherwise the title must contain at least one of these words.</summary>
     public IReadOnlyList<string> IncludeTitleWords { get; init; } = [];
 
-    public IReadOnlyList<string> ExcludeJdWords { get; init; } =
-    [
-        "clearance", "security clearance", "drug test", "relocation", "relocate", "hybrid", "federal", "government"
-    ];
+    public IReadOnlyList<string> ExcludeJdWords { get; init; } = [];
 
     public IReadOnlyList<string> ExcludeCompanies { get; init; } = [];
 
-    public IReadOnlyList<string> ExcludeLinkSites { get; init; } = ["linkedin.com", "indeed.com", "jobright.ai"];
+    public IReadOnlyList<string> ExcludeLinkSites { get; init; } = ["linkedin.com", "indeed.com"];
 
     public bool OnePerCompany { get; init; } = true;
 
-    /// <summary>
-    /// Only rows added to the tab within this many days count as "company already in the tab".
-    /// 0 = any time.
-    /// </summary>
+    /// <summary>Only tab rows added within this many days block their company. 0 = any time.</summary>
     public int OnePerCompanyDays { get; init; } = 6;
 
     public const int MaxOnePerCompanyDays = 365;
 
-    /// <summary>Fetch history: skip jobs an earlier run already checked (added, duplicate or filtered out).</summary>
+    /// <summary>Fetch history: don't add back jobs an earlier run added (row since removed).</summary>
     public bool RememberChecked { get; init; } = true;
 
-    /// <summary>How long a checked job is remembered.</summary>
     public int RememberDays { get; init; } = 30;
 
     public const int MaxRememberDays = 365;
@@ -87,27 +92,27 @@ public sealed record JobrightFilterSettings
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    public static JobrightFilterSettings FromJson(string? json)
+    public static FetchPresetFilters FromJson(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
-            return new JobrightFilterSettings();
+            return new FetchPresetFilters();
         }
 
         try
         {
-            return JsonSerializer.Deserialize<JobrightFilterSettings>(json, Json) ?? new JobrightFilterSettings();
+            return JsonSerializer.Deserialize<FetchPresetFilters>(json, Json) ?? new FetchPresetFilters();
         }
         catch (JsonException)
         {
-            return new JobrightFilterSettings();
+            return new FetchPresetFilters();
         }
     }
 
     public string ToJson() => JsonSerializer.Serialize(this, Json);
 
     /// <summary>Trims and de-duplicates the lists and checks the limits.</summary>
-    public JobrightFilterSettings Normalized()
+    public FetchPresetFilters Normalized()
     {
         if (!PostedWithinOptions.Contains(PostedWithinHours))
         {
@@ -130,8 +135,19 @@ public sealed record JobrightFilterSettings
             throw new ValidationFailedException("Choose an order from the list.");
         }
 
+        var locations = Clean(Locations, "Locations").Select(item => item.ToLowerInvariant()).Distinct().ToArray();
+        foreach (var key in locations)
+        {
+            if (FetchLocations.Find(key) is null)
+            {
+                throw new ValidationFailedException($"Locations: \"{key}\" is not a known location.");
+            }
+        }
+
         return this with
         {
+            Locations = locations,
+            RoleKeywords = Clean(RoleKeywords, "Role keywords"),
             ExcludeTitleWords = Clean(ExcludeTitleWords, "Exclude title words"),
             SkipTags = Clean(SkipTags, "Skip jobright tags"),
             IncludeTitleWords = Clean(IncludeTitleWords, "Title must include"),
@@ -182,12 +198,15 @@ public sealed record JobrightFilterSettings
     }
 }
 
-/// <summary>Why a job was filtered out; the label is shown in the run summary.</summary>
-public enum JobrightFilterReason
+/// <summary>Why a job was filtered out; the label is shown in run summaries.</summary>
+public enum FetchFilterReason
 {
     NotRemote,
     TooOld,
     TitleWord,
+    OutsideLocations,
+    NotRole,
+    NotEnglish,
     NoH1b,
     CitizenOnly,
     Clearance,
@@ -201,29 +220,35 @@ public enum JobrightFilterReason
     SameCompanyInRun
 }
 
-/// <summary>Compiled form of <see cref="JobrightFilterSettings"/> for one run.</summary>
-public sealed class JobrightJobFilter
+/// <summary>Compiled form of <see cref="FetchPresetFilters"/> for one run.</summary>
+public sealed class FetchJobFilter
 {
-    private readonly JobrightFilterSettings _settings;
+    private readonly FetchPresetFilters _settings;
     private readonly Regex? _excludeTitle;
+    private readonly Regex? _roleTitle;
     private readonly Regex? _includeTitle;
     private readonly Regex? _excludeJd;
     private readonly HashSet<string> _excludedCompanies;
     private readonly HashSet<string> _skipTags;
+    private readonly HashSet<string> _countries;
     private readonly DateTimeOffset _now;
 
-    public JobrightJobFilter(JobrightFilterSettings settings, DateTimeOffset now)
+    public FetchJobFilter(FetchPresetFilters settings, DateTimeOffset now)
     {
         _settings = settings;
         _now = now;
         _excludeTitle = WordPattern(settings.ExcludeTitleWords);
+        _roleTitle = WordPattern(settings.RoleKeywords);
         _includeTitle = settings.AdvancedEnabled ? WordPattern(settings.IncludeTitleWords) : null;
         _excludeJd = settings.AdvancedEnabled ? WordPattern(settings.ExcludeJdWords) : null;
         _excludedCompanies = settings.AdvancedEnabled
             ? new HashSet<string>(settings.ExcludeCompanies.Select(CompanyKey), StringComparer.Ordinal)
             : [];
         _skipTags = new HashSet<string>(settings.SkipTags.Select(tag => tag.Trim().ToLowerInvariant()), StringComparer.Ordinal);
+        _countries = FetchLocations.Countries(settings.Locations);
     }
+
+    public FetchPresetFilters Settings => _settings;
 
     public bool OnePerCompany => _settings.AdvancedEnabled && _settings.OnePerCompany;
 
@@ -233,20 +258,18 @@ public sealed class JobrightJobFilter
 
     public int RememberDays => _settings.RememberDays;
 
-    /// <summary>True when the job is older than the Posted within limit (false when there is no limit).</summary>
-    public bool IsTooOld(JobrightJob job)
-    {
-        return _settings.PostedWithinHours > 0
-            && job.Facts.PublishedAt is { } published
-            && published < _now.AddHours(-_settings.PostedWithinHours);
-    }
-
     public int PostedWithinHours => _settings.PostedWithinHours;
 
-    /// <summary>
-    /// Whether an existing tab row still blocks its company. Rows without an Added time count
-    /// (safer than adding a duplicate).
-    /// </summary>
+    /// <summary>Oldest publish time a job may have (null = any age).</summary>
+    public DateTimeOffset? OldestAllowed => _settings.PostedWithinHours > 0 ? _now.AddHours(-_settings.PostedWithinHours) : null;
+
+    /// <summary>True when the job is older than the Posted within limit (false when there is no limit).</summary>
+    public bool IsTooOld(DateTimeOffset? publishedAt) =>
+        OldestAllowed is { } oldest && publishedAt is { } published && published < oldest;
+
+    public bool IsTooOld(FetchedJob job) => IsTooOld(job.Facts.PublishedAt);
+
+    /// <summary>Whether an existing tab row still blocks its company. Rows without an Added time count.</summary>
     public bool CountsForOnePerCompany(DateTimeOffset? addedAt)
     {
         return _settings.OnePerCompanyDays <= 0
@@ -254,78 +277,113 @@ public sealed class JobrightJobFilter
             || addedAt.Value >= _now.AddDays(-_settings.OnePerCompanyDays);
     }
 
-    public JobrightFilterReason? Check(JobrightJob job)
+    /// <summary>
+    /// Checks the job against the preset. <paramref name="light"/> = only rules that need no job description
+    /// (used before an engine spends a request on the full posting).
+    /// </summary>
+    public FetchFilterReason? Check(FetchedJob job, bool light = false)
     {
         var facts = job.Facts;
         if (_settings.RemoteOnly && !facts.IsRemote)
         {
-            return JobrightFilterReason.NotRemote;
+            return FetchFilterReason.NotRemote;
         }
 
-        if (_settings.PostedWithinHours > 0
-            && facts.PublishedAt is { } published
-            && published < _now.AddHours(-_settings.PostedWithinHours))
+        if (IsTooOld(facts.PublishedAt))
         {
-            return JobrightFilterReason.TooOld;
+            return FetchFilterReason.TooOld;
         }
 
         if (_excludeTitle?.IsMatch(job.Position) == true)
         {
-            return JobrightFilterReason.TitleWord;
+            return FetchFilterReason.TitleWord;
         }
 
-        var tags = facts.Tags.Select(tag => tag.Trim().ToLowerInvariant()).ToArray();
-        if (_settings.SkipNoH1b && tags.Contains("no h1b"))
+        if (_roleTitle is not null && job.Engine != FetchEngines.Jobright && !_roleTitle.IsMatch(job.Position))
         {
-            return JobrightFilterReason.NoH1b;
+            return FetchFilterReason.NotRole;
         }
 
-        if (_settings.SkipCitizenOnly && (facts.CitizenOnly || tags.Contains("u.s. citizen only")))
+        if (_countries.Count > 0 && facts.Location is { } location && !InLocations(location))
         {
-            return JobrightFilterReason.CitizenOnly;
+            return FetchFilterReason.OutsideLocations;
         }
 
-        if (_settings.SkipClearanceRequired && facts.ClearanceRequired)
+        if (_settings.AdvancedEnabled)
         {
-            return JobrightFilterReason.Clearance;
+            if (_includeTitle is not null && !_includeTitle.IsMatch(job.Position))
+            {
+                return FetchFilterReason.TitleMissingIncludeWord;
+            }
+
+            if (_excludedCompanies.Contains(CompanyKey(job.Company)))
+            {
+                return FetchFilterReason.Company;
+            }
+
+            if (IsExcludedSite(job.Link))
+            {
+                return FetchFilterReason.LinkSite;
+            }
         }
 
-        if (_settings.SkipWorkAuthRequired && facts.WorkAuthRequired)
-        {
-            return JobrightFilterReason.WorkAuth;
-        }
-
-        if (_skipTags.Count > 0 && tags.Any(_skipTags.Contains))
-        {
-            return JobrightFilterReason.Tag;
-        }
-
-        if (!_settings.AdvancedEnabled)
+        if (light)
         {
             return null;
         }
 
-        if (_includeTitle is not null && !_includeTitle.IsMatch(job.Position))
+        if (_settings.EnglishOnly && !FetchText.LooksEnglish(job.Position, job.Jd, facts.Language))
         {
-            return JobrightFilterReason.TitleMissingIncludeWord;
+            return FetchFilterReason.NotEnglish;
+        }
+
+        var tags = facts.Tags.Select(tag => tag.Trim().ToLowerInvariant()).ToArray();
+        if (_settings.SkipNoH1b && (facts.NoSponsorship || tags.Contains("no h1b")))
+        {
+            return FetchFilterReason.NoH1b;
+        }
+
+        if (_settings.SkipCitizenOnly && (facts.CitizenOnly || tags.Contains("u.s. citizen only")))
+        {
+            return FetchFilterReason.CitizenOnly;
+        }
+
+        if (_settings.SkipClearanceRequired && facts.ClearanceRequired)
+        {
+            return FetchFilterReason.Clearance;
+        }
+
+        if (_settings.SkipWorkAuthRequired && facts.WorkAuthRequired)
+        {
+            return FetchFilterReason.WorkAuth;
+        }
+
+        if (_skipTags.Count > 0 && tags.Any(_skipTags.Contains))
+        {
+            return FetchFilterReason.Tag;
         }
 
         if (_excludeJd?.IsMatch(job.Jd) == true)
         {
-            return JobrightFilterReason.JdWord;
-        }
-
-        if (_excludedCompanies.Contains(CompanyKey(job.Company)))
-        {
-            return JobrightFilterReason.Company;
-        }
-
-        if (IsExcludedSite(job.Link))
-        {
-            return JobrightFilterReason.LinkSite;
+            return FetchFilterReason.JdWord;
         }
 
         return null;
+    }
+
+    private bool InLocations(FetchLocation location)
+    {
+        if (location.Countries.Any(_countries.Contains))
+        {
+            return true;
+        }
+
+        if (location.Worldwide)
+        {
+            return _settings.AcceptWorldwide;
+        }
+
+        return location.Countries.Count == 0 && _settings.AcceptUnspecifiedLocation;
     }
 
     /// <summary>Higher is better: earlier entries in Preferred titles score higher; 0 when none match.</summary>
@@ -343,38 +401,33 @@ public sealed class JobrightJobFilter
         return 0;
     }
 
-    public static string CompanyKey(string? company)
-    {
-        return Regex.Replace((company ?? string.Empty).Trim().ToLowerInvariant(), @"\s+", " ");
-    }
+    public static string CompanyKey(string? company) => FetchKeys.CompanyKey(company);
 
-    public static string Label(JobrightFilterReason reason) => reason switch
+    public static string Label(FetchFilterReason reason) => reason switch
     {
-        JobrightFilterReason.NotRemote => "not remote",
-        JobrightFilterReason.TooOld => "posted too long ago",
-        JobrightFilterReason.TitleWord => "excluded title word",
-        JobrightFilterReason.NoH1b => "No H1B",
-        JobrightFilterReason.CitizenOnly => "U.S. citizen only",
-        JobrightFilterReason.Clearance => "clearance required",
-        JobrightFilterReason.WorkAuth => "work authorization required",
-        JobrightFilterReason.Tag => "skipped tag",
-        JobrightFilterReason.TitleMissingIncludeWord => "title has no required word",
-        JobrightFilterReason.JdWord => "excluded JD word",
-        JobrightFilterReason.Company => "excluded company",
-        JobrightFilterReason.LinkSite => "link site skipped",
-        JobrightFilterReason.CompanyAlreadyInTab => "company added recently",
-        JobrightFilterReason.SameCompanyInRun => "another job at the same company",
+        FetchFilterReason.NotRemote => "not remote",
+        FetchFilterReason.TooOld => "posted too long ago",
+        FetchFilterReason.TitleWord => "excluded title word",
+        FetchFilterReason.OutsideLocations => "outside the preset's locations",
+        FetchFilterReason.NotRole => "not one of the preset's roles",
+        FetchFilterReason.NotEnglish => "not in English",
+        FetchFilterReason.NoH1b => "No H1B",
+        FetchFilterReason.CitizenOnly => "U.S. citizen only",
+        FetchFilterReason.Clearance => "clearance required",
+        FetchFilterReason.WorkAuth => "work authorization required",
+        FetchFilterReason.Tag => "skipped tag",
+        FetchFilterReason.TitleMissingIncludeWord => "title has no required word",
+        FetchFilterReason.JdWord => "excluded JD word",
+        FetchFilterReason.Company => "excluded company",
+        FetchFilterReason.LinkSite => "link site skipped",
+        FetchFilterReason.CompanyAlreadyInTab => "company added recently",
+        FetchFilterReason.SameCompanyInRun => "another job at the same company",
         _ => reason.ToString()
     };
 
     private bool IsExcludedSite(string link)
     {
-        if (!_settings.AdvancedEnabled || _settings.ExcludeLinkSites.Count == 0)
-        {
-            return false;
-        }
-
-        if (!Uri.TryCreate(link, UriKind.Absolute, out var uri))
+        if (_settings.ExcludeLinkSites.Count == 0 || !Uri.TryCreate(link, UriKind.Absolute, out var uri))
         {
             return false;
         }

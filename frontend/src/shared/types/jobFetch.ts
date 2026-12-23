@@ -1,0 +1,256 @@
+/** Automation → Sources job fetch (ADR 064): feeds, search presets, engines, company boards and runs. */
+
+export type FetchEngineKey = "jobright" | "himalayas" | "greenhouse" | "lever" | "ashby";
+
+export type FetchRunStatus = "ok" | "partial" | "failed" | "expired" | string;
+
+export type FetchTrigger = "schedule" | "manual" | "preview" | string;
+
+export type FetchEngineRunStatus = "waiting" | "running" | "ok" | "skipped" | "failed" | "expired" | "limited" | string;
+
+/** One engine in a feed's ordered list. */
+export type FeedEngineSettings = {
+  engine: FetchEngineKey | string;
+  enabled: boolean;
+  /** At most this many new jobs from this engine per run; null = up to the feed's amount. */
+  maxNewJobs: number | null;
+  /** Himalayas only: search terms (empty = the whole newest-first feed). */
+  keywords: string[] | null;
+};
+
+export type FetchLastRun = {
+  at: string;
+  status: FetchRunStatus;
+  message: string;
+  read: number;
+  added: number;
+  skipped: number;
+};
+
+export type FetchEngineProgress = {
+  engine: string;
+  status: FetchEngineRunStatus;
+  note: string;
+  read: number;
+  added: number;
+  skipped: number;
+  filtered: number;
+  checked: number;
+};
+
+export type FetchRunProgress = {
+  queuedAt: string;
+  trigger: FetchTrigger;
+  message: string;
+  target: number;
+  read: number;
+  added: number;
+  skipped: number;
+  filtered: number;
+  checked: number;
+  currentEngine: string | null;
+  engines: FetchEngineProgress[];
+};
+
+export type FetchFeed = {
+  id: string;
+  name: string;
+  enabled: boolean;
+  sourceId: string | null;
+  locationSheetId: number | null;
+  locationName: string;
+  presetId: string;
+  presetName: string;
+  engines: FeedEngineSettings[];
+  maxNewJobs: number;
+  catchUpShortfall: boolean;
+  carryOverJobs: number;
+  nextRunTarget: number;
+  intervalHours: number;
+  nextRunAt: string | null;
+  lastRun: FetchLastRun | null;
+  running: FetchRunProgress | null;
+  historyCount: number;
+};
+
+/** The settings of a search preset (same JSON shape as the former jobright filters). */
+export type FetchPresetFilters = {
+  /** jobright only: "recent" = newest first; "recommended" = jobright's ranking. */
+  sort: "recent" | "recommended";
+  remoteOnly: boolean;
+  /** 0 = any age. */
+  postedWithinHours: number;
+  /** Location catalog keys (options.locations). Empty = any location. */
+  locations: string[];
+  acceptWorldwide: boolean;
+  acceptUnspecifiedLocation: boolean;
+  englishOnly: boolean;
+  /** Every engine except jobright: the title must contain one of these. Empty = any role. */
+  roleKeywords: string[];
+  excludeTitleWords: string[];
+  skipNoH1b: boolean;
+  skipCitizenOnly: boolean;
+  skipClearanceRequired: boolean;
+  skipWorkAuthRequired: boolean;
+  skipTags: string[];
+  advancedEnabled: boolean;
+  includeTitleWords: string[];
+  excludeJdWords: string[];
+  excludeCompanies: string[];
+  excludeLinkSites: string[];
+  onePerCompany: boolean;
+  onePerCompanyDays: number;
+  rememberChecked: boolean;
+  rememberDays: number;
+  preferredTitles: string[];
+};
+
+export type FetchPreset = {
+  id: string;
+  name: string;
+  description: string;
+  filters: FetchPresetFilters;
+  /** Names of the feeds that use this preset. */
+  usedBy: string[];
+  updatedAt: string;
+};
+
+export type FetchEngineInfo = {
+  key: FetchEngineKey | string;
+  name: string;
+  description: string;
+  ready: boolean;
+  status: string;
+  boards: number;
+  enabledBoards: number;
+};
+
+export type JobrightSessionState = "none" | "connected" | "expired";
+
+export type JobrightAccount = {
+  hasSession: boolean;
+  sessionState: JobrightSessionState | string;
+  sessionCheckedAt: string | null;
+  filterName: string;
+};
+
+export type FetchLocationOption = {
+  key: string;
+  label: string;
+  kind: "country" | "region" | string;
+  countries: string[];
+};
+
+export type FetchOptions = {
+  intervalOptions: number[];
+  postedWithinOptions: number[];
+  maxNewJobsLimit: number;
+  locations: FetchLocationOption[];
+  defaultFilters: FetchPresetFilters;
+};
+
+export type FetchOverview = {
+  feeds: FetchFeed[];
+  presets: FetchPreset[];
+  engines: FetchEngineInfo[];
+  jobright: JobrightAccount;
+  options: FetchOptions;
+};
+
+export type FetchBoardProvider = "greenhouse" | "lever" | "ashby";
+
+export type FetchBoard = {
+  id: string;
+  provider: FetchBoardProvider | string;
+  token: string;
+  companyName: string;
+  origin: "discovered" | "manual" | string;
+  enabled: boolean;
+  lastCheckedAt: string | null;
+  lastStatus: string;
+  lastJobCount: number;
+  url: string;
+};
+
+export type FetchBoardDiscovery = {
+  found: number;
+  added: number;
+  boards: FetchBoard[];
+};
+
+export type FetchRunEngine = FetchEngineProgress;
+
+export type FetchSample = {
+  engine: string;
+  company: string;
+  position: string;
+  link: string;
+  location: string;
+  postedAt: string | null;
+};
+
+export type FetchRun = {
+  id: string;
+  feedId: string | null;
+  feedName: string;
+  startedAt: string;
+  finishedAt: string;
+  trigger: FetchTrigger;
+  status: FetchRunStatus;
+  read: number;
+  added: number;
+  alreadyThere: number;
+  filtered: number;
+  reasons: Record<string, number>;
+  engines: FetchRunEngine[];
+  samples: FetchSample[];
+  message: string;
+};
+
+export type FetchStatisticsRun = {
+  feedName: string;
+  startedAt: string;
+  finishedAt: string;
+  trigger: FetchTrigger;
+  status: FetchRunStatus;
+  read: number;
+  added: number;
+  alreadyThere: number;
+  filtered: number;
+  reasons: Record<string, number>;
+  message: string;
+};
+
+export type FetchListingStat = {
+  profileId: string;
+  profileTitle: string;
+  postedAt: string;
+  status: string;
+  applied: boolean;
+  appliedAt: string | null;
+};
+
+export type FetchStatistics = {
+  runs: FetchStatisticsRun[];
+  listings: FetchListingStat[];
+};
+
+// ---- Requests ----
+
+export type FetchPresetWrite = {
+  name: string;
+  description: string;
+  filters: FetchPresetFilters;
+};
+
+export type FetchFeedWrite = {
+  name: string;
+  enabled: boolean;
+  sourceId: string | null;
+  locationSheetId: number | null;
+  presetId: string | null;
+  engines: FeedEngineSettings[];
+  maxNewJobs: number;
+  catchUpShortfall: boolean;
+  intervalHours: number;
+};

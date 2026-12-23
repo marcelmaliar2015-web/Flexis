@@ -90,7 +90,7 @@ export function HelpLogsTab() {
                 </TableRow>
                 <TableRow>
                   <TableCell align="left">Sources</TableCell>
-                  <TableCell align="left">A jobright fetch, scheduled or manual: jobs added, session expired, or failed</TableCell>
+                  <TableCell align="left">A job fetch feed run, scheduled or manual: jobs added per feed, some engines stopped early, jobright session expired, or failed (older entries say jobright fetch)</TableCell>
                 </TableRow>
               </TableBody>
             </Table>

@@ -1,0 +1,89 @@
+using Flexis.Domain.Groups;
+using Flexis.Domain.JobApplication;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace Flexis.Infrastructure.Persistence.Postgres.JobApplication;
+
+internal sealed class JobFetchPresetConfiguration : IEntityTypeConfiguration<JobFetchPreset>
+{
+    public void Configure(EntityTypeBuilder<JobFetchPreset> builder)
+    {
+        builder.ToTable("job_fetch_presets");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.Name).IsRequired().HasMaxLength(JobFetchPreset.MaxNameLength);
+        builder.Property(item => item.Description).IsRequired().HasMaxLength(JobFetchPreset.MaxDescriptionLength);
+        builder.Property(item => item.FiltersJson).IsRequired().HasColumnType("text");
+        builder.HasIndex(item => new { item.UserId, item.Name }).IsUnique();
+        builder.HasOne<Group>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class JobFetchFeedConfiguration : IEntityTypeConfiguration<JobFetchFeed>
+{
+    public void Configure(EntityTypeBuilder<JobFetchFeed> builder)
+    {
+        builder.ToTable("job_fetch_feeds");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.Name).IsRequired().HasMaxLength(JobFetchFeed.MaxNameLength);
+        builder.Property(item => item.LocationName).IsRequired().HasMaxLength(200);
+        builder.Property(item => item.EnginesJson).IsRequired().HasColumnType("text");
+        builder.Property(item => item.LastRunStatus).IsRequired().HasMaxLength(40);
+        builder.Property(item => item.LastRunMessage).IsRequired().HasMaxLength(2000);
+        builder.Ignore(item => item.HasTarget);
+        builder.HasIndex(item => item.UserId);
+        builder.HasOne<JobFetchPreset>().WithMany().HasForeignKey(item => item.PresetId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Group>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class JobFetchBoardConfiguration : IEntityTypeConfiguration<JobFetchBoard>
+{
+    public void Configure(EntityTypeBuilder<JobFetchBoard> builder)
+    {
+        builder.ToTable("job_fetch_boards");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.Provider).IsRequired().HasMaxLength(20);
+        builder.Property(item => item.Token).IsRequired().HasMaxLength(200);
+        builder.Property(item => item.CompanyName).IsRequired().HasMaxLength(300);
+        builder.Property(item => item.Origin).IsRequired().HasMaxLength(20);
+        builder.Property(item => item.LastStatus).IsRequired().HasMaxLength(20);
+        builder.HasIndex(item => new { item.UserId, item.Provider, item.Token }).IsUnique();
+        builder.HasOne<Group>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class JobFetchHistoryEntryConfiguration : IEntityTypeConfiguration<JobFetchHistoryEntry>
+{
+    public void Configure(EntityTypeBuilder<JobFetchHistoryEntry> builder)
+    {
+        builder.ToTable("job_fetch_history");
+        builder.HasKey(item => new { item.FeedId, item.Key });
+        builder.Property(item => item.Key).IsRequired().HasMaxLength(JobFetchHistoryEntry.MaxKeyLength);
+        builder.HasIndex(item => new { item.FeedId, item.SeenAt });
+        builder.HasIndex(item => item.UserId);
+        builder.HasOne<JobFetchFeed>().WithMany().HasForeignKey(item => item.FeedId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Group>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class JobFetchRunConfiguration : IEntityTypeConfiguration<JobFetchRun>
+{
+    public void Configure(EntityTypeBuilder<JobFetchRun> builder)
+    {
+        builder.ToTable("job_fetch_runs");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.FeedName).IsRequired().HasMaxLength(JobFetchFeed.MaxNameLength).HasDefaultValue(string.Empty);
+        builder.Property(item => item.Trigger).IsRequired().HasMaxLength(20);
+        builder.Property(item => item.Status).IsRequired().HasMaxLength(20);
+        builder.Property(item => item.ReasonsJson).IsRequired().HasColumnType("text").HasDefaultValue("{}");
+        builder.Property(item => item.EnginesJson).IsRequired().HasColumnType("text").HasDefaultValue("[]");
+        builder.Property(item => item.SamplesJson).IsRequired().HasColumnType("text").HasDefaultValue("[]");
+        builder.Property(item => item.Message).IsRequired().HasMaxLength(4000);
+        builder.Ignore(item => item.IsPreview);
+        builder.HasIndex(item => new { item.UserId, item.FinishedAt });
+        builder.HasIndex(item => new { item.FeedId, item.FinishedAt });
+        builder.HasOne<JobFetchFeed>().WithMany().HasForeignKey(item => item.FeedId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne<Group>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}

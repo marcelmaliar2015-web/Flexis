@@ -36,9 +36,16 @@ public sealed class FlexisDbContext : DbContext
     public DbSet<JobCatalogItem> JobCatalogItems => Set<JobCatalogItem>();
 
     public DbSet<JobrightConnection> JobrightConnections => Set<JobrightConnection>();
-    public DbSet<JobrightSeenJob> JobrightSeenJobs => Set<JobrightSeenJob>();
 
-    public DbSet<JobrightFetchRun> JobrightFetchRuns => Set<JobrightFetchRun>();
+    public DbSet<JobFetchPreset> JobFetchPresets => Set<JobFetchPreset>();
+
+    public DbSet<JobFetchFeed> JobFetchFeeds => Set<JobFetchFeed>();
+
+    public DbSet<JobFetchBoard> JobFetchBoards => Set<JobFetchBoard>();
+
+    public DbSet<JobFetchHistoryEntry> JobFetchHistory => Set<JobFetchHistoryEntry>();
+
+    public DbSet<JobFetchRun> JobFetchRuns => Set<JobFetchRun>();
 
     public DbSet<JobListingIdentity> JobListingIdentities => Set<JobListingIdentity>();
 

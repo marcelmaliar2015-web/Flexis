@@ -10,13 +10,9 @@ import { Activity, BarChart3, CheckCheck, CircleDot, Clock3, Filter, History, Ho
 import { useMemo, useState, type ReactNode } from "react";
 import { durationText } from "@/features/jobApplication/applicationTiming";
 import { TileGrid } from "@/features/statistics/StatisticsOverviewTab";
-import {
-  getJobrightStatistics,
-  jobrightStatisticsQueryKey,
-  type JobrightFetchRunStat,
-  type JobrightListingStat,
-} from "@/shared/api/jobrightStatistics";
+import { getFetchStatistics, jobFetchStatisticsQueryKey } from "@/shared/api/jobFetch";
 import { formatDateTime } from "@/shared/time/formatTime";
+import type { FetchListingStat, FetchStatisticsRun } from "@/shared/types/jobFetch";
 import { useTimeZone } from "@/shared/time/useTimeZone";
 import { BarList, ColumnChart, useChartColors, type ColumnBucket } from "@/ui/charts";
 import { Bone, ErrorState, LoadMoreFooter, NumericCell, SectionCard, SegmentedControl, StatTile, StatusChip, TableEmptyRow } from "@/ui/page";
@@ -123,13 +119,13 @@ function relative(iso: string): string {
 
 const pct = (part: number, whole: number) => (whole === 0 ? "—" : `${Math.round((part / whole) * 100)}%`);
 
-/** jobright: what the fetches added over time, why jobs were skipped, and how the added jobs did on the sheets. */
-export function StatisticsJobrightTab({ profileId }: { profileId: string | "all" }) {
+/** Job fetch: what the feeds added over time, why jobs were skipped, and how the added jobs did on the sheets. */
+export function StatisticsJobFetchTab({ profileId }: { profileId: string | "all" }) {
   const timeZone = useTimeZone();
   const colors = useChartColors();
   const [range, setRange] = useState<RangeKey>("7d");
   const [shownRuns, setShownRuns] = useState(15);
-  const query = useQuery({ queryKey: jobrightStatisticsQueryKey, queryFn: getJobrightStatistics });
+  const query = useQuery({ queryKey: jobFetchStatisticsQueryKey, queryFn: getFetchStatistics });
   const data = query.data;
 
   const view = useMemo(() => {
@@ -176,7 +172,7 @@ export function StatisticsJobrightTab({ profileId }: { profileId: string | "all"
     }
 
     const delays = listings
-      .filter((item): item is JobrightListingStat & { appliedAt: string } => item.appliedAt !== null)
+      .filter((item): item is FetchListingStat & { appliedAt: string } => item.appliedAt !== null)
       .map((item) => new Date(item.appliedAt).getTime() - new Date(item.postedAt).getTime())
       .filter((ms) => ms >= 0);
     const delayCounts = delayBands.map((band) => ({ ...band, value: 0 }));
@@ -204,7 +200,7 @@ export function StatisticsJobrightTab({ profileId }: { profileId: string | "all"
   if (query.isError && !data) {
     return (
       <SectionCard>
-        <ErrorState title="jobright statistics could not be loaded" message="Something went wrong while reading the fetch history." onRetry={() => void query.refetch()} retrying={query.isFetching} compact />
+        <ErrorState title="Job fetch statistics could not be loaded" message="Something went wrong while reading the fetch history." onRetry={() => void query.refetch()} retrying={query.isFetching} compact />
       </SectionCard>
     );
   }
@@ -288,7 +284,7 @@ export function StatisticsJobrightTab({ profileId }: { profileId: string | "all"
         </TileGrid>
       </Box>
 
-      <SectionCard icon={<BarChart3 size={17} />} title="Jobs added over time" description={`New jobs the fetch wrote to the source sheet, per ${per}.`}>
+      <SectionCard icon={<BarChart3 size={17} />} title="Jobs added over time" description={`New jobs the feeds wrote to the source sheets, per ${per}.`}>
         {loading ? (
           chartSkeleton
         ) : (
@@ -333,9 +329,9 @@ export function StatisticsJobrightTab({ profileId }: { profileId: string | "all"
       </Box>
 
       <Box>
-        <GroupLabel>jobright jobs on profile sheets</GroupLabel>
+        <GroupLabel>Fetched jobs on profile sheets</GroupLabel>
         <TileGrid>
-          <StatTile loading={loading} label="Listings" value={view.listings.length} icon={<ListChecks size={15} />} hint="Rows with a jobright posted time" />
+          <StatTile loading={loading} label="Listings" value={view.listings.length} icon={<ListChecks size={15} />} hint="Rows with a fetched posted time" />
           <StatTile
             loading={loading}
             label="Applied"
@@ -361,7 +357,7 @@ export function StatisticsJobrightTab({ profileId }: { profileId: string | "all"
       <SectionCard
         icon={<BarChart3 size={17} />}
         title="Posted vs applied"
-        description={`Listings by the time jobright posted them, and applies by the time Status became Applied, per ${per}.`}
+        description={`Listings by the time they were posted, and applies by the time Status became Applied, per ${per}.`}
       >
         {loading ? (
           chartSkeleton
@@ -373,7 +369,7 @@ export function StatisticsJobrightTab({ profileId }: { profileId: string | "all"
               { key: "applied", label: "Applied" },
             ]}
             ariaLabel={`Listings posted and applied per ${per}.`}
-            empty="No jobright listings in this range."
+            empty="No fetched listings in this range."
           />
         )}
       </SectionCard>
@@ -420,13 +416,14 @@ function GroupLabel({ children }: { children: ReactNode }) {
   );
 }
 
-function RunTable({ runs, timeZone, loading }: { runs: JobrightFetchRunStat[]; timeZone: string; loading: boolean }) {
+function RunTable({ runs, timeZone, loading }: { runs: FetchStatisticsRun[]; timeZone: string; loading: boolean }) {
   return (
     <Box sx={{ overflow: "auto", maxHeight: 560 }}>
       <Table size="small" stickyHeader>
         <TableHead>
           <TableRow>
             <TableCell align="left">Finished</TableCell>
+            <TableCell align="left">Feed</TableCell>
             <TableCell align="left">Trigger</TableCell>
             <TableCell align="left">Result</TableCell>
             <TableCell align="right">Read</TableCell>
@@ -437,20 +434,23 @@ function RunTable({ runs, timeZone, loading }: { runs: JobrightFetchRunStat[]; t
         </TableHead>
         <TableBody>
           {loading ? (
-            <TableEmptyRow colSpan={7}>
+            <TableEmptyRow colSpan={8}>
               <Bone height={12} width="60%" sx={{ mx: "auto", my: 2 }} />
             </TableEmptyRow>
           ) : runs.length === 0 ? (
-            <TableEmptyRow colSpan={7}>
+            <TableEmptyRow colSpan={8}>
               <Box sx={{ py: 3, fontSize: 13, color: "text.secondary" }}>No runs in this range.</Box>
             </TableEmptyRow>
           ) : (
             runs.map((run) => {
               const meta = statusMeta(run.status);
               return (
-                <TableRow key={`${run.finishedAt}-${run.trigger}`} hover>
+                <TableRow key={`${run.finishedAt}-${run.feedName}-${run.trigger}`} hover>
                   <TableCell align="left" sx={{ whiteSpace: "nowrap", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
                     {formatDateTime(run.finishedAt, timeZone)}
+                  </TableCell>
+                  <TableCell align="left" sx={{ maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {run.feedName || "—"}
                   </TableCell>
                   <TableCell align="left">{run.trigger === "schedule" ? "Scheduled" : "Manual"}</TableCell>
                   <TableCell align="left">

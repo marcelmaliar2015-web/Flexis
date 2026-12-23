@@ -47,6 +47,7 @@ const PLATFORMS: { match: RegExp; name: string }[] = [
   { match: /(^|\.)ziprecruiter\.com$/, name: "ZipRecruiter" },
   { match: /(^|\.)dice\.com$/, name: "Dice" },
   { match: /(^|\.)jobright\.ai$/, name: "jobright" },
+  { match: /(^|\.)himalayas\.app$/, name: "Himalayas" },
 ];
 
 export type JobLinkInfo = { host: string; platform: string; known: boolean };

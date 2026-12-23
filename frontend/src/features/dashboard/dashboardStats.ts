@@ -5,7 +5,7 @@ import type { AutomationPipelines } from "@/shared/types/automation";
 import type { GoogleConnectionStatus } from "@/shared/types/google";
 import type { HealthStatusDto } from "@/shared/types/health";
 import type { JobFinancialBoard } from "@/shared/types/jobApplication";
-import type { JobrightStatus } from "@/shared/types/jobright";
+import type { FetchFeed, JobrightAccount } from "@/shared/types/jobFetch";
 import type { MailCheckInbox, MailCheckSettings } from "@/shared/types/mailCheck";
 import type { JobPipelineBoard } from "@/shared/types/pipeline";
 import type { JobResumeRun } from "@/shared/types/resume";
@@ -237,6 +237,18 @@ export function statusSlices(board: JobFinancialBoard | undefined): StatusSlice[
   ];
 }
 
+/** Dashboard view of job fetch: feeds (no preset seeding) plus the jobright account. */
+export type JobFetchStatus = { feeds: FetchFeed[]; jobright: JobrightAccount };
+
+/** The jobright session expired and an enabled feed still uses the jobright engine. */
+export function jobrightExpiredInUse(status: JobFetchStatus): boolean {
+  return (
+    status.jobright.hasSession
+    && status.jobright.sessionState === "expired"
+    && status.feeds.some((feed) => feed.engines.some((engine) => engine.engine === "jobright" && engine.enabled))
+  );
+}
+
 export type ServiceState = "running" | "ok" | "warning" | "error" | "off";
 
 export type ServiceRow = {
@@ -250,16 +262,16 @@ export type ServiceRow = {
 };
 
 export function serviceRows(input: {
-  jobright: JobrightStatus | undefined;
+  jobFetch: JobFetchStatus | undefined;
   automation: AutomationPipelines | undefined;
   mail: MailCheckSettings | undefined;
   resumeRuns: JobResumeRun[] | undefined;
   now: number;
   /** Sources that failed to load; each still gets a row so nothing silently disappears. */
-  failed?: Partial<Record<"jobright" | "pipelines" | "resume" | "mail", boolean>>;
+  failed?: Partial<Record<"jobFetch" | "pipelines" | "resume" | "mail", boolean>>;
 }): ServiceRow[] {
   const rows: ServiceRow[] = [];
-  const { jobright, automation, mail, resumeRuns, now } = input;
+  const { jobFetch, automation, mail, resumeRuns, now } = input;
   const failed = input.failed ?? {};
   const unavailable = (id: string, name: string, to: string): ServiceRow => ({
     id,
@@ -271,45 +283,52 @@ export function serviceRows(input: {
     to,
   });
 
-  if (!jobright && failed.jobright) rows.push(unavailable("jobright", "jobright fetch", dashboardLinks.automationSources));
-  if (jobright) {
+  if (!jobFetch && failed.jobFetch) rows.push(unavailable("job-fetch", "Job fetch", dashboardLinks.automationSources));
+  if (jobFetch) {
+    const { feeds } = jobFetch;
+    const running = feeds.filter((feed) => feed.running);
+    const jobrightExpired = jobrightExpiredInUse(jobFetch);
+    const lastRuns = feeds.filter((feed) => feed.lastRun).map((feed) => ({ feed, run: feed.lastRun! }));
     let state: ServiceState;
     let stateLabel: string;
     let detail: string;
-    if (jobright.running) {
+    if (running.length > 0) {
+      const progress = running[0].running!;
       state = "running";
       stateLabel = "Fetching";
-      detail = `${jobright.running.message} · read ${formatCount(jobright.running.read)}, added ${formatCount(jobright.running.added)}`;
-    } else if (!jobright.hasSession || jobright.sessionState === "none") {
+      detail = `${running[0].name}: ${progress.message} · read ${formatCount(progress.read)}, added ${formatCount(progress.added)}${running.length > 1 ? ` (+${running.length - 1} more feed${running.length > 2 ? "s" : ""})` : ""}`;
+    } else if (feeds.length === 0) {
       state = "off";
-      stateLabel = "Not connected";
-      detail = "Paste a jobright session to fetch jobs.";
-    } else if (jobright.sessionState === "expired") {
+      stateLabel = "No feeds";
+      detail = "Create a feed to fetch jobs into a source tab.";
+    } else if (jobrightExpired) {
       state = "error";
       stateLabel = "Session expired";
-      detail = "Paste a fresh jobright session.";
-    } else if (jobright.lastRun) {
-      const run = jobright.lastRun;
-      state = run.status === "ok" ? "ok" : run.status === "partial" ? "warning" : "error";
-      stateLabel = run.status === "ok" ? "Healthy" : run.status === "partial" ? "Stopped early" : "Failed";
-      detail = `Last fetch ${relativeTime(run.at, now)}: added ${formatCount(run.added)} of ${formatCount(run.read)} read`;
+      detail = "Paste a fresh jobright session; other engines keep running.";
+    } else if (lastRuns.length > 0) {
+      const failedRun = lastRuns.some(({ run }) => run.status === "failed");
+      const partialRun = lastRuns.some(({ run }) => run.status !== "ok");
+      state = failedRun ? "error" : partialRun ? "warning" : "ok";
+      stateLabel = failedRun ? "Failed" : partialRun ? "Partly done" : "Healthy";
+      detail = lastRuns
+        .map(({ feed, run }) => `${feed.name} ${relativeTime(run.at, now)}: ${run.status === "failed" ? "failed" : `added ${formatCount(run.added)}`}`)
+        .join(" · ");
     } else {
       state = "ok";
       stateLabel = "Ready";
-      detail = "No fetch has run yet.";
+      detail = `${feeds.length} feed${feeds.length === 1 ? "" : "s"}; no run yet.`;
     }
+    const next = feeds
+      .filter((feed) => feed.enabled && feed.intervalHours > 0 && feed.nextRunAt)
+      .map((feed) => feed.nextRunAt!)
+      .sort()[0];
     rows.push({
-      id: "jobright",
-      name: "jobright fetch",
+      id: "job-fetch",
+      name: "Job fetch",
       state,
       stateLabel,
       detail,
-      next:
-        !jobright.hasSession || jobright.sessionState !== "connected"
-          ? "Paused"
-          : jobright.intervalHours > 0 && jobright.nextRunAt
-            ? nextRunLabel(jobright.nextRunAt, now)
-            : "Manual only",
+      next: feeds.length === 0 ? "—" : next ? nextRunLabel(next, now) : feeds.some((feed) => feed.enabled && feed.intervalHours > 0) ? "Within a minute" : "Manual only",
       to: dashboardLinks.automationSources,
     });
   }
@@ -437,7 +456,7 @@ export function attentionItems(input: {
   google: GoogleConnectionStatus | undefined;
   pipeline: JobPipelineBoard | undefined;
   financial: JobFinancialBoard | undefined;
-  jobright: JobrightStatus | undefined;
+  jobFetch: JobFetchStatus | undefined;
   automation: AutomationPipelines | undefined;
   mail: MailCheckSettings | undefined;
   needAction: MailCheckInbox | undefined;
@@ -447,7 +466,7 @@ export function attentionItems(input: {
   now: number;
 }): AttentionItem[] {
   const items: AttentionItem[] = [];
-  const { health, google, pipeline, financial, jobright, automation, mail, needAction, resumeRuns, applications, now } = input;
+  const { health, google, pipeline, financial, jobFetch, automation, mail, needAction, resumeRuns, applications, now } = input;
 
   if (health && health.status !== "Healthy") {
     const failing = health.checks.filter((check) => check.status !== "Healthy").map((check) => check.name);
@@ -509,24 +528,28 @@ export function attentionItems(input: {
     });
   }
 
-  if (jobright?.hasSession && jobright.sessionState === "expired") {
+  if (jobFetch && jobrightExpiredInUse(jobFetch)) {
     items.push({
       id: "jobright-session",
       severity: "critical",
       title: "jobright session expired",
-      detail: "Scheduled fetches stop until you paste a fresh session.",
+      detail: "Feeds skip the jobright engine until you paste a fresh session.",
       to: dashboardLinks.automationSources,
       action: "Fix session",
     });
-  } else if (jobright?.lastRun && !jobright.running && (jobright.lastRun.status === "failed" || jobright.lastRun.status === "partial")) {
-    items.push({
-      id: "jobright-run",
-      severity: jobright.lastRun.status === "failed" ? "warning" : "info",
-      title: jobright.lastRun.status === "failed" ? "Last jobright fetch failed" : "Last jobright fetch stopped early",
-      detail: jobright.lastRun.message,
-      to: dashboardLinks.automationSources,
-      action: "View fetch",
-    });
+  }
+  for (const feed of jobFetch?.feeds ?? []) {
+    const run = feed.lastRun;
+    if (run && !feed.running && (run.status === "failed" || run.status === "partial")) {
+      items.push({
+        id: `job-fetch-run:${feed.id}`,
+        severity: run.status === "failed" ? "warning" : "info",
+        title: run.status === "failed" ? `${feed.name}: fetch failed` : `${feed.name}: some engines stopped early`,
+        detail: run.message,
+        to: dashboardLinks.automationSources,
+        action: "View feeds",
+      });
+    }
   }
 
   if (automation?.lastRun && !automation.running && automation.lastRun.outcome === "failed") {

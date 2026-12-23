@@ -99,24 +99,24 @@ export function DashboardPage() {
   const services = useMemo(
     () =>
       serviceRows({
-        jobright: data.jobright.data,
+        jobFetch: data.jobFetch.data,
         automation: data.automation.data,
         mail: data.mail.data,
         resumeRuns: data.resumeRuns.data,
         now,
         failed: {
-          jobright: data.jobright.isError,
+          jobFetch: data.jobFetch.isError,
           pipelines: data.automation.isError,
           resume: data.resumeRuns.isError,
           mail: data.mail.isError,
         },
       }),
     [
-      data.jobright.data,
+      data.jobFetch.data,
       data.automation.data,
       data.mail.data,
       data.resumeRuns.data,
-      data.jobright.isError,
+      data.jobFetch.isError,
       data.automation.isError,
       data.resumeRuns.isError,
       data.mail.isError,
@@ -130,7 +130,7 @@ export function DashboardPage() {
         google: data.google.data,
         pipeline: data.pipeline.data,
         financial: data.financial.data,
-        jobright: data.jobright.data,
+        jobFetch: data.jobFetch.data,
         automation: data.automation.data,
         mail: data.mail.data,
         needAction: data.needAction.data,
@@ -144,7 +144,7 @@ export function DashboardPage() {
       data.google.data,
       data.pipeline.data,
       data.financial.data,
-      data.jobright.data,
+      data.jobFetch.data,
       data.automation.data,
       data.mail.data,
       data.needAction.data,
@@ -160,7 +160,7 @@ export function DashboardPage() {
     { name: "Google connection", query: data.google },
     { name: "Mail Check", query: data.mail },
     { name: "Mail needing action", query: data.needAction },
-    { name: "jobright", query: data.jobright },
+    { name: "Job fetch", query: data.jobFetch },
     { name: "Automation", query: data.automation },
     ...(data.connected
       ? [
@@ -310,7 +310,7 @@ export function DashboardPage() {
         <Box component="section" aria-label="Operations">
           <GroupLabel>Operations</GroupLabel>
           <Box sx={{ ...cardGrid, gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 7fr) minmax(0, 5fr)" } }}>
-            <ServicesPanel rows={services} loading={data.jobright.isLoading || data.automation.isLoading} />
+            <ServicesPanel rows={services} loading={data.jobFetch.isLoading || data.automation.isLoading} />
             {data.can.mail ? (
               <NeedActionPanel items={data.needAction.data?.items} loading={loading.needAction} error={data.needAction.error} timeZone={timeZone} />
             ) : null}

@@ -40,7 +40,7 @@ export const permissionAreaHints: Record<PermissionArea, string> = {
   JobApplication: "Profiles, sources, pipeline, resumes, interviews, financial",
   MailCheck: "Inbox, labels, mail actions, Mail Check settings",
   Statistics: "Statistics page",
-  Automation: "Schedules and automatic runs",
+  Automation: "Schedules, automatic runs and job fetch feeds",
   Usage: "AI usage and costs",
   Logs: "Job Application and Mail Check logs",
   Integrations: "Google, Microsoft, AI keys, jobright session, group settings",

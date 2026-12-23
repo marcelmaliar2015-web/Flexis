@@ -1,44 +1,40 @@
-using Flexis.Application.JobApplication.Jobright;
+using Flexis.Application.JobApplication.Fetch;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace Flexis.Infrastructure.Jobright;
+namespace Flexis.Infrastructure.JobBoards;
 
-/// <summary>
-/// Runs queued jobright fetches one at a time, and every minute queues fetches whose schedule is due.
-/// </summary>
-internal sealed class JobrightFetchWorker : BackgroundService
+/// <summary>Runs queued feed runs one at a time, and every minute queues feeds whose schedule is due.</summary>
+internal sealed class JobFetchWorker : BackgroundService
 {
     private static readonly TimeSpan ScheduleTick = TimeSpan.FromMinutes(1);
 
-    private readonly JobrightRunRegistry _runs;
+    private readonly FetchRunRegistry _runs;
     private readonly IServiceScopeFactory _scopes;
-    private readonly ILogger<JobrightFetchWorker> _logger;
+    private readonly ILogger<JobFetchWorker> _logger;
 
-    public JobrightFetchWorker(JobrightRunRegistry runs, IServiceScopeFactory scopes, ILogger<JobrightFetchWorker> logger)
+    public JobFetchWorker(FetchRunRegistry runs, IServiceScopeFactory scopes, ILogger<JobFetchWorker> logger)
     {
         _runs = runs;
         _scopes = scopes;
         _logger = logger;
     }
 
-    protected override Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        return Task.WhenAll(RunQueueAsync(stoppingToken), RunScheduleAsync(stoppingToken));
-    }
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        Task.WhenAll(RunQueueAsync(stoppingToken), RunScheduleAsync(stoppingToken));
 
     private async Task RunQueueAsync(CancellationToken stoppingToken)
     {
         try
         {
-            await foreach (var userId in _runs.Queue.ReadAllAsync(stoppingToken))
+            await foreach (var request in _runs.Queue.ReadAllAsync(stoppingToken))
             {
                 try
                 {
                     using var scope = _scopes.CreateScope();
-                    var service = scope.ServiceProvider.GetRequiredService<JobrightService>();
-                    await service.ExecuteAsync(userId, stoppingToken);
+                    var service = scope.ServiceProvider.GetRequiredService<JobFetchService>();
+                    await service.ExecuteAsync(request, stoppingToken);
                 }
                 catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
@@ -46,11 +42,11 @@ internal sealed class JobrightFetchWorker : BackgroundService
                 }
                 catch (Exception exception)
                 {
-                    _logger.LogError(exception, "jobright fetch crashed user={UserId}", userId);
+                    _logger.LogError(exception, "Job fetch crashed feed={FeedId}", request.FeedId);
                 }
                 finally
                 {
-                    _runs.Complete(userId);
+                    _runs.Complete(request.FeedId);
                 }
             }
         }
@@ -69,19 +65,16 @@ internal sealed class JobrightFetchWorker : BackgroundService
                 try
                 {
                     using var scope = _scopes.CreateScope();
-                    var connections = scope.ServiceProvider.GetRequiredService<IJobrightConnectionRepository>();
-                    var now = DateTimeOffset.UtcNow;
-                    foreach (var connection in await connections.ListScheduledAsync(stoppingToken))
+                    var service = scope.ServiceProvider.GetRequiredService<JobFetchService>();
+                    var queued = await service.QueueDueAsync(DateTimeOffset.UtcNow, stoppingToken);
+                    if (queued > 0)
                     {
-                        if (connection.IsDue(now) && _runs.TryQueue(connection.UserId, "schedule"))
-                        {
-                            _logger.LogInformation("jobright scheduled fetch queued user={UserId}", connection.UserId);
-                        }
+                        _logger.LogInformation("Job fetch: {Count} scheduled feed run(s) queued", queued);
                     }
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
-                    _logger.LogError(exception, "jobright schedule tick failed");
+                    _logger.LogError(exception, "Job fetch schedule tick failed");
                 }
 
                 await Task.Delay(ScheduleTick, stoppingToken);

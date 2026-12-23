@@ -1,10 +1,10 @@
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
+import Link from "@mui/material/Link";
 import Stack from "@mui/material/Stack";
 import { useQuery } from "@tanstack/react-query";
 import { Link as RouterLink } from "react-router-dom";
 import { CatalogItemsPanel } from "@/features/jobApplication/CatalogItemsPanel";
-import { JobrightPanel } from "@/features/jobApplication/JobrightPanel";
 import { SourceLocationsPanel } from "@/features/jobApplication/SourceLocationsPanel";
 import { getGoogleConnection, googleConnectionQueryKey } from "@/shared/api/google";
 import { appPaths } from "@/shared/config/paths";
@@ -38,7 +38,13 @@ export function JobApplicationSourcesTab() {
         description="Each source is a Google Sheet with one tab per location. Columns: Company Name, Position, Link, JD, Added. Added is when the row arrived; rows pasted by hand get the time Flexis first saw them."
       />
       <SourceLocationsPanel actionsEnabled={connected} />
-      <JobrightPanel actionsEnabled={connected} />
+      <Alert severity="info" variant="outlined">
+        Fetching new jobs into these tabs (feeds, search presets, jobright, Himalayas, Greenhouse, Lever and Ashby) is set up on{" "}
+        <Link component={RouterLink} to={appPaths.automationSourcesTab}>
+          Automation → Sources
+        </Link>
+        .
+      </Alert>
     </Stack>
   );
 }

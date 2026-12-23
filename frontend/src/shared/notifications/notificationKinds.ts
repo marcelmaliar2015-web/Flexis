@@ -25,6 +25,7 @@ const kinds: Record<string, KindStyle> = {
   interviews: { icon: CalendarClock, light: "#7c3aed", dark: "#a78bfa" },
   mail: { icon: Mail, light: "#4f46e5", dark: "#818cf8" },
   ai: { icon: Sparkles, light: "#9333ea", dark: "#c084fc" },
+  // "jobright" is the API id of the Job fetch category (expired jobright session, failed feed runs).
   jobright: { icon: Globe, light: "#0284c7", dark: "#38bdf8" },
   automation: { icon: Workflow, light: "#4338ca", dark: "#a5b4fc" },
   resume: { icon: FileText, light: "#0f766e", dark: "#5eead4" },
