@@ -406,7 +406,8 @@ function useAssistantShortcuts() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const mod = event.metaKey || event.ctrlKey;
-      const key = event.key.toLowerCase();
+      // Autofill fires keydown events without a key.
+      const key = typeof event.key === "string" ? event.key.toLowerCase() : "";
       if (mod && !event.altKey && !event.shiftKey && (key === "k" || key === "j")) {
         event.preventDefault();
         const tab: AssistantTab = key === "k" ? "search" : "ask";
