@@ -15,6 +15,7 @@ import {
   formatShare,
   relativeTime,
   type ApplicationTotals,
+  type DayPoint,
   type AttentionItem,
   type ServiceRow,
   type StatusSlice,
@@ -142,35 +143,27 @@ export function AttentionPanel({
 }
 
 export function ActivityChartPanel({
-  totals,
+  days,
   loading,
-  error,
-  connected,
-  googleFailed,
+  failed,
 }: {
-  totals: ApplicationTotals | null;
+  days: DayPoint[] | null;
   loading: boolean;
-  error: unknown;
-  connected: boolean;
-  googleFailed: boolean;
+  failed: boolean;
 }) {
-  const days = totals?.days ?? [];
-  const added = days.reduce((sum, day) => sum + day.added, 0);
-  const applied = days.reduce((sum, day) => sum + day.applied, 0);
+  const list = days ?? [];
+  const added = list.reduce((sum, day) => sum + day.added, 0);
+  const applied = list.reduce((sum, day) => sum + day.applied, 0);
   return (
     <SectionCard
       icon={<TrendingUp size={17} />}
       title="Last 14 days"
-      description="Rows added to the profile sheets and rows first marked Applied, per day"
+      description="Jobs added to the profile sheets and jobs marked Applied, per day"
       actions={<PanelLink to={dashboardLinks.statistics}>Statistics</PanelLink>}
     >
-      {googleFailed ? (
-        <SectionError message="Google connection status couldn't be loaded, so sheet data is unavailable." />
-      ) : !connected ? (
-        <EmptyNote icon={<Sheet size={16} />}>Connect Google to see daily activity.</EmptyNote>
-      ) : error ? (
-        <SectionError message={errorText(error)} />
-      ) : loading || !totals ? (
+      {failed ? (
+        <SectionError message="Daily activity could not be loaded. Press Refresh to try again." />
+      ) : loading || !days ? (
         <Box role="status" aria-label="Loading chart" sx={{ display: "grid", gap: 2 }}>
           <Box sx={{ display: "flex", gap: 4 }}>
             {[0, 1, 2].map((key) => (
@@ -187,9 +180,9 @@ export function ActivityChartPanel({
           <Box sx={{ display: "flex", gap: { xs: 3, sm: 5 }, flexWrap: "wrap", rowGap: 1.5 }}>
             <Figure label="Added (14 d)" value={formatCount(added)} />
             <Figure label="Applied (14 d)" value={formatCount(applied)} />
-            <Figure label="Applied per day" value={(applied / Math.max(days.length, 1)).toFixed(1)} />
+            <Figure label="Applied per day" value={(applied / Math.max(list.length, 1)).toFixed(1)} />
           </Box>
-          <DashboardDailyChart days={days} />
+          <DashboardDailyChart days={list} />
         </Box>
       )}
     </SectionCard>

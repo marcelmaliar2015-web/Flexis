@@ -1,5 +1,6 @@
 import { userFacingError } from "@/shared/api/errors";
 import type { ApplicationsBoard } from "@/shared/api/applications";
+import type { DashboardPace } from "@/shared/api/dashboard";
 import { appPaths } from "@/shared/config/paths";
 import type { AutomationPipelines } from "@/shared/types/automation";
 import type { GoogleConnectionStatus } from "@/shared/types/google";
@@ -185,6 +186,18 @@ export function scopeFinancial(board: JobFinancialBoard | undefined, profileId: 
     lifetimeAllInterviews: pick(row?.lifetimeInterviews),
     lifetimeAllUnapplied: pick(row?.lifetimeUnapplied),
   };
+}
+
+/** The server's 14 group days as chart points (labels in the group's time zone). */
+export function paceDays(pace: DashboardPace | null | undefined, timeZone: string): DayPoint[] | null {
+  if (!pace) return null;
+  const label = new Intl.DateTimeFormat(undefined, { timeZone, month: "short", day: "numeric" });
+  const weekday = new Intl.DateTimeFormat(undefined, { timeZone, weekday: "short" });
+  // Noon of the day, so a label never falls on the previous date.
+  return pace.days.map((day) => {
+    const middle = new Date(Date.parse(day.start) + 12 * 3_600_000);
+    return { key: day.start, label: label.format(middle), weekday: weekday.format(middle), added: day.added, applied: day.applied };
+  });
 }
 
 /** yyyy-MM-dd of an instant in the user's time zone. */

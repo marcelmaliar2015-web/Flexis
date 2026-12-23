@@ -23,6 +23,25 @@ public sealed record DashboardDurationDto(double? AverageMinutes, double? Median
 
 public sealed record DashboardTimeToApplyDto(DashboardDurationDto Today, DashboardDurationDto Week, DashboardDurationDto All);
 
+/// <summary>Jobs added to the profile sheets and jobs marked Applied in a period (each job counted once).</summary>
+public sealed record DashboardPaceCountsDto(int Added, int Applied);
+
+public sealed record DashboardPaceDayDto(DateTimeOffset Start, int Added, int Applied);
+
+/// <summary>One thing that happened: kind "added" | "applied" | "interview".</summary>
+public sealed record DashboardActivityEventDto(string Kind, DateTimeOffset At, Guid ProfileId, string Company, string Position);
+
+/// <summary>
+/// Added and applied, from what Flexis recorded (job IDs and status history), in the group's days, so they agree
+/// with the money figures. Week = since Monday. Days = the last 14 days, oldest first. Events = the last 31 days.
+/// </summary>
+public sealed record DashboardPaceDto(
+    DashboardPaceCountsDto Today,
+    DashboardPaceCountsDto Yesterday,
+    DashboardPaceCountsDto Week,
+    IReadOnlyList<DashboardPaceDayDto> Days,
+    IReadOnlyList<DashboardActivityEventDto> Events);
+
 public sealed record DashboardSpendDto(decimal CostUsd, int Calls);
 
 public sealed record DashboardAiSpendDto(DashboardSpendDto Today, DashboardSpendDto Week, DashboardSpendDto All);
@@ -36,7 +55,8 @@ public sealed record DashboardSummaryDto(
     DateTimeOffset WeekStart,
     DashboardFinancialDto? Financial,
     DashboardTimeToApplyDto? TimeToApply,
-    DashboardAiSpendDto? AiSpend);
+    DashboardAiSpendDto? AiSpend,
+    DashboardPaceDto? Pace);
 
 public sealed class DashboardSummaryService
 {
@@ -72,14 +92,16 @@ public sealed class DashboardSummaryService
     {
         var (dayStart, timeZone) = await _days.TodayAsync(groupId, cancellationToken);
         var weekStart = WeekStart(dayStart, timeZone);
+        var snapshot = timeToApply ? await _jobs.LoadAsync(groupId, cancellationToken) : null;
         return new DashboardSummaryDto(
             profileId,
             timeZone,
             dayStart,
             weekStart,
             financial ? await FinancialAsync(groupId, dayStart, weekStart, profileId, cancellationToken) : null,
-            timeToApply ? await TimeToApplyAsync(groupId, dayStart, weekStart, profileId, cancellationToken) : null,
-            aiSpend ? await AiSpendAsync(groupId, dayStart, weekStart, profileId, cancellationToken) : null);
+            snapshot is null ? null : TimeToApply(snapshot, dayStart, weekStart, profileId),
+            aiSpend ? await AiSpendAsync(groupId, dayStart, weekStart, profileId, cancellationToken) : null,
+            snapshot is null ? null : Pace(snapshot, dayStart, weekStart, timeZone, profileId, DateTimeOffset.UtcNow));
     }
 
     /// <summary>Monday 00:00 of the current week in the group's zone.</summary>
@@ -108,9 +130,98 @@ public sealed class DashboardSummaryService
             draft.LastPaidAmount);
     }
 
-    private async Task<DashboardTimeToApplyDto> TimeToApplyAsync(Guid groupId, DateTimeOffset dayStart, DateTimeOffset weekStart, Guid? profileId, CancellationToken cancellationToken)
+    /// <summary>
+    /// Added = a job got its Flexis job ID on a profile sheet (main or archive tab) in the period. Applied = the job's
+    /// Status was set to Applied in the period (once per job, as for the money figures).
+    /// </summary>
+    public static DashboardPaceDto Pace(
+        AssistantJobSnapshot snapshot,
+        DateTimeOffset dayStart,
+        DateTimeOffset weekStart,
+        string timeZone,
+        Guid? profileId,
+        DateTimeOffset now)
     {
-        var snapshot = await _jobs.LoadAsync(groupId, cancellationToken);
+        bool Wanted(Guid? profile) => profile is not null && (profileId is null || profile == profileId);
+
+        var jobs = new Dictionary<(Guid, string), AssistantJobRecord>();
+        foreach (var job in snapshot.Jobs)
+        {
+            if (Wanted(job.ProfileId) && job.SourceKind is "profile" or "archive")
+            {
+                var key = (job.ProfileId!.Value, job.ListingKey);
+                // Main tab wins over archive for names; the added time is the same (one job ID per profile and job).
+                if (!jobs.ContainsKey(key) || job.SourceKind == "profile")
+                {
+                    jobs[key] = job;
+                }
+            }
+        }
+
+        var added = jobs
+            .Where(item => item.Value.AddedAt is not null)
+            .Select(item => (Key: item.Key, At: item.Value.AddedAt!.Value))
+            .ToArray();
+        var applied = snapshot.Events
+            .Where(item => Wanted(item.ProfileId) && item.Status.Equals("Applied", StringComparison.OrdinalIgnoreCase))
+            .Select(item => (Key: (item.ProfileId, item.ListingKey), item.At))
+            .ToArray();
+
+        DashboardPaceCountsDto Count(DateTimeOffset from, DateTimeOffset to) => new(
+            added.Count(item => item.At >= from && item.At < to),
+            applied.Where(item => item.At >= from && item.At < to).Select(item => item.Key).Distinct().Count());
+
+        var zone = FindZone(timeZone);
+        var localToday = TimeZoneInfo.ConvertTime(dayStart, zone).Date;
+        DateTimeOffset LocalDayStart(int daysAgo) => new(
+            TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localToday.AddDays(-daysAgo), DateTimeKind.Unspecified), zone),
+            TimeSpan.Zero);
+
+        var end = now.AddSeconds(1);
+        var days = Enumerable.Range(0, 14)
+            .Select(offset => 13 - offset)
+            .Select(daysAgo =>
+            {
+                var from = LocalDayStart(daysAgo);
+                var counts = Count(from, daysAgo == 0 ? end : LocalDayStart(daysAgo - 1));
+                return new DashboardPaceDayDto(from, counts.Added, counts.Applied);
+            })
+            .ToArray();
+
+        // Events of the last 31 days for the timeline: each job's add, each job's Applied (first in the window).
+        var since = now.AddDays(-31);
+        string Company((Guid, string) key) => jobs.TryGetValue(key, out var job) ? job.CompanyName : string.Empty;
+        string Position((Guid, string) key) => jobs.TryGetValue(key, out var job) ? job.Position : string.Empty;
+        var events = new List<DashboardActivityEventDto>();
+        events.AddRange(added
+            .Where(item => item.At >= since)
+            .Select(item => new DashboardActivityEventDto("added", item.At, item.Key.Item1, Company(item.Key), Position(item.Key))));
+        events.AddRange(applied
+            .Where(item => item.At >= since)
+            .GroupBy(item => item.Key)
+            .Select(group => (group.Key, At: group.Min(item => item.At)))
+            .Select(item => new DashboardActivityEventDto("applied", item.At, item.Key.Item1, Company(item.Key), Position(item.Key))));
+        events.AddRange(snapshot.Interviews
+            .Where(item => Wanted(item.ProfileId)
+                && item.ScheduledAt is { } at && at >= since
+                && !item.Status.Equals("Cancelled", StringComparison.OrdinalIgnoreCase))
+            .Select(item => new DashboardActivityEventDto(
+                "interview",
+                item.ScheduledAt!.Value,
+                item.ProfileId,
+                Company((item.ProfileId, item.ListingKey)) is { Length: > 0 } company ? company : item.Title,
+                Position((item.ProfileId, item.ListingKey)))));
+
+        return new DashboardPaceDto(
+            Count(dayStart, end),
+            Count(LocalDayStart(1), dayStart),
+            Count(weekStart, end),
+            days,
+            events.OrderBy(item => item.At).ToArray());
+    }
+
+    private static DashboardTimeToApplyDto TimeToApply(AssistantJobSnapshot snapshot, DateTimeOffset dayStart, DateTimeOffset weekStart, Guid? profileId)
+    {
         var samples = TimeToApplySamples(snapshot, profileId);
         return new DashboardTimeToApplyDto(
             Duration(samples.Where(item => item.AppliedAt >= dayStart).Select(item => item.Minutes)),

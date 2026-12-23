@@ -1,7 +1,7 @@
 import Box from "@mui/material/Box";
 import { DashboardSummaryTiles, UpcomingInterviewsTile } from "@/features/dashboard/DashboardSummaryCards";
 import Button from "@mui/material/Button";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import { CalendarClock, FilePlus2, Hourglass, RotateCw, Send } from "lucide-react";
@@ -22,6 +22,7 @@ import {
   dashboardProfiles,
   formatCount,
   mergeBoards,
+  paceDays,
   scopeFinancial,
   serviceRows,
   statusSlices,
@@ -33,6 +34,7 @@ import { DashboardKpi } from "@/features/dashboard/dashboardUi";
 import { DashboardTimelineChart } from "@/features/dashboard/DashboardTimelineChart";
 import { useDashboardData } from "@/features/dashboard/useDashboardData";
 import { isQueryLoading } from "@/shared/api/queryState";
+import { dashboardSummaryKey, getDashboardSummary } from "@/shared/api/dashboard";
 import { useTimeZone } from "@/shared/time/useTimeZone";
 import { PageContainer, PageHeader, PageStagger } from "@/ui/page";
 
@@ -128,14 +130,28 @@ export function DashboardPage() {
   const loadedBoards = (states: typeof boardStates) => states.flatMap((state) => (state.board ? [state.board] : []));
   const scopedBoard = boardStates.length === 0 ? data.applications.data : mergeBoards(loadedBoards(scopedStates));
   const groupBoard = boardStates.length === 0 ? data.applications.data : mergeBoards(loadedBoards(boardStates));
+  // Mail confirmation rate (Profile sheets card): only when every chosen board loaded, never from part of them.
+  const scopedFailed = scopedStates.some((state) => state.error);
   const totals = useMemo(
-    () => (scopedBoard && !scopedPending ? applicationTotals(scopedBoard, timeZone) : null),
-    [scopedBoard, scopedPending, timeZone],
+    () => (scopedBoard && !scopedPending && !scopedFailed ? applicationTotals(scopedBoard, timeZone) : null),
+    [scopedBoard, scopedPending, scopedFailed, timeZone],
   );
   const groupTotals = useMemo(
-    () => (groupBoard && !allPending ? applicationTotals(groupBoard, timeZone) : null),
-    [groupBoard, allPending, timeZone],
+    () => (groupBoard && !allPending && !boardStates.some((state) => state.error) ? applicationTotals(groupBoard, timeZone) : null),
+    [groupBoard, allPending, boardStates, timeZone],
   );
+  // Added / applied today, yesterday, this week, per day and the timeline: from the dashboard summary (Flexis's own
+  // records, the group's days), shared with the Money & pace tiles.
+  const summary = useQuery({
+    queryKey: dashboardSummaryKey(profileId),
+    queryFn: () => getDashboardSummary(profileId),
+    refetchInterval: 120_000,
+    staleTime: 60_000,
+  });
+  const pace = summary.data?.pace ?? null;
+  const paceLoading = summary.isPending;
+  const paceFailed = summary.isError && !summary.data;
+  const days = useMemo(() => paceDays(pace, summary.data?.timeZone ?? timeZone), [pace, summary.data?.timeZone, timeZone]);
   const scopedFinancial = useMemo(() => scopeFinancial(data.financial.data, profileId), [data.financial.data, profileId]);
   const slices = useMemo(() => statusSlices(scopedFinancial), [scopedFinancial]);
   const services = useMemo(
@@ -228,10 +244,7 @@ export function DashboardPage() {
   const today = new Intl.DateTimeFormat(undefined, { timeZone, weekday: "long", month: "long", day: "numeric" }).format(now);
   const firstName = data.user?.displayName?.split(" ")[0];
 
-  const scopedError = data.applications.error ?? scopedStates.find((state) => state.error)?.error ?? null;
-  const sheetsFailedApps = googleFailed || (Boolean(scopedError) && !totals);
   const sheetsFailedBoard = googleFailed || (Boolean(data.financial.error) && !financial);
-  const appsLoading = loading.applications || (data.connected && data.can.applications && !totals);
 
   return (
     <PageContainer>
@@ -275,26 +288,24 @@ export function DashboardPage() {
           <GroupLabel scope={scopeLabel}>At a glance</GroupLabel>
           <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", lg: "repeat(4, minmax(0, 1fr))" } }}>
             <DashboardKpi
-              label="Rows added"
+              label="Jobs added today"
               icon={<FilePlus2 size={15} />}
-              value={totals?.addedToday}
-              delta={totals ? delta(totals.addedToday, totals.addedYesterday) : undefined}
-              hint={totals ? (totals.addedToday === totals.addedYesterday ? "Same as yesterday" : `Yesterday ${formatCount(totals.addedYesterday)}`) : ""}
-              failed={sheetsFailedApps}
-              blocked={sheetsBlocked}
+              value={pace?.today.added}
+              delta={pace ? delta(pace.today.added, pace.yesterday.added) : undefined}
+              hint={pace ? `Yesterday ${formatCount(pace.yesterday.added)} · this week ${formatCount(pace.week.added)}` : ""}
+              failed={paceFailed}
               to={dashboardLinks.applications}
-              loading={appsLoading}
+              loading={paceLoading}
             />
             <DashboardKpi
-              label="Applied"
+              label="Applied today"
               icon={<Send size={15} />}
-              value={totals?.appliedToday}
-              delta={totals && totals.appliedToday !== totals.appliedYesterday ? { ...delta(totals.appliedToday, totals.appliedYesterday)!, positive: totals.appliedToday > totals.appliedYesterday } : undefined}
-              hint={totals ? (totals.appliedToday === totals.appliedYesterday ? "Same as yesterday" : `Yesterday ${formatCount(totals.appliedYesterday)}`) : ""}
-              failed={sheetsFailedApps}
-              blocked={sheetsBlocked}
+              value={pace?.today.applied}
+              delta={pace && pace.today.applied !== pace.yesterday.applied ? { ...delta(pace.today.applied, pace.yesterday.applied)!, positive: pace.today.applied > pace.yesterday.applied } : undefined}
+              hint={pace ? `Yesterday ${formatCount(pace.yesterday.applied)} · this week ${formatCount(pace.week.applied)}` : ""}
+              failed={paceFailed}
               to={dashboardLinks.applications}
-              loading={appsLoading}
+              loading={paceLoading}
               tone="violet"
             />
             <DashboardKpi
@@ -331,11 +342,9 @@ export function DashboardPage() {
           {data.can.applications ? (
             <Box sx={{ mt: 2 }}>
               <DashboardTimelineChart
-                board={scopedBoard}
-                profileId={profileId}
-                loading={appsLoading}
-                failed={sheetsFailedApps}
-                blocked={sheetsBlocked ?? (data.google.data && !data.connected ? "Connect Google first" : undefined)}
+                events={pace?.events}
+                loading={paceLoading}
+                failed={paceFailed}
                 timeZone={timeZone}
                 now={now}
               />
@@ -346,13 +355,7 @@ export function DashboardPage() {
         <Box component="section" aria-label="Progress" sx={{ mb: 3.5 }}>
           <GroupLabel scope={scopeLabel}>Progress</GroupLabel>
           <Box sx={{ ...cardGrid, gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 2fr) minmax(0, 1fr)" } }}>
-            <ActivityChartPanel
-              totals={totals}
-              loading={data.connected && scopedPending}
-              error={scopedError}
-              connected={data.connected}
-              googleFailed={googleFailed}
-            />
+            <ActivityChartPanel days={days} loading={paceLoading} failed={paceFailed} />
             <PipelineStatusPanel
               board={financial}
               slices={slices}

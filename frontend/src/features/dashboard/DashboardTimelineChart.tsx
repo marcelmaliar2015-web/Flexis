@@ -4,11 +4,9 @@ import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
-import { useQuery } from "@tanstack/react-query";
 import { Activity } from "lucide-react";
 import { useMemo, useState, type KeyboardEvent, type MouseEvent } from "react";
-import type { ApplicationsBoard } from "@/shared/api/applications";
-import { getInterviews, interviewsQueryKey } from "@/shared/api/interviews";
+import type { DashboardActivityEvent } from "@/shared/api/dashboard";
 import { usePermissions } from "@/shared/auth/AuthProvider";
 import { ChartEmpty, ChartLegend, ChartTooltip, barPath, compactTick, niceMax, useChartColors, useMeasuredWidth } from "@/ui/charts";
 import { Bone, DataTableFrame, SectionCard, SegmentedControl } from "@/ui/page";
@@ -104,27 +102,23 @@ const HEIGHT = 240;
  * every event in the range.
  */
 export function DashboardTimelineChart({
-  board,
-  profileId,
+  events: source,
   loading,
   failed,
   blocked,
   timeZone,
   now,
 }: {
-  board: ApplicationsBoard | undefined;
-  /** Interviews of this profile only; null = all profiles. */
-  profileId: string | null;
+  /** Last 31 days of the chosen profiles, from the dashboard summary. */
+  events: DashboardActivityEvent[] | undefined;
   loading: boolean;
   failed: boolean;
-  /** Why sheet data can't be read (e.g. "Connect Google first"). */
   blocked?: string;
   timeZone: string;
   now: number;
 }) {
   const colors = useChartColors();
   const canInterviews = usePermissions().canViewTab("JobApplication", "interviews");
-  const interviewsQuery = useQuery({ queryKey: interviewsQueryKey, queryFn: getInterviews, enabled: canInterviews, refetchInterval: 120_000 });
   const [saved] = useState(readSaved);
   const [range, setRange] = useState<RangeKey>(saved.range);
   const [resolutionChoice, setResolutionChoice] = useState<Resolution | null>(saved.resolution);
@@ -165,28 +159,20 @@ export function DashboardTimelineChart({
     [canInterviews, colors],
   );
 
-  // Every event with a time: rows of the chosen profile sheets (main and archive tabs) and their interviews.
-  const events = useMemo(() => {
-    const list: EventItem[] = [];
-    for (const row of board?.rows ?? []) {
-      const title = row.company || "Unknown company";
-      if (row.addedAt) list.push({ series: "added", at: Date.parse(row.addedAt), title, detail: row.position });
-      if (row.markedAppliedAt) list.push({ series: "applied", at: Date.parse(row.markedAppliedAt), title, detail: row.position });
-    }
-    if (canInterviews) {
-      for (const interview of interviewsQuery.data?.interviews ?? []) {
-        if (interview.status === "cancelled" || !interview.scheduledAt) continue;
-        if (profileId && interview.profileId !== profileId) continue;
-        list.push({
-          series: "interview",
-          at: Date.parse(interview.scheduledAt),
-          title: interview.company || interview.title || "Interview",
-          detail: interview.position || interview.title,
-        });
-      }
-    }
-    return list.filter((item) => Number.isFinite(item.at)).sort((a, b) => a.at - b.at);
-  }, [board, profileId, interviewsQuery.data, canInterviews]);
+  const events = useMemo(
+    () =>
+      (source ?? [])
+        .filter((item) => item.kind !== "interview" || canInterviews)
+        .map((item): EventItem => ({
+          series: item.kind === "added" ? "added" : item.kind === "applied" ? "applied" : "interview",
+          at: Date.parse(item.at),
+          title: item.company || "Unknown company",
+          detail: item.position,
+        }))
+        .filter((item) => Number.isFinite(item.at))
+        .sort((a, b) => a.at - b.at),
+    [source, canInterviews],
+  );
 
   const stepMs = resolution * MINUTE;
   const end = now;
@@ -317,7 +303,7 @@ export function DashboardTimelineChart({
   if (blocked) {
     body = <ChartEmpty height={HEIGHT}>{blocked}</ChartEmpty>;
   } else if (failed) {
-    body = <ChartEmpty height={HEIGHT}>The profile sheet could not be read, so this graph is not available right now.</ChartEmpty>;
+    body = <ChartEmpty height={HEIGHT}>Activity could not be loaded. Press Refresh to try again.</ChartEmpty>;
   } else if (loading) {
     body = <Bone height={HEIGHT} radius={10} />;
   } else if (view === "list") {
@@ -410,7 +396,7 @@ export function DashboardTimelineChart({
     <SectionCard
       icon={<Activity size={17} />}
       title="Activity timeline"
-      description={`Listings added, applications marked Applied${canInterviews ? " and interviews (at their scheduled time)" : ""} over the last ${rangeInfo.label.toLowerCase()}, per ${resolutions.find((item) => item.value === resolution)?.label}.`}
+      description={`Jobs added to the profile sheets, jobs marked Applied${canInterviews ? " and interviews (at their scheduled time)" : ""} over the last ${rangeInfo.label.toLowerCase()}, per ${resolutions.find((item) => item.value === resolution)?.label}.`}
     >
       <Box sx={{ display: "grid", gap: 1.5, minWidth: 0 }}>
         {header}
