@@ -47,7 +47,36 @@ const boardStatus: Record<string, { label: string; tone: StatusTone }> = {
   limited: { label: "Rate limited", tone: "amber" },
 };
 
-/** Greenhouse / Lever / Ashby boards the ATS engines read. Discovered from the user's sheets or added by URL. */
+const originLabels: Record<string, string> = {
+  discovered: "From my sheets",
+  learned: "From a run",
+  himalayas: "Via Himalayas",
+  manual: "Added by you",
+};
+
+/** "Brazil, Mexico +3" / "Worldwide" / "No remote jobs" from a board's remote regions. */
+function regionsLabel(board: FetchBoard): { short: string; full: string } {
+  if (!board.lastCheckedAt) return { short: "—", full: "Not read yet" };
+  const regions = board.remoteRegions ?? [];
+  if (regions.length === 0) return { short: "No remote jobs", full: "No remote jobs at the last read" };
+  const names = regions.map((code) => (code === "WW" ? "Worldwide" : code === "?" ? "Remote (no country named)" : countryName(code)));
+  const short = names.length <= 3 ? names.join(", ") : `${names.slice(0, 3).join(", ")} +${names.length - 3}`;
+  return { short, full: names.join(", ") };
+}
+
+const regionNames = typeof Intl.DisplayNames === "function" ? new Intl.DisplayNames(["en"], { type: "region" }) : null;
+function countryName(code: string): string {
+  try {
+    return regionNames?.of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/**
+ * Greenhouse / Lever / Ashby boards the ATS engines read: from the user's sheets, learned from runs, found via
+ * Himalayas, or added by URL. Feeds skip boards whose remote jobs are all outside their locations (rechecked daily).
+ */
 export function CompanyDirectory({ canEdit, timeZone }: { canEdit: boolean; timeZone: string }) {
   const queryClient = useQueryClient();
   const [provider, setProvider] = useState<string>("all");
@@ -102,7 +131,13 @@ export function CompanyDirectory({ canEdit, timeZone }: { canEdit: boolean; time
     const term = search.trim().toLowerCase();
     return boards
       .filter((board) => provider === "all" || board.provider === provider)
-      .filter((board) => term === "" || board.companyName.toLowerCase().includes(term) || board.token.toLowerCase().includes(term))
+      .filter(
+        (board) =>
+          term === "" ||
+          board.companyName.toLowerCase().includes(term) ||
+          board.token.toLowerCase().includes(term) ||
+          regionsLabel(board).full.toLowerCase().includes(term),
+      )
       .sort((a, b) => a.companyName.localeCompare(b.companyName));
   }, [boards, provider, search]);
   const counts = (key: string) => boards.filter((board) => board.provider === key).length;
@@ -243,6 +278,7 @@ export function CompanyDirectory({ canEdit, timeZone }: { canEdit: boolean; time
                 <TableCell align="left">Company</TableCell>
                 <TableCell align="left">Provider</TableCell>
                 <TableCell align="left">Board</TableCell>
+                <TableCell align="left">Hires remotely in</TableCell>
                 <TableCell align="left">Origin</TableCell>
                 <TableCell align="left">Last read</TableCell>
                 <TableCell align="right">Open jobs</TableCell>
@@ -252,7 +288,7 @@ export function CompanyDirectory({ canEdit, timeZone }: { canEdit: boolean; time
             </TableHead>
             <TableBody>
               {shown.length === 0 ? (
-                <TableEmptyRow colSpan={canEdit ? 9 : 8}>
+                <TableEmptyRow colSpan={canEdit ? 10 : 9}>
                   <Box sx={{ py: 3, fontSize: 13, color: "text.secondary" }}>
                     {boards.length === 0
                       ? "No company boards yet. Discover them from the links in your sheets, or add one by URL."
@@ -285,8 +321,13 @@ export function CompanyDirectory({ canEdit, timeZone }: { canEdit: boolean; time
                           <ExternalLink size={12} aria-hidden />
                         </Link>
                       </TableCell>
-                      <TableCell align="left" sx={{ color: "text.secondary" }}>
-                        {board.origin === "discovered" ? "Discovered" : "Added by you"}
+                      <TableCell align="left" sx={{ maxWidth: 200, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontSize: 13 }}>
+                        <Tooltip title={regionsLabel(board).full}>
+                          <span>{regionsLabel(board).short}</span>
+                        </Tooltip>
+                      </TableCell>
+                      <TableCell align="left" sx={{ color: "text.secondary", whiteSpace: "nowrap" }}>
+                        {originLabels[board.origin] ?? board.origin}
                       </TableCell>
                       <TableCell align="left">
                         {board.lastCheckedAt ? (
@@ -333,8 +374,11 @@ export function CompanyDirectory({ canEdit, timeZone }: { canEdit: boolean; time
         </DataTableFrame>
       )}
       <Note>
-        Boards that answer &quot;not found&quot; three runs in a row turn themselves off. A removed discovered board can come
-        back on the next discovery; turn it off instead to keep it out.
+        New companies join on their own: from Greenhouse, Lever and Ashby links in a run&apos;s accepted jobs, and by looking up
+        Himalayas companies that post jobs your preset wants. A feed skips companies whose remote jobs are all outside its
+        locations (and ones with no open jobs), and checks them again once a day, so US companies don&apos;t slow down the
+        Brazil feed. Search works on countries too (e.g. &quot;Brazil&quot;). Boards that answer &quot;not found&quot; three runs in
+        a row turn themselves off. A removed board can come back on a later discovery; turn it off instead to keep it out.
       </Note>
 
       <Dialog open={confirmRemove} onClose={busy ? undefined : () => setConfirmRemove(false)} maxWidth="xs" fullWidth>

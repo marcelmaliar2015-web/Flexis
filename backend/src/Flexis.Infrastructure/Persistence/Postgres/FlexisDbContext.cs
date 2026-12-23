@@ -45,6 +45,8 @@ public sealed class FlexisDbContext : DbContext
 
     public DbSet<JobFetchBoard> JobFetchBoards => Set<JobFetchBoard>();
 
+    public DbSet<JobFetchBoardProbe> JobFetchBoardProbes => Set<JobFetchBoardProbe>();
+
     public DbSet<JobFetchHistoryEntry> JobFetchHistory => Set<JobFetchHistoryEntry>();
 
     public DbSet<JobFetchRun> JobFetchRuns => Set<JobFetchRun>();

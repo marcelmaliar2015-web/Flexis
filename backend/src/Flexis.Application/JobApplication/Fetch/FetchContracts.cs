@@ -197,7 +197,9 @@ public sealed record FetchBoardDto(
     DateTimeOffset? LastCheckedAt,
     string LastStatus,
     int LastJobCount,
-    string Url);
+    string Url,
+    /// <summary>Where its remote jobs could be done from at the last read (ISO codes, "WW", "?").</summary>
+    IReadOnlyList<string> RemoteRegions);
 
 public sealed record FetchBoardDiscoveryDto(int Found, int Added, IReadOnlyList<FetchBoardDto> Boards);
 
@@ -278,6 +280,11 @@ public interface IJobFetchRepository
     Task AddBoardAsync(JobFetchBoard board, CancellationToken cancellationToken);
 
     void RemoveBoard(JobFetchBoard board);
+
+    /// <summary>Earlier lookups of these company slugs (tracked, so they can be updated).</summary>
+    Task<Dictionary<string, JobFetchBoardProbe>> ListProbesAsync(Guid userId, IReadOnlyCollection<string> keys, CancellationToken cancellationToken);
+
+    Task AddProbeAsync(JobFetchBoardProbe probe, CancellationToken cancellationToken);
 
     /// <summary>Distinct (link, company) pairs from every listing the user has in Flexis, for board discovery.</summary>
     Task<IReadOnlyList<(string Link, string Company)>> ListKnownLinksAsync(Guid userId, CancellationToken cancellationToken);

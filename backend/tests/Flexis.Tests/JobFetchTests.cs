@@ -204,6 +204,43 @@ public sealed class JobFetchFilterTests
     }
 
     [Fact]
+    public void Board_regions_summarize_remote_jobs_only()
+    {
+        var regions = BoardRegions.Summarize(
+        [
+            Job(location: FetchLocations.Resolve("Remote - US")),
+            Job(location: FetchLocations.Resolve("São Paulo, Brazil")),
+            Job(location: FetchLocations.Resolve("Anywhere")),
+            Job(location: FetchLocations.Resolve("Remote")),
+            Job(remote: false, location: FetchLocations.Resolve("Mexico City")),
+        ]);
+        Assert.Equal("?,BR,US,WW", regions);
+        Assert.Equal(string.Empty, BoardRegions.Summarize([Job(remote: false)]));
+    }
+
+    [Fact]
+    public void Feeds_skip_boards_that_only_hire_elsewhere_until_the_daily_recheck()
+    {
+        var brazil = new FetchJobFilter(FetchPresetDefaults.LatinAmerica with { Locations = ["br"] }, Now);
+        var us = new FetchJobFilter(FetchPresetDefaults.UnitedStates, Now);
+        var anyWhere = new FetchJobFilter(FetchPresetDefaults.LatinAmerica with { Locations = [] }, Now);
+        var hourAgo = Now.AddHours(-1);
+
+        Assert.Equal("elsewhere", BoardRegions.SkipReason(hourAgo, "ok", 40, "US", brazil, Now));
+        Assert.Null(BoardRegions.SkipReason(Now.AddHours(-25), "ok", 40, "US", brazil, Now));
+        Assert.Null(BoardRegions.SkipReason(hourAgo, "ok", 40, "US", us, Now));
+        Assert.Null(BoardRegions.SkipReason(hourAgo, "ok", 40, "MX,BR", brazil, Now));
+        Assert.Null(BoardRegions.SkipReason(hourAgo, "ok", 40, "WW", brazil, Now));
+        Assert.Equal("elsewhere", BoardRegions.SkipReason(hourAgo, "ok", 40, "?", brazil, Now)); // preset refuses unnamed locations
+        Assert.Null(BoardRegions.SkipReason(hourAgo, "ok", 40, "?", us, Now));
+        Assert.Null(BoardRegions.SkipReason(hourAgo, "ok", 40, "US", anyWhere, Now));
+        Assert.Equal("empty", BoardRegions.SkipReason(hourAgo, "ok", 0, string.Empty, us, Now));
+        Assert.Null(BoardRegions.SkipReason(Now.AddHours(-13), "ok", 0, string.Empty, us, Now));
+        Assert.Null(BoardRegions.SkipReason(null, string.Empty, 0, string.Empty, brazil, Now));
+        Assert.Null(BoardRegions.SkipReason(hourAgo, "error", 0, string.Empty, brazil, Now));
+    }
+
+    [Fact]
     public void Role_keywords_apply_to_every_engine_but_jobright()
     {
         var filter = new FetchJobFilter(FetchPresetDefaults.UnitedStates, Now);

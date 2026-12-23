@@ -33,7 +33,9 @@ public sealed class JobFetchBoard
 
     public string CompanyName { get; private set; }
 
-    /// <summary>"discovered" or "manual".</summary>
+    public const int MaxRegionsLength = 400;
+
+    /// <summary>"discovered" (from the sheets), "learned" (from a run's jobs), "himalayas" (found via Himalayas) or "manual".</summary>
     public string Origin { get; private set; }
 
     public bool Enabled { get; private set; }
@@ -46,6 +48,12 @@ public sealed class JobFetchBoard
     public int LastJobCount { get; private set; }
 
     public int FailureCount { get; private set; }
+
+    /// <summary>
+    /// Where the board's remote jobs could be done from at the last read: ISO codes, "WW" (worldwide) and "?"
+    /// (remote, no country named), comma-separated. Empty = no remote jobs (or never read).
+    /// </summary>
+    public string RemoteRegions { get; private set; } = string.Empty;
 
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -79,6 +87,11 @@ public sealed class JobFetchBoard
         {
             CompanyName = companyName;
         }
+    }
+
+    public void SetRemoteRegions(string regions)
+    {
+        RemoteRegions = regions.Length > MaxRegionsLength ? regions[..MaxRegionsLength] : regions;
     }
 
     public void RecordRead(DateTimeOffset at, string status, int jobCount)

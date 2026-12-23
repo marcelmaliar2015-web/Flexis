@@ -166,12 +166,15 @@ export type FetchBoard = {
   provider: FetchBoardProvider | string;
   token: string;
   companyName: string;
-  origin: "discovered" | "manual" | string;
+  /** discovered = from my sheets, learned = from a run's jobs, himalayas = found via Himalayas, manual = added by URL. */
+  origin: "discovered" | "learned" | "himalayas" | "manual" | string;
   enabled: boolean;
   lastCheckedAt: string | null;
   lastStatus: string;
   lastJobCount: number;
   url: string;
+  /** Where its remote jobs could be done from at the last read: ISO codes, "WW" (worldwide), "?" (not named). */
+  remoteRegions: string[];
 };
 
 export type FetchBoardBulkAction = "enable" | "disable" | "delete";

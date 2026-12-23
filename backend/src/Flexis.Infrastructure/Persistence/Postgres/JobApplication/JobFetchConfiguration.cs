@@ -48,7 +48,20 @@ internal sealed class JobFetchBoardConfiguration : IEntityTypeConfiguration<JobF
         builder.Property(item => item.CompanyName).IsRequired().HasMaxLength(300);
         builder.Property(item => item.Origin).IsRequired().HasMaxLength(20);
         builder.Property(item => item.LastStatus).IsRequired().HasMaxLength(20);
+        builder.Property(item => item.RemoteRegions).IsRequired().HasMaxLength(JobFetchBoard.MaxRegionsLength).HasDefaultValue(string.Empty);
         builder.HasIndex(item => new { item.UserId, item.Provider, item.Token }).IsUnique();
+        builder.HasOne<Group>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class JobFetchBoardProbeConfiguration : IEntityTypeConfiguration<JobFetchBoardProbe>
+{
+    public void Configure(EntityTypeBuilder<JobFetchBoardProbe> builder)
+    {
+        builder.ToTable("job_fetch_board_probes");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.Key).IsRequired().HasMaxLength(JobFetchBoardProbe.MaxKeyLength);
+        builder.HasIndex(item => new { item.UserId, item.Key }).IsUnique();
         builder.HasOne<Group>().WithMany().HasForeignKey(item => item.UserId).OnDelete(DeleteBehavior.Cascade);
     }
 }

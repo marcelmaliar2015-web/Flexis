@@ -9,7 +9,7 @@ namespace Flexis.Application.JobApplication.Fetch.Engines;
 /// </summary>
 public sealed class CompanyBoardEngine : IJobFetchEngine
 {
-    private const int Parallelism = 4;
+    private const int Parallelism = 6;
     private const int DetailDelayMinMs = 150;
     private const int DetailDelayMaxMs = 400;
 
@@ -37,7 +37,17 @@ public sealed class CompanyBoardEngine : IJobFetchEngine
             return;
         }
 
-        context.Say($"reading {boards.Length} company boards");
+        // Skip companies that only hire outside this feed's locations, or had no open jobs, until their recheck is due.
+        var now = DateTimeOffset.UtcNow;
+        var skipped = boards
+            .Select(board => BoardRegions.SkipReason(board.LastCheckedAt, board.LastStatus, board.LastJobCount, board.RemoteRegions, context.Filter, now))
+            .ToArray();
+        var elsewhere = skipped.Count(reason => reason == "elsewhere");
+        var empty = skipped.Count(reason => reason == "empty");
+        var all = boards.Length;
+        boards = boards.Where((_, index) => skipped[index] is null).ToArray();
+
+        context.Say($"reading {boards.Length} of {all} company boards");
         var results = new (JobFetchBoard Board, IReadOnlyList<FetchedJob> Jobs, string Status)[boards.Length];
         using var gate = new SemaphoreSlim(Parallelism);
         var done = 0;
@@ -68,12 +78,16 @@ public sealed class CompanyBoardEngine : IJobFetchEngine
             }
         }));
 
-        var now = DateTimeOffset.UtcNow;
         if (!context.Run.IsPreview)
         {
             foreach (var (board, jobs, status) in results)
             {
                 board.RecordRead(now, status, jobs.Count);
+                if (status == "ok")
+                {
+                    board.SetRemoteRegions(BoardRegions.Summarize(jobs));
+                }
+
                 if (status == "ok" && board.CompanyName.Length == 0)
                 {
                     board.SetCompanyName(jobs.Select(job => job.Company).FirstOrDefault(company => company.Length > 0) ?? string.Empty);
@@ -140,9 +154,12 @@ public sealed class CompanyBoardEngine : IJobFetchEngine
         var ok = results.Count(result => result.Status == "ok");
         var missing = results.Count(result => result.Status == "not-found");
         var failed = results.Count(result => result.Status == "error");
-        context.Progress.Status = ok == 0 ? "failed" : "ok";
+        context.Progress.Status = boards.Length > 0 && ok == 0 ? "failed" : "ok";
         context.Progress.AddNote(
             $"Read {ok} of {boards.Length} boards ({results.Sum(result => result.Jobs.Count)} open jobs)"
+            + (elsewhere + empty > 0
+                ? $"; skipped {elsewhere + empty} of {all} until their recheck ({(elsewhere > 0 ? $"{elsewhere} only hire outside this feed's locations, daily" : string.Empty)}{(elsewhere > 0 && empty > 0 ? "; " : string.Empty)}{(empty > 0 ? $"{empty} had no open jobs, every 12 h" : string.Empty)})"
+                : string.Empty)
             + (missing > 0 ? $", {missing} not found" : string.Empty)
             + (failed > 0 ? $", {failed} did not answer" : string.Empty)
             + $"; {candidates.Count} passed the quick checks."

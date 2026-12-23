@@ -52,6 +52,23 @@ internal sealed class JobFetchRepository : IJobFetchRepository
 
     public void RemoveBoard(JobFetchBoard board) => _db.JobFetchBoards.Remove(board);
 
+    public async Task<Dictionary<string, JobFetchBoardProbe>> ListProbesAsync(Guid userId, IReadOnlyCollection<string> keys, CancellationToken cancellationToken)
+    {
+        if (keys.Count == 0)
+        {
+            return new Dictionary<string, JobFetchBoardProbe>(StringComparer.Ordinal);
+        }
+
+        var wanted = keys.ToArray();
+        var probes = await _db.JobFetchBoardProbes
+            .Where(item => item.UserId == userId && wanted.Contains(item.Key))
+            .ToListAsync(cancellationToken);
+        return probes.ToDictionary(item => item.Key, StringComparer.Ordinal);
+    }
+
+    public async Task AddProbeAsync(JobFetchBoardProbe probe, CancellationToken cancellationToken) =>
+        await _db.JobFetchBoardProbes.AddAsync(probe, cancellationToken);
+
     public async Task<IReadOnlyList<(string Link, string Company)>> ListKnownLinksAsync(Guid userId, CancellationToken cancellationToken)
     {
         var rows = await _db.JobListingProjections

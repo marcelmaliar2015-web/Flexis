@@ -489,11 +489,22 @@ public sealed class JobFetchService
     /// <summary>Adds boards for every Greenhouse/Lever/Ashby link already in the user's sheets.</summary>
     public async Task<FetchBoardDiscoveryDto> DiscoverBoardsAsync(Guid userId, CancellationToken cancellationToken)
     {
+        var (found, added) = await AddBoardsFromLinksAsync(userId, await _repository.ListKnownLinksAsync(userId, cancellationToken), "discovered", cancellationToken);
+        return new FetchBoardDiscoveryDto(found, added, await ListBoardsAsync(userId, cancellationToken));
+    }
+
+    /// <summary>Adds (and saves) a board for every Greenhouse / Lever / Ashby link not in the directory yet.</summary>
+    private async Task<(int Found, int Added)> AddBoardsFromLinksAsync(
+        Guid userId,
+        IEnumerable<(string Link, string Company)> links,
+        string origin,
+        CancellationToken cancellationToken)
+    {
         var existing = (await _repository.ListBoardsAsync(userId, cancellationToken))
             .Select(board => $"{board.Provider}:{board.Token.ToLowerInvariant()}")
             .ToHashSet(StringComparer.Ordinal);
         var found = new Dictionary<string, (string Provider, string Token, string Company)>(StringComparer.Ordinal);
-        foreach (var (link, company) in await _repository.ListKnownLinksAsync(userId, cancellationToken))
+        foreach (var (link, company) in links)
         {
             if (FetchKeys.Board(link) is { } board)
             {
@@ -509,12 +520,16 @@ public sealed class JobFetchService
                 continue;
             }
 
-            await _repository.AddBoardAsync(JobFetchBoard.Create(userId, board.Provider, board.Token, board.Company, "discovered"), cancellationToken);
+            await _repository.AddBoardAsync(JobFetchBoard.Create(userId, board.Provider, board.Token, board.Company, origin), cancellationToken);
             added++;
         }
 
-        await _repository.SaveChangesAsync(cancellationToken);
-        return new FetchBoardDiscoveryDto(found.Count, added, await ListBoardsAsync(userId, cancellationToken));
+        if (added > 0)
+        {
+            await _repository.SaveChangesAsync(cancellationToken);
+        }
+
+        return (found.Count, added);
     }
 
     public async Task<FetchBoardDto> AddBoardAsync(Guid userId, FetchBoardAddRequest request, CancellationToken cancellationToken)
@@ -627,7 +642,8 @@ public sealed class JobFetchService
         board.LastCheckedAt,
         board.LastStatus,
         board.LastJobCount,
-        _boards.TryGetValue(board.Provider, out var gateway) ? gateway.BoardUrl(board.Token) : string.Empty);
+        _boards.TryGetValue(board.Provider, out var gateway) ? gateway.BoardUrl(board.Token) : string.Empty,
+        BoardRegions.Parse(board.RemoteRegions));
 
     // ---------------------------------------------------------------- runs
 
@@ -758,6 +774,17 @@ public sealed class JobFetchService
             }
 
             progress.CurrentEngine = null;
+            // Companies of accepted jobs that use Greenhouse, Lever or Ashby join the company directory.
+            var learned = 0;
+            if (!preview)
+            {
+                (_, learned) = await AddBoardsFromLinksAsync(
+                    request.UserId,
+                    pipeline.Accepted.Select(job => (job.Link, job.Company)),
+                    "learned",
+                    cancellationToken);
+            }
+
             var states = engineProgress.Select(item => item.Progress).ToArray();
             var ran = states.Where(state => state.Status != "skipped").ToArray();
             status = ran.Length == 0
@@ -765,7 +792,8 @@ public sealed class JobFetchService
                 : ran.All(state => state.Status is "failed" or "expired" or "limited")
                     ? (states.Any(state => state.Status == "expired") && ran.Length == 1 ? "expired" : "failed")
                     : ran.Any(state => state.Status is "failed" or "expired" or "limited") ? "partial" : "ok";
-            message = Summary(progress, pipeline.Count, location, carried, feed.MaxNewJobs, states, preview);
+            message = Summary(progress, pipeline.Count, location, carried, feed.MaxNewJobs, states, preview)
+                + (learned > 0 ? $" Added {learned} compan{(learned == 1 ? "y" : "ies")} from these jobs to the company directory." : string.Empty);
         }
         catch (OperationCanceledException) when (progress.StopRequested && !stoppingToken.IsCancellationRequested)
         {

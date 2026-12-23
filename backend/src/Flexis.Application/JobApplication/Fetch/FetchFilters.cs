@@ -371,6 +371,22 @@ public sealed class FetchJobFilter
         return null;
     }
 
+    /// <summary>
+    /// Whether a board whose remote jobs are open to <paramref name="regions"/> (see <see cref="BoardRegions"/>)
+    /// can have a job for this preset. Always true without a location or remote-only rule.
+    /// </summary>
+    public bool MayHaveJobsIn(IReadOnlyCollection<string> regions)
+    {
+        if (_countries.Count == 0 || !_settings.RemoteOnly)
+        {
+            return true;
+        }
+
+        return regions.Any(_countries.Contains)
+            || (_settings.AcceptWorldwide && regions.Contains(BoardRegions.Worldwide))
+            || (_settings.AcceptUnspecifiedLocation && regions.Contains(BoardRegions.Unspecified));
+    }
+
     private bool InLocations(FetchLocation location)
     {
         if (location.Countries.Any(_countries.Contains))
