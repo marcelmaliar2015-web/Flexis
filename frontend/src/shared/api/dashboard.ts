@@ -6,6 +6,8 @@ export type DashboardSpend = { costUsd: number; calls: number };
 
 /** Dashboard figures; a section is null when the member can't see its source. */
 export type DashboardSummary = {
+  /** The profile the figures are for; null = all profiles. Owed and paid are always for the whole group. */
+  profileId: string | null;
   timeZone: string;
   dayStart: string;
   weekStart: string;
@@ -25,6 +27,11 @@ export type DashboardSummary = {
 
 export const dashboardSummaryQueryKey = ["dashboard-summary"] as const;
 
-export function getDashboardSummary(): Promise<DashboardSummary> {
-  return getJson<DashboardSummary>("/api/dashboard/summary");
+export function dashboardSummaryKey(profileId: string | null) {
+  return [...dashboardSummaryQueryKey, profileId ?? "all"] as const;
+}
+
+/** Summary for all profiles, or for one (`profileId`). */
+export function getDashboardSummary(profileId: string | null = null): Promise<DashboardSummary> {
+  return getJson<DashboardSummary>(`/api/dashboard/summary${profileId ? `?profileId=${encodeURIComponent(profileId)}` : ""}`);
 }

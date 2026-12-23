@@ -4,7 +4,7 @@ import Button from "@mui/material/Button";
 import Link from "@mui/material/Link";
 import Tooltip from "@mui/material/Tooltip";
 import { alpha, useTheme } from "@mui/material/styles";
-import { Activity, Bot, Coins, ListChecks, MailWarning, RotateCw, Sheet, TrendingUp } from "lucide-react";
+import { Activity, Bot, ListChecks, MailWarning, RotateCw, Sheet, TrendingUp } from "lucide-react";
 import { Link as RouterLink } from "react-router-dom";
 import { DashboardDailyChart } from "@/features/dashboard/DashboardDailyChart";
 import {
@@ -12,9 +12,7 @@ import {
   dashboardLinks,
   errorText,
   formatCount,
-  formatMoney,
   formatShare,
-  formatUsdAmount,
   relativeTime,
   type ApplicationTotals,
   type AttentionItem,
@@ -35,7 +33,6 @@ import { senderInitials, senderName } from "@/features/mailCheck/insights/MailRe
 import { formatDateTime } from "@/shared/time/formatTime";
 import type { JobFinancialBoard, JobApplicationLog } from "@/shared/types/jobApplication";
 import type { MailCheckInboxItem } from "@/shared/types/mailCheck";
-import type { UsageSummary } from "@/shared/types/usage";
 import { SegmentBar, useChartColors } from "@/ui/charts";
 import { Bone, SectionCard, StatusChip } from "@/ui/page";
 
@@ -148,14 +145,12 @@ export function ActivityChartPanel({
   totals,
   loading,
   error,
-  profileTitle,
   connected,
   googleFailed,
 }: {
   totals: ApplicationTotals | null;
   loading: boolean;
   error: unknown;
-  profileTitle: string | null;
   connected: boolean;
   googleFailed: boolean;
 }) {
@@ -166,7 +161,7 @@ export function ActivityChartPanel({
     <SectionCard
       icon={<TrendingUp size={17} />}
       title="Last 14 days"
-      description={profileTitle ? `${profileTitle} · rows added and rows first marked Applied, per day` : "Rows added to the profile sheet and rows first marked Applied, per day"}
+      description="Rows added to the profile sheets and rows first marked Applied, per day"
       actions={<PanelLink to={dashboardLinks.statistics}>Statistics</PanelLink>}
     >
       {googleFailed ? (
@@ -283,7 +278,7 @@ export function PipelineStatusPanel({
               <Box sx={{ mt: 0.75, fontSize: 12, color: "text.secondary" }}>
                 {totals.mailsPending > 0
                   ? `${formatCount(totals.mailsPending)} mail${totals.mailsPending === 1 ? "" : "s"} still being read — the rate may rise.`
-                  : "Default profile. Rows with a confirmation mail from the company."}
+                  : "Applied rows with a confirmation mail from the company."}
               </Box>
             </Box>
           ) : null}
@@ -394,97 +389,6 @@ export function NeedActionPanel({
         </Box>
       )}
     </SectionCard>
-  );
-}
-
-/** Money in (sheet price) and money out (AI spend), side by side. */
-export function MoneyPanel({
-  financial,
-  financialLoading,
-  financialError,
-  usage,
-  usageLoading,
-  usageError,
-  connected,
-  googleFailed,
-}: {
-  financial: JobFinancialBoard | undefined;
-  financialLoading: boolean;
-  financialError: unknown;
-  usage: UsageSummary | undefined;
-  usageLoading: boolean;
-  usageError: unknown;
-  connected: boolean;
-  googleFailed: boolean;
-}) {
-  return (
-    <SectionCard icon={<Coins size={17} />} title="Earnings and AI spend" description="Earned from Applied rows and finished interviews, and what AI calls cost">
-      <Box sx={{ display: "grid", gap: 2 }}>
-        <Box>
-          <GroupHeader label="Earnings" to={dashboardLinks.financial} link="Financial" />
-          {googleFailed ? (
-            <SectionError message="Unavailable: Google connection status couldn't be loaded." />
-          ) : !connected ? (
-            <EmptyNote icon={<Sheet size={16} />}>Connect Google to see earnings.</EmptyNote>
-          ) : financialError ? (
-            <SectionError message={errorText(financialError)} />
-          ) : (
-            <MoneyRows
-              loading={financialLoading || !financial}
-              rows={[
-                { label: "Today", value: formatMoney(financial?.todayAllPrice) },
-                { label: "Main sheets now", value: formatMoney(financial?.allPrice) },
-                { label: "Lifetime (incl. archive)", value: formatMoney(financial?.lifetimeAllPrice) },
-              ]}
-            />
-          )}
-        </Box>
-        <Box sx={{ pt: 2, borderTop: "1px solid", borderColor: "divider" }}>
-          <GroupHeader label="AI spend" to={dashboardLinks.usage} link="Usage" />
-          {usageError ? (
-            <SectionError message={errorText(usageError)} />
-          ) : (
-            <MoneyRows
-              loading={usageLoading || !usage}
-              rows={[
-                { label: "Today", value: formatUsdAmount(usage?.today.costUsd), hint: usage ? `${formatCount(usage.today.calls)} calls` : "" },
-                { label: "This month", value: formatUsdAmount(usage?.thisMonth.costUsd), hint: usage ? `${formatCount(usage.thisMonth.calls)} calls` : "" },
-                { label: "All time", value: formatUsdAmount(usage?.allTime.costUsd), hint: usage ? `${formatCount(usage.allTime.calls)} calls` : "" },
-              ]}
-            />
-          )}
-        </Box>
-      </Box>
-    </SectionCard>
-  );
-}
-
-function GroupHeader({ label, to, link }: { label: string; to: string; link: string }) {
-  return (
-    <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1 }}>
-      <Box sx={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.6px", textTransform: "uppercase", color: "text.secondary" }}>{label}</Box>
-      <PanelLink to={to}>{link}</PanelLink>
-    </Box>
-  );
-}
-
-function MoneyRows({ rows, loading }: { rows: { label: string; value: string; hint?: string }[]; loading: boolean }) {
-  return (
-    <Box sx={{ display: "grid", gap: 1 }}>
-      {rows.map((row) => (
-        <Box key={row.label} sx={{ display: "flex", gap: 2, justifyContent: "space-between", alignItems: "baseline", fontSize: 13 }}>
-          <Box sx={{ color: "text.secondary" }}>{row.label}</Box>
-          {loading ? (
-            <Bone width={80} height={12} />
-          ) : (
-            <Box sx={{ display: "flex", gap: 1.25, alignItems: "baseline" }}>
-              {row.hint ? <Box sx={{ fontSize: 12, color: "text.secondary", fontVariantNumeric: "tabular-nums" }}>{row.hint}</Box> : null}
-              <Box sx={{ fontSize: 14, fontWeight: 650, fontVariantNumeric: "tabular-nums", minWidth: 76, textAlign: "right" }}>{row.value}</Box>
-            </Box>
-          )}
-        </Box>
-      ))}
-    </Box>
   );
 }
 

@@ -27,8 +27,10 @@ public sealed record DashboardSpendDto(decimal CostUsd, int Calls);
 
 public sealed record DashboardAiSpendDto(DashboardSpendDto Today, DashboardSpendDto Week, DashboardSpendDto All);
 
-/// <summary>Dashboard figures. A section is null when the member may not see its source.</summary>
+/// <summary>Dashboard figures. A section is null when the member may not see its source. ProfileId: the profile the
+/// figures are for (null = all profiles). Owed and paid are always for the whole group (invoices cover the group).</summary>
 public sealed record DashboardSummaryDto(
+    Guid? ProfileId,
     string TimeZone,
     DateTimeOffset DayStart,
     DateTimeOffset WeekStart,
@@ -65,17 +67,19 @@ public sealed class DashboardSummaryService
         bool financial,
         bool timeToApply,
         bool aiSpend,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? profileId = null)
     {
         var (dayStart, timeZone) = await _days.TodayAsync(groupId, cancellationToken);
         var weekStart = WeekStart(dayStart, timeZone);
         return new DashboardSummaryDto(
+            profileId,
             timeZone,
             dayStart,
             weekStart,
-            financial ? await FinancialAsync(groupId, dayStart, weekStart, cancellationToken) : null,
-            timeToApply ? await TimeToApplyAsync(groupId, dayStart, weekStart, cancellationToken) : null,
-            aiSpend ? await AiSpendAsync(groupId, dayStart, weekStart, cancellationToken) : null);
+            financial ? await FinancialAsync(groupId, dayStart, weekStart, profileId, cancellationToken) : null,
+            timeToApply ? await TimeToApplyAsync(groupId, dayStart, weekStart, profileId, cancellationToken) : null,
+            aiSpend ? await AiSpendAsync(groupId, dayStart, weekStart, profileId, cancellationToken) : null);
     }
 
     /// <summary>Monday 00:00 of the current week in the group's zone.</summary>
@@ -88,10 +92,10 @@ public sealed class DashboardSummaryService
         return new DateTimeOffset(utc, TimeSpan.Zero);
     }
 
-    private async Task<DashboardFinancialDto> FinancialAsync(Guid groupId, DateTimeOffset dayStart, DateTimeOffset weekStart, CancellationToken cancellationToken)
+    private async Task<DashboardFinancialDto> FinancialAsync(Guid groupId, DateTimeOffset dayStart, DateTimeOffset weekStart, Guid? profileId, CancellationToken cancellationToken)
     {
-        var today = await _financial.EarnedSinceAsync(groupId, dayStart, cancellationToken);
-        var week = await _financial.EarnedSinceAsync(groupId, weekStart, cancellationToken);
+        var today = await _financial.EarnedSinceAsync(groupId, dayStart, cancellationToken, profileId);
+        var week = await _financial.EarnedSinceAsync(groupId, weekStart, cancellationToken, profileId);
         var draft = await _invoices.GetDraftAsync(groupId, cancellationToken);
         return new DashboardFinancialDto(
             new DashboardMoneyDto(today.Amount, today.Applied, today.Interviews),
@@ -104,10 +108,10 @@ public sealed class DashboardSummaryService
             draft.LastPaidAmount);
     }
 
-    private async Task<DashboardTimeToApplyDto> TimeToApplyAsync(Guid groupId, DateTimeOffset dayStart, DateTimeOffset weekStart, CancellationToken cancellationToken)
+    private async Task<DashboardTimeToApplyDto> TimeToApplyAsync(Guid groupId, DateTimeOffset dayStart, DateTimeOffset weekStart, Guid? profileId, CancellationToken cancellationToken)
     {
         var snapshot = await _jobs.LoadAsync(groupId, cancellationToken);
-        var samples = TimeToApplySamples(snapshot);
+        var samples = TimeToApplySamples(snapshot, profileId);
         return new DashboardTimeToApplyDto(
             Duration(samples.Where(item => item.AppliedAt >= dayStart).Select(item => item.Minutes)),
             Duration(samples.Where(item => item.AppliedAt >= weekStart).Select(item => item.Minutes)),
@@ -115,12 +119,12 @@ public sealed class DashboardSummaryService
     }
 
     /// <summary>Per job on a profile sheet: its first Applied event and the minutes since it was added.</summary>
-    public static IReadOnlyList<(DateTimeOffset AppliedAt, double Minutes)> TimeToApplySamples(AssistantJobSnapshot snapshot)
+    public static IReadOnlyList<(DateTimeOffset AppliedAt, double Minutes)> TimeToApplySamples(AssistantJobSnapshot snapshot, Guid? profileId = null)
     {
         var added = new Dictionary<(Guid, string), DateTimeOffset>();
         foreach (var job in snapshot.Jobs)
         {
-            if (job.ProfileId is { } profile && job.AddedAt is { } at && job.SourceKind != "search-base")
+            if (job.ProfileId is { } profile && (profileId is null || profile == profileId) && job.AddedAt is { } at && job.SourceKind != "search-base")
             {
                 var key = (profile, job.ListingKey);
                 if (!added.TryGetValue(key, out var known) || at < known)
@@ -153,11 +157,12 @@ public sealed class DashboardSummaryService
         return new DashboardDurationDto(Math.Round(sorted.Average(), 1), Math.Round(median, 1), sorted.Length);
     }
 
-    private async Task<DashboardAiSpendDto> AiSpendAsync(Guid groupId, DateTimeOffset dayStart, DateTimeOffset weekStart, CancellationToken cancellationToken)
+    private async Task<DashboardAiSpendDto> AiSpendAsync(Guid groupId, DateTimeOffset dayStart, DateTimeOffset weekStart, Guid? profileId, CancellationToken cancellationToken)
     {
-        var today = await _usage.TotalsAsync(groupId, AllUsage, dayStart, cancellationToken);
-        var week = await _usage.TotalsAsync(groupId, AllUsage, weekStart, cancellationToken);
-        var all = await _usage.TotalsAsync(groupId, AllUsage, null, cancellationToken);
+        var filter = profileId is null ? AllUsage : AllUsage with { ProfileId = profileId };
+        var today = await _usage.TotalsAsync(groupId, filter, dayStart, cancellationToken);
+        var week = await _usage.TotalsAsync(groupId, filter, weekStart, cancellationToken);
+        var all = await _usage.TotalsAsync(groupId, filter, null, cancellationToken);
         return new DashboardAiSpendDto(
             new DashboardSpendDto(today.CostUsd, today.Calls),
             new DashboardSpendDto(week.CostUsd, week.Calls),

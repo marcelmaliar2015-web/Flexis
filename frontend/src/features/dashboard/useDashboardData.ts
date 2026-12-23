@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { applicationsQueryKey, getApplications } from "@/shared/api/applications";
+import { useQueries, useQuery } from "@tanstack/react-query";
+import { applicationsQueryKey, getApplications, type ApplicationsBoard } from "@/shared/api/applications";
 import { automationPipelinesQueryKey, getAutomationPipelines } from "@/shared/api/automation";
 import { getJobFinancialBoard, jobFinancialQueryKey } from "@/shared/api/financial";
 import { getGoogleConnection, googleConnectionQueryKey } from "@/shared/api/google";
@@ -14,22 +14,22 @@ import {
 } from "@/shared/api/mailCheck";
 import { getJobPipelineBoard, jobPipelineQueryKey } from "@/shared/api/pipeline";
 import { jobResumeRunsQueryKey, listJobResumeRuns } from "@/shared/api/resume";
-import { getUsageSummary, usageRootQueryKey } from "@/shared/api/usage";
 import { useAuth, usePermissions } from "@/shared/auth/AuthProvider";
 import type { JobApplicationLogQuery } from "@/shared/types/jobApplication";
-import type { UsageQuery } from "@/shared/types/usage";
 import type { JobFetchStatus } from "@/features/dashboard/dashboardStats";
+
+/** One profile's Applications board as the dashboard loads it. */
+export type ProfileBoardState = { profileId: string; board: ApplicationsBoard | undefined; isPending: boolean; error: unknown };
 
 const recentLogsQuery: JobApplicationLogQuery = { page: 1, pageSize: 8 };
 
-const usageThisMonth: UsageQuery = { range: "month", key: "", feature: "", purpose: "", model: "", profileId: "" };
 
 /**
  * Every query the dashboard reads. Keys are the same ones the detail pages use, so opening the dashboard
  * after another page is instant and both stay in sync. Each section renders on its own query, so one slow
  * or failing source never blanks the whole page.
  */
-export function useDashboardData(timeZone: string) {
+export function useDashboardData() {
   const auth = useAuth();
   const permissions = usePermissions();
   // "Admin" here means: may change the group's Google/Microsoft clients (Settings → Group).
@@ -62,6 +62,31 @@ export function useDashboardData(timeZone: string) {
     // Mail matching makes this the heaviest call on the page; a minute-old copy is fine for an overview.
     staleTime: 60_000,
   });
+  // The default board lists every profile; the other profiles' boards are loaded too, so the dashboard can show
+  // all profiles together or any one of them.
+  const otherProfileIds = (applications.data?.profiles ?? [])
+    .map((profile) => profile.id)
+    .filter((id) => id !== applications.data?.profileId);
+  const otherApplications = useQueries({
+    queries: otherProfileIds.map((id) => ({
+      queryKey: applicationsQueryKey(id),
+      queryFn: () => getApplications(id),
+      enabled: connected && can.applications,
+      staleTime: 60_000,
+    })),
+  });
+  const applicationBoards: ProfileBoardState[] = [
+    ...(applications.data?.profileId
+      ? [{ profileId: applications.data.profileId, board: applications.data, isPending: false, error: applications.error }]
+      : []),
+    ...otherProfileIds.map((id, index) => ({
+      profileId: id,
+      board: otherApplications[index]?.data,
+      isPending: otherApplications[index]?.isPending ?? true,
+      error: otherApplications[index]?.error ?? null,
+    })),
+  ];
+
   // Feeds + jobright account only: the full overview seeds presets, which the dashboard should not do.
   const jobFetch = useQuery({
     queryKey: ["job-fetch", "dashboard"],
@@ -86,12 +111,6 @@ export function useDashboardData(timeZone: string) {
   });
   const mail = useQuery({ queryKey: mailCheckSettingsQueryKey, queryFn: getMailCheckSettings, enabled: can.mail });
   const needAction = useQuery({ queryKey: mailCheckNeedActionQueryKey, queryFn: getMailCheckNeedAction, enabled: can.mail });
-  const usage = useQuery({
-    queryKey: [...usageRootQueryKey, "dashboard", timeZone],
-    queryFn: () => getUsageSummary(usageThisMonth, "day", timeZone),
-    enabled: can.usage,
-    refetchInterval: 300_000,
-  });
   const logs = useQuery({
     queryKey: jobApplicationLogsQueryKey(recentLogsQuery),
     queryFn: () => listJobApplicationLogs(recentLogsQuery),
@@ -110,12 +129,12 @@ export function useDashboardData(timeZone: string) {
     pipeline,
     financial,
     applications,
+    applicationBoards,
     jobFetch,
     automation,
     resumeRuns,
     mail,
     needAction,
-    usage,
     logs,
   };
 }

@@ -105,6 +105,7 @@ const HEIGHT = 240;
  */
 export function DashboardTimelineChart({
   board,
+  profileId,
   loading,
   failed,
   blocked,
@@ -112,6 +113,8 @@ export function DashboardTimelineChart({
   now,
 }: {
   board: ApplicationsBoard | undefined;
+  /** Interviews of this profile only; null = all profiles. */
+  profileId: string | null;
   loading: boolean;
   failed: boolean;
   /** Why sheet data can't be read (e.g. "Connect Google first"). */
@@ -162,7 +165,7 @@ export function DashboardTimelineChart({
     [canInterviews, colors],
   );
 
-  // Every event with a time (sheet rows of the profile shown in Progress; interviews of the same profile).
+  // Every event with a time: rows of the chosen profile sheets (main and archive tabs) and their interviews.
   const events = useMemo(() => {
     const list: EventItem[] = [];
     for (const row of board?.rows ?? []) {
@@ -171,7 +174,6 @@ export function DashboardTimelineChart({
       if (row.markedAppliedAt) list.push({ series: "applied", at: Date.parse(row.markedAppliedAt), title, detail: row.position });
     }
     if (canInterviews) {
-      const profileId = board?.profileId ?? null;
       for (const interview of interviewsQuery.data?.interviews ?? []) {
         if (interview.status === "cancelled" || !interview.scheduledAt) continue;
         if (profileId && interview.profileId !== profileId) continue;
@@ -184,7 +186,7 @@ export function DashboardTimelineChart({
       }
     }
     return list.filter((item) => Number.isFinite(item.at)).sort((a, b) => a.at - b.at);
-  }, [board, interviewsQuery.data, canInterviews]);
+  }, [board, profileId, interviewsQuery.data, canInterviews]);
 
   const stepMs = resolution * MINUTE;
   const end = now;

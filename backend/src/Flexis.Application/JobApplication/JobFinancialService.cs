@@ -620,7 +620,8 @@ public sealed class JobFinancialService
     public async Task<(decimal Amount, int Applied, int Interviews)> EarnedSinceAsync(
         Guid userId,
         DateTimeOffset since,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Guid? profileId = null)
     {
         var board = await BuildBoardAsync(userId, cancellationToken);
         var finished = (await _interviews.ListAsync(userId, cancellationToken))
@@ -629,7 +630,7 @@ public sealed class JobFinancialService
         var activity = await TodayActivityAsync(userId, since, finished, cancellationToken);
         decimal amount = 0;
         int applied = 0, interviews = 0;
-        foreach (var row in board.Rows.GroupBy(row => row.ProfileId).Select(group => group.First()))
+        foreach (var row in board.Rows.Where(row => profileId is null || row.ProfileId == profileId).GroupBy(row => row.ProfileId).Select(group => group.First()))
         {
             var rowApplied = activity.AppliedByProfile.GetValueOrDefault(row.ProfileId);
             var rowInterviews = activity.InterviewsByProfile.GetValueOrDefault(row.ProfileId);

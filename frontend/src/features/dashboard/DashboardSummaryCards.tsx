@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, CircleDollarSign, Sparkles, Timer } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import { Link as RouterLink } from "react-router-dom";
-import { dashboardSummaryQueryKey, getDashboardSummary, type DashboardDuration } from "@/shared/api/dashboard";
+import { dashboardSummaryKey, getDashboardSummary, type DashboardDuration } from "@/shared/api/dashboard";
 import { getInterviews, interviewsQueryKey, type Interview } from "@/shared/api/interviews";
 import { usePermissions } from "@/shared/auth/AuthProvider";
 import { cssTransition } from "@/ui/motion";
@@ -116,9 +116,14 @@ function durationRow(label: string, value: DashboardDuration) {
 }
 
 /** Money owed and paid, AI spend, and added → applied pace: today big, this week and so far small. */
-export function DashboardSummaryTiles() {
+export function DashboardSummaryTiles({ profileId }: { profileId: string | null }) {
   const permissions = usePermissions();
-  const query = useQuery({ queryKey: dashboardSummaryQueryKey, queryFn: getDashboardSummary, refetchInterval: 120_000, staleTime: 60_000 });
+  const query = useQuery({
+    queryKey: dashboardSummaryKey(profileId),
+    queryFn: () => getDashboardSummary(profileId),
+    refetchInterval: 120_000,
+    staleTime: 60_000,
+  });
   const data = query.data;
   const loading = query.isPending;
   const failed = query.isError && !data;
@@ -142,8 +147,16 @@ export function DashboardSummaryTiles() {
             financial
               ? [
                   { label: "This week", value: money(financial.week.amount), title: `${plural(financial.week.applied, "applied")} · ${plural(financial.week.interviews, "interview")}` },
-                  { label: "Unpaid so far", value: money(financial.owed.amount), title: financial.owedSince ? `Since the last payment` : "Nothing paid yet" },
-                  { label: "Paid so far", value: money(financial.paidTotal), title: lastPaid ? `${plural(financial.paidCount, "invoice")}, last on ${lastPaid} (${money(financial.lastPaidAmount)})` : "No invoices paid yet" },
+                  {
+                    label: profileId ? "Unpaid, whole group" : "Unpaid so far",
+                    value: money(financial.owed.amount),
+                    title: `${financial.owedSince ? "Since the last payment" : "Nothing paid yet"}. Invoices cover every profile.`,
+                  },
+                  {
+                    label: profileId ? "Paid, whole group" : "Paid so far",
+                    value: money(financial.paidTotal),
+                    title: `${lastPaid ? `${plural(financial.paidCount, "invoice")}, last on ${lastPaid} (${money(financial.lastPaidAmount)})` : "No invoices paid yet"}. Invoices cover every profile.`,
+                  },
                 ]
               : []
           }
@@ -173,7 +186,7 @@ export function DashboardSummaryTiles() {
           to="/usage"
           value={ai?.today.costUsd ?? null}
           format={money}
-          caption={ai ? plural(ai.today.calls, "call") : ""}
+          caption={ai ? `${plural(ai.today.calls, "call")}${profileId ? " for this profile" : ""}` : ""}
           rows={
             ai
               ? [
@@ -201,16 +214,20 @@ function relative(ms: number): string {
 }
 
 /** The next interviews (not started, in the future), soonest first; links to the calendar. */
-export function UpcomingInterviewsTile({ timeZone, now }: { timeZone: string; now: number }) {
+export function UpcomingInterviewsTile({ timeZone, now, profileId }: { timeZone: string; now: number; profileId: string | null }) {
   const theme = useTheme();
   const canView = usePermissions().canViewTab("JobApplication", "interviews");
   const query = useQuery({ queryKey: interviewsQueryKey, queryFn: getInterviews, enabled: canView, refetchInterval: 120_000 });
   const upcoming = useMemo(
     () =>
       (query.data?.interviews ?? [])
-        .filter((item): item is Interview & { scheduledAt: string } => item.status === "not-started" && item.scheduledAt !== null && new Date(item.scheduledAt).getTime() + item.durationMinutes * 60_000 > now)
+        .filter((item): item is Interview & { scheduledAt: string } =>
+          item.status === "not-started"
+          && item.scheduledAt !== null
+          && (profileId === null || item.profileId === profileId)
+          && new Date(item.scheduledAt).getTime() + item.durationMinutes * 60_000 > now)
         .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime()),
-    [query.data, now],
+    [query.data, now, profileId],
   );
   if (!canView) return null;
   const next = upcoming[0];

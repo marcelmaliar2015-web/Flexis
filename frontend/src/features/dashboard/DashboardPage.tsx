@@ -2,12 +2,14 @@ import Box from "@mui/material/Box";
 import { DashboardSummaryTiles, UpcomingInterviewsTile } from "@/features/dashboard/DashboardSummaryCards";
 import Button from "@mui/material/Button";
 import { useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, FilePlus2, Hourglass, MailWarning, RotateCw, Send } from "lucide-react";
+import MenuItem from "@mui/material/MenuItem";
+import TextField from "@mui/material/TextField";
+import { CalendarClock, FilePlus2, Hourglass, RotateCw, Send } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   ActivityChartPanel,
   AttentionPanel,
-  MoneyPanel,
   NeedActionPanel,
   PipelineStatusPanel,
   RecentActivityPanel,
@@ -17,7 +19,10 @@ import {
   applicationTotals,
   attentionItems,
   dashboardLinks,
+  dashboardProfiles,
   formatCount,
+  mergeBoards,
+  scopeFinancial,
   serviceRows,
   statusSlices,
   unavailableItem,
@@ -58,11 +63,16 @@ function delta(today: number, yesterday: number) {
 }
 
 
-/** Section group label between rows of cards. */
-function GroupLabel({ children }: { children: string }) {
+/** Section group label between rows of cards, with what the numbers cover ("All profiles", a profile, the group). */
+function GroupLabel({ children, scope }: { children: string; scope?: string }) {
   return (
-    <Box component="h2" sx={{ m: 0, mb: 1.5, fontSize: 12, lineHeight: "16px", fontWeight: 600, letterSpacing: "0.6px", textTransform: "uppercase", color: "text.secondary" }}>
+    <Box component="h2" sx={{ m: 0, mb: 1.5, display: "flex", alignItems: "baseline", gap: 1, flexWrap: "wrap", fontSize: 12, lineHeight: "16px", fontWeight: 600, letterSpacing: "0.6px", textTransform: "uppercase", color: "text.secondary" }}>
       {children}
+      {scope ? (
+        <Box component="span" sx={{ textTransform: "none", letterSpacing: 0, fontWeight: 500, fontSize: 12.5, color: "text.secondary" }}>
+          · {scope}
+        </Box>
+      ) : null}
     </Box>
   );
 }
@@ -76,7 +86,7 @@ const cardGrid = { display: "grid", gap: 2, "& > section": { height: "100%" }, "
 export function DashboardPage() {
   const timeZone = useTimeZone();
   const now = useNow();
-  const data = useDashboardData(timeZone);
+  const data = useDashboardData();
   const queryClient = useQueryClient();
   const [refreshing, setRefreshing] = useState(false);
   const refresh = () => {
@@ -88,15 +98,46 @@ export function DashboardPage() {
     financial: isQueryLoading(data.financial.data, data.financial.isPending && data.connected),
     applications: isQueryLoading(data.applications.data, data.applications.isPending && data.connected),
     needAction: isQueryLoading(data.needAction.data, data.needAction.isPending && data.can.mail),
-    usage: isQueryLoading(data.usage.data, data.usage.isPending && data.can.usage),
     logs: isQueryLoading(data.logs.data, data.logs.isPending && data.can.logs),
   };
 
+  // Profile filter (?profile=<id>); empty = all profiles. Group-level cards (attention, services, mail, connections)
+  // never filter.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const profiles = useMemo(() => dashboardProfiles(data.applications.data, data.financial.data), [data.applications.data, data.financial.data]);
+  const requested = searchParams.get("profile");
+  const profileId = requested && (profiles.length === 0 || profiles.some((profile) => profile.id === requested)) ? requested : null;
+  const scopeLabel = profileId ? (profiles.find((profile) => profile.id === profileId)?.title ?? "One profile") : "All profiles";
+  const selectProfile = (value: string) =>
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value === "") next.delete("profile");
+        else next.set("profile", value);
+        return next;
+      },
+      { replace: true },
+    );
+
+  // Applications boards: every profile (for attention) and the chosen ones (for the cards).
+  const boardStates = data.applicationBoards;
+  const scopedStates = profileId ? boardStates.filter((state) => state.profileId === profileId) : boardStates;
+  const scopedPending = data.applications.isPending || scopedStates.some((state) => state.isPending);
+  const allPending = data.applications.isPending || boardStates.some((state) => state.isPending);
+  // No profiles listed (an empty group): the default board is all there is.
+  const loadedBoards = (states: typeof boardStates) => states.flatMap((state) => (state.board ? [state.board] : []));
+  const scopedBoard = boardStates.length === 0 ? data.applications.data : mergeBoards(loadedBoards(scopedStates));
+  const groupBoard = boardStates.length === 0 ? data.applications.data : mergeBoards(loadedBoards(boardStates));
   const totals = useMemo(
-    () => (data.applications.data ? applicationTotals(data.applications.data, timeZone) : null),
-    [data.applications.data, timeZone],
+    () => (scopedBoard && !scopedPending ? applicationTotals(scopedBoard, timeZone) : null),
+    [scopedBoard, scopedPending, timeZone],
   );
-  const slices = useMemo(() => statusSlices(data.financial.data), [data.financial.data]);
+  const groupTotals = useMemo(
+    () => (groupBoard && !allPending ? applicationTotals(groupBoard, timeZone) : null),
+    [groupBoard, allPending, timeZone],
+  );
+  const scopedFinancial = useMemo(() => scopeFinancial(data.financial.data, profileId), [data.financial.data, profileId]);
+  const slices = useMemo(() => statusSlices(scopedFinancial), [scopedFinancial]);
   const services = useMemo(
     () =>
       serviceRows({
@@ -136,7 +177,7 @@ export function DashboardPage() {
         mail: data.mail.data,
         needAction: data.needAction.data,
         resumeRuns: data.resumeRuns.data,
-        applications: totals ?? undefined,
+        applications: groupTotals ?? undefined,
         isAdmin: data.isAdmin,
         now,
       }),
@@ -150,7 +191,7 @@ export function DashboardPage() {
       data.mail.data,
       data.needAction.data,
       data.resumeRuns.data,
-      totals,
+      groupTotals,
       data.isAdmin,
       now,
     ],
@@ -180,18 +221,15 @@ export function DashboardPage() {
   const attentionList = unavailable ? [unavailable, ...attention] : attention;
   const attentionLoading = checked.some((source) => source.pending);
 
-  const financial = data.financial.data;
+  const financial = scopedFinancial;
   // Sheet-based numbers need Google. Unknown (status failed) and not connected are both shown as a dash, never 0.
   const googleFailed = data.google.isError && !data.google.data;
   const sheetsBlocked = googleFailed ? undefined : data.google.data && !data.google.data.connected ? "Connect Google first" : undefined;
-  const usage = data.usage.data;
-  const needCount = data.needAction.data?.items.length ?? 0;
-  const profileTitle =
-    data.applications.data?.profiles.find((profile) => profile.id === data.applications.data?.profileId)?.title ?? null;
   const today = new Intl.DateTimeFormat(undefined, { timeZone, weekday: "long", month: "long", day: "numeric" }).format(now);
   const firstName = data.user?.displayName?.split(" ")[0];
 
-  const sheetsFailedApps = googleFailed || (Boolean(data.applications.error) && !totals);
+  const scopedError = data.applications.error ?? scopedStates.find((state) => state.error)?.error ?? null;
+  const sheetsFailedApps = googleFailed || (Boolean(scopedError) && !totals);
   const sheetsFailedBoard = googleFailed || (Boolean(data.financial.error) && !financial);
   const appsLoading = loading.applications || (data.connected && data.can.applications && !totals);
 
@@ -203,9 +241,29 @@ export function DashboardPage() {
           title={`${greeting(timeZone)}${firstName ? `, ${firstName}` : ""}`}
           description="Here is what needs you today. Numbers update automatically."
           actions={
-            <Button variant="outlined" size="small" loading={refreshing} onClick={refresh} startIcon={<RotateCw size={15} />}>
-              Refresh
-            </Button>
+            <Box sx={{ display: "flex", gap: 1, alignItems: "center", flexWrap: "wrap" }}>
+              {profiles.length > 0 ? (
+                <TextField
+                  select
+                  size="small"
+                  label="Profile"
+                  value={profileId ?? ""}
+                  onChange={(event) => selectProfile(event.target.value)}
+                  sx={{ minWidth: 200 }}
+                  slotProps={{ select: { displayEmpty: true }, inputLabel: { shrink: true } }}
+                >
+                  <MenuItem value="">All profiles</MenuItem>
+                  {profiles.map((profile) => (
+                    <MenuItem key={profile.id} value={profile.id}>
+                      {profile.title}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              ) : null}
+              <Button variant="outlined" size="small" loading={refreshing} onClick={refresh} startIcon={<RotateCw size={15} />}>
+                Refresh
+              </Button>
+            </Box>
           }
         />
 
@@ -214,8 +272,8 @@ export function DashboardPage() {
         </Box>
 
         <Box component="section" aria-label="At a glance" sx={{ mb: 3.5 }}>
-          <GroupLabel>At a glance</GroupLabel>
-          <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr))", xl: "repeat(5, minmax(0, 1fr))" } }}>
+          <GroupLabel scope={scopeLabel}>At a glance</GroupLabel>
+          <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", lg: "repeat(4, minmax(0, 1fr))" } }}>
             <DashboardKpi
               label="Rows added"
               icon={<FilePlus2 size={15} />}
@@ -261,29 +319,20 @@ export function DashboardPage() {
               loading={loading.financial}
               tone="violet"
             />
-            <DashboardKpi
-              label="Mail needing action"
-              icon={<MailWarning size={15} />}
-              value={needCount}
-              hint={needCount > 0 ? "Open Mail Check to reply" : "Nothing waiting"}
-              failed={Boolean(data.needAction.error) && !data.needAction.data}
-              to={dashboardLinks.mailCheck}
-              loading={loading.needAction}
-              tone={needCount > 0 ? "amber" : "green"}
-            />
           </Box>
         </Box>
 
         <Box component="section" aria-label="Money and pace" sx={{ mb: 3.5 }}>
-          <GroupLabel>Money & pace</GroupLabel>
+          <GroupLabel scope={scopeLabel}>Money & pace</GroupLabel>
           <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "repeat(2, minmax(0, 1fr))", xl: "repeat(4, minmax(0, 1fr))" } }}>
-            <DashboardSummaryTiles />
-            <UpcomingInterviewsTile timeZone={timeZone} now={now} />
+            <DashboardSummaryTiles profileId={profileId} />
+            <UpcomingInterviewsTile timeZone={timeZone} now={now} profileId={profileId} />
           </Box>
           {data.can.applications ? (
             <Box sx={{ mt: 2 }}>
               <DashboardTimelineChart
-                board={data.applications.data}
+                board={scopedBoard}
+                profileId={profileId}
                 loading={appsLoading}
                 failed={sheetsFailedApps}
                 blocked={sheetsBlocked ?? (data.google.data && !data.connected ? "Connect Google first" : undefined)}
@@ -295,13 +344,12 @@ export function DashboardPage() {
         </Box>
 
         <Box component="section" aria-label="Progress" sx={{ mb: 3.5 }}>
-          <GroupLabel>Progress</GroupLabel>
+          <GroupLabel scope={scopeLabel}>Progress</GroupLabel>
           <Box sx={{ ...cardGrid, gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 2fr) minmax(0, 1fr)" } }}>
             <ActivityChartPanel
               totals={totals}
-              loading={loading.applications}
-              error={data.applications.error}
-              profileTitle={profileTitle}
+              loading={data.connected && scopedPending}
+              error={scopedError}
               connected={data.connected}
               googleFailed={googleFailed}
             />
@@ -318,22 +366,12 @@ export function DashboardPage() {
         </Box>
 
         <Box component="section" aria-label="Operations">
-          <GroupLabel>Operations</GroupLabel>
+          <GroupLabel scope="whole group, not filtered by profile">Operations</GroupLabel>
           <Box sx={{ ...cardGrid, gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 7fr) minmax(0, 5fr)" } }}>
             <ServicesPanel rows={services} loading={data.jobFetch.isLoading || data.automation.isLoading} />
             {data.can.mail ? (
               <NeedActionPanel items={data.needAction.data?.items} loading={loading.needAction} error={data.needAction.error} timeZone={timeZone} />
             ) : null}
-            <MoneyPanel
-              financial={financial}
-              financialLoading={loading.financial}
-              financialError={data.financial.error}
-              usage={usage}
-              usageLoading={loading.usage}
-              usageError={data.usage.error}
-              connected={data.connected}
-              googleFailed={googleFailed}
-            />
             {data.can.logs ? <RecentActivityPanel logs={data.logs.data} loading={loading.logs} error={data.logs.error} timeZone={timeZone} now={now} /> : null}
             <Box sx={{ gridColumn: "1 / -1" }}>
               <ConnectionsPanel now={now} />

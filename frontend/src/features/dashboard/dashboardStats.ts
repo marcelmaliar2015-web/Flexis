@@ -117,6 +117,76 @@ export function relativeTime(iso: string | null | undefined, now: number): strin
   return diff >= 0 ? `in ${text}` : `${text} ago`;
 }
 
+/** A profile the dashboard can be filtered to. */
+export type DashboardProfile = { id: string; title: string };
+
+/** Every profile the dashboard knows, from the Applications board list and the Financial rows. */
+export function dashboardProfiles(applications: ApplicationsBoard | undefined, financial: JobFinancialBoard | undefined): DashboardProfile[] {
+  const byId = new Map<string, string>();
+  for (const profile of applications?.profiles ?? []) byId.set(profile.id, profile.title);
+  for (const row of financial?.rows ?? []) if (!byId.has(row.profileId)) byId.set(row.profileId, row.profileTitle);
+  return [...byId].map(([id, title]) => ({ id, title: title || "Untitled profile" })).sort((a, b) => a.title.localeCompare(b.title));
+}
+
+/** Rows of several profiles' Applications boards as one board (summary counts added up). */
+export function mergeBoards(boards: ApplicationsBoard[]): ApplicationsBoard | undefined {
+  if (boards.length === 0) return undefined;
+  if (boards.length === 1) return boards[0];
+  return {
+    ...boards[0],
+    profileId: null,
+    rows: boards.flatMap((board) => board.rows),
+    mailsWithoutRow: boards.flatMap((board) => board.mailsWithoutRow),
+    summary: {
+      mailsPending: boards.reduce((sum, board) => sum + board.summary.mailsPending, 0),
+      mails: boards.reduce((sum, board) => sum + board.summary.mails, 0),
+    },
+  };
+}
+
+/**
+ * The Financial board for one profile (null = all profiles, unchanged). A profile with two sources has two rows
+ * that each report the whole sheet, so its numbers come from one row, as the server does for the totals.
+ */
+export function scopeFinancial(board: JobFinancialBoard | undefined, profileId: string | null): JobFinancialBoard | undefined {
+  if (!board || profileId === null) return board;
+  const rows = board.rows.filter((row) => row.profileId === profileId);
+  const row = rows[0];
+  const pick = (value: number | undefined) => value ?? 0;
+  return {
+    ...board,
+    rows,
+    allPrice: pick(row?.price),
+    allTotal: pick(row?.total),
+    allReady: pick(row?.ready),
+    allNotReady: pick(row?.notReady),
+    allApplied: pick(row?.applied),
+    allInterviews: pick(row?.interviews),
+    allUnapplied: pick(row?.unapplied),
+    todayAllPrice: pick(row?.todayPrice),
+    todayAllTotal: pick(row?.todayTotal),
+    todayAllReady: pick(row?.todayReady),
+    todayAllNotReady: pick(row?.todayNotReady),
+    todayAllApplied: pick(row?.todayApplied),
+    todayAllInterviews: pick(row?.todayInterviews),
+    todayAllUnapplied: pick(row?.todayUnapplied),
+    archivedAllPrice: pick(row?.archivedPrice),
+    archivedAllTotal: pick(row?.archivedTotal),
+    archivedAllReady: pick(row?.archivedReady),
+    archivedAllNotReady: pick(row?.archivedNotReady),
+    archivedAllApplied: pick(row?.archivedApplied),
+    archivedAllInterviews: pick(row?.archivedInterviews),
+    archivedAllUnapplied: pick(row?.archivedUnapplied),
+    lifetimeAllPrice: pick(row?.lifetimePrice),
+    lifetimeAllTotal: pick(row?.lifetimeTotal),
+    lifetimeAllReady: pick(row?.lifetimeReady),
+    lifetimeAllNotReady: pick(row?.lifetimeNotReady),
+    lifetimeAllApplied: pick(row?.lifetimeApplied),
+    lifetimeAllInterviews: pick(row?.lifetimeInterviews),
+    lifetimeAllUnapplied: pick(row?.lifetimeUnapplied),
+  };
+}
+
 /** yyyy-MM-dd of an instant in the user's time zone. */
 export function dayKey(value: Date | string, timeZone: string): string {
   return new Intl.DateTimeFormat("en-CA", {

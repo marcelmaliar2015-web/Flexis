@@ -12,11 +12,12 @@ namespace Flexis.Api.Controllers;
 public sealed class DashboardController : FlexisControllerBase
 {
     [HttpGet("summary")]
-    public Task<DashboardSummaryDto> GetSummary([FromServices] DashboardSummaryService summary, CancellationToken cancellationToken) =>
+    public Task<DashboardSummaryDto> GetSummary([FromServices] DashboardSummaryService summary, [FromQuery] Guid? profileId, CancellationToken cancellationToken) =>
         summary.GetAsync(
             CurrentGroupId(),
             financial: Access.TabLevel(PermissionArea.JobApplication, "financial") >= AccessLevel.View,
             timeToApply: Access.TabLevel(PermissionArea.JobApplication, "applications") >= AccessLevel.View,
             aiSpend: Access.Level(PermissionArea.Usage) >= AccessLevel.View,
-            cancellationToken);
+            cancellationToken,
+            profileId);
 }
