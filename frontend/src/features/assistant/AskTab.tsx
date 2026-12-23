@@ -29,13 +29,15 @@ export function AskTab() {
   const streaming = useAssistantState((state) => state.chat.streaming);
   const status = useQuery({ queryKey: assistantKeys.status, queryFn: getAssistantStatus, staleTime: 60_000 });
   const scrollRef = useRef<HTMLDivElement>(null);
-  const following = useRef(true);
   const [moreBelow, setMoreBelow] = useState(false);
+  const [paneHeight, setPaneHeight] = useState(0);
   const { reduced } = useMotionSafe();
 
-  // A new answer is anchored under its question: follow the stream only until the question reaches the top, so the
-  // explanation stays in view and long job lists continue below it. Any manual scroll stops following.
-  const lastQuestion = [...messages].reverse().find((message) => message.role === "user");
+  // The panel never scrolls by itself while an answer streams. Sending a question moves that question to the top
+  // once; its answer then fills the space reserved below it (the last turn is at least one pane tall), so the
+  // explanation is read from the top and long job lists simply continue below. "Jump to latest" goes to the end.
+  const lastQuestionIndex = messages.map((message) => message.role).lastIndexOf("user");
+  const lastQuestion = lastQuestionIndex >= 0 ? messages[lastQuestionIndex] : undefined;
   const last = messages[messages.length - 1];
   const updateMoreBelow = () => {
     const element = scrollRef.current;
@@ -43,24 +45,23 @@ export function AskTab() {
       setMoreBelow(element.scrollHeight - element.scrollTop - element.clientHeight > 160);
     }
   };
-  const stopFollowing = () => {
-    following.current = false;
-  };
   useLayoutEffect(() => {
     const element = scrollRef.current;
-    if (element && following.current) {
-      const question = lastQuestion
-        ? element.querySelector<HTMLElement>(`[data-turn="${lastQuestion.id}"]`)
-        : null;
-      const bottom = element.scrollHeight - element.clientHeight;
-      const anchor = question ? Math.max(0, question.offsetTop - 12) : bottom;
-      element.scrollTop = Math.min(bottom, anchor);
+    if (!element) {
+      return;
     }
-    updateMoreBelow();
-  }, [messages.length, last?.text, last?.results.length, last?.tools.length, last?.status, lastQuestion?.id]);
-  useEffect(() => {
-    following.current = true;
-  }, [messages.length]);
+    const observer = new ResizeObserver(() => setPaneHeight(element.clientHeight));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    const question = lastQuestion ? element?.querySelector<HTMLElement>(`[data-turn="${lastQuestion.id}"]`) : null;
+    if (element && question) {
+      element.scrollTop = Math.max(0, question.offsetTop - 12);
+    }
+  }, [lastQuestion?.id, paneHeight > 0]);
+  useLayoutEffect(updateMoreBelow, [messages.length, last?.text, last?.results.length, last?.tools.length, last?.status, paneHeight]);
   const jumpToLatest = () => {
     const element = scrollRef.current;
     element?.scrollTo({ top: element.scrollHeight, behavior: reduced ? "auto" : "smooth" });
@@ -75,22 +76,27 @@ export function AskTab() {
       <Box
         ref={scrollRef}
         onScroll={updateMoreBelow}
-        onWheel={stopFollowing}
-        onTouchMove={stopFollowing}
-        onKeyDown={stopFollowing}
-        onPointerDown={stopFollowing}
         sx={{ position: "relative", flex: 1, minHeight: 0, overflowY: "auto", px: 2, py: 2, scrollbarGutter: "stable" }}
       >
         {messages.length === 0 ? (
           <EmptyChat unavailable={unavailable?.message ?? null} disabled={Boolean(unavailable) || outOfMessages} />
         ) : (
           <Box role="log" aria-live="polite" aria-relevant="additions" sx={{ display: "grid", gap: 2.5 }}>
-            {messages.map((message, index) =>
-              message.role === "user" ? (
-                <UserBubble key={message.id} id={message.id} text={message.text} />
-              ) : (
-                <AnswerView key={message.id} message={message} isLast={index === messages.length - 1} />
-              ),
+            {messages.slice(0, Math.max(0, lastQuestionIndex)).map((message) => renderMessage(message, false))}
+            {lastQuestionIndex >= 0 ? (
+              <Box
+                sx={{
+                  display: "grid",
+                  gap: 2.5,
+                  alignContent: "start",
+                  // Room for the answer under the question, so it can sit at the top without the pane scrolling.
+                  minHeight: paneHeight > 0 ? `${paneHeight - 32}px` : undefined,
+                }}
+              >
+                {messages.slice(lastQuestionIndex).map((message, index, rest) => renderMessage(message, index === rest.length - 1))}
+              </Box>
+            ) : (
+              messages.map((message, index) => renderMessage(message, index === messages.length - 1))
             )}
           </Box>
         )}
@@ -219,6 +225,14 @@ function EmptyChat({ unavailable, disabled }: { unavailable: string | null; disa
         <span>Only job fields (company, role, status, profile, dates, a short description) are sent to the AI. Mail content and contacts never are.</span>
       </Box>
     </Box>
+  );
+}
+
+function renderMessage(message: ChatMessage, isLast: boolean) {
+  return message.role === "user" ? (
+    <UserBubble key={message.id} id={message.id} text={message.text} />
+  ) : (
+    <AnswerView key={message.id} message={message} isLast={isLast} />
   );
 }
 
