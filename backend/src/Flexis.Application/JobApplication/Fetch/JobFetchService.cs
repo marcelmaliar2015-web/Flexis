@@ -693,7 +693,7 @@ public sealed class JobFetchService
     /// <summary>Runs one queued feed run. Called by the background worker.</summary>
     public async Task ExecuteAsync(FetchRunRequest request, CancellationToken stoppingToken)
     {
-        var progress = _runs.Get(request.FeedId) ?? new FetchRunProgress(request.UserId, "manual");
+        var progress = request.Progress;
         if (progress.StopRequested)
         {
             return; // Stopped while it was still waiting in the queue.

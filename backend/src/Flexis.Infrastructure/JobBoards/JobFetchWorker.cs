@@ -64,6 +64,11 @@ internal sealed class JobFetchWorker : BackgroundService
             {
                 try
                 {
+                    if (!_runs.TryStart(request))
+                    {
+                        continue; // Stopped while it was waiting in the queue.
+                    }
+
                     using var scope = _scopes.CreateScope();
                     var service = scope.ServiceProvider.GetRequiredService<JobFetchService>();
                     await service.ExecuteAsync(request, stoppingToken);
@@ -78,7 +83,7 @@ internal sealed class JobFetchWorker : BackgroundService
                 }
                 finally
                 {
-                    _runs.Complete(request.FeedId);
+                    _runs.Complete(request);
                 }
             }
         }

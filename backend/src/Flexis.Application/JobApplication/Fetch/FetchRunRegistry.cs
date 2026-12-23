@@ -3,7 +3,8 @@ using System.Threading.Channels;
 
 namespace Flexis.Application.JobApplication.Fetch;
 
-public sealed record FetchRunRequest(Guid UserId, Guid FeedId);
+/// <summary>A queued run; <see cref="Progress"/> is this run's own progress, so a stale request never runs a newer one.</summary>
+public sealed record FetchRunRequest(Guid UserId, Guid FeedId, FetchRunProgress Progress);
 
 /// <summary>
 /// In-memory queue of feed runs (one per feed at a time). The background worker runs them one after another;
@@ -18,12 +19,13 @@ public sealed class FetchRunRegistry
 
     public bool TryQueue(Guid userId, Guid feedId, string trigger)
     {
-        if (!_runs.TryAdd(feedId, new FetchRunProgress(userId, trigger)))
+        var progress = new FetchRunProgress(userId, trigger);
+        if (!_runs.TryAdd(feedId, progress))
         {
             return false;
         }
 
-        _queue.Writer.TryWrite(new FetchRunRequest(userId, feedId));
+        _queue.Writer.TryWrite(new FetchRunRequest(userId, feedId, progress));
         return true;
     }
 
@@ -39,16 +41,39 @@ public sealed class FetchRunRegistry
             return false;
         }
 
-        progress.RequestStop();
+        lock (progress)
+        {
+            progress.RequestStop();
+            if (!progress.Started)
+            {
+                // Still waiting behind another feed's run: drop it now instead of when the worker reaches it.
+                _runs.TryRemove(new KeyValuePair<Guid, FetchRunProgress>(feedId, progress));
+            }
+        }
+
         return true;
     }
 
-    public void Complete(Guid feedId)
+    /// <summary>Called by the worker when it picks the run up. False when the run was stopped while queued.</summary>
+    public bool TryStart(FetchRunRequest request)
     {
-        if (_runs.TryRemove(feedId, out var progress))
+        lock (request.Progress)
         {
-            progress.Cancellation.Dispose();
+            if (request.Progress.StopRequested)
+            {
+                return false;
+            }
+
+            request.Progress.Started = true;
+            return true;
         }
+    }
+
+    public void Complete(FetchRunRequest request)
+    {
+        // Only this run's entry: a newer run of the same feed may already be queued.
+        _runs.TryRemove(new KeyValuePair<Guid, FetchRunProgress>(request.FeedId, request.Progress));
+        request.Progress.Cancellation.Dispose();
     }
 }
 
@@ -71,6 +96,9 @@ public sealed class FetchRunProgress(Guid userId, string trigger)
     public CancellationTokenSource Cancellation { get; } = new();
 
     public bool StopRequested => Cancellation.IsCancellationRequested;
+
+    /// <summary>The worker has started this run (false while it waits in the queue).</summary>
+    public bool Started { get; set; }
 
     public void RequestStop()
     {
