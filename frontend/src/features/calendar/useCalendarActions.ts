@@ -7,6 +7,7 @@ import { pushToast } from "@/shared/notifications/toastStore";
 
 const statusVerb: Record<InterviewStatus, string> = {
   finished: "Marked finished",
+  "not-billed": "Marked finished, not billed",
   cancelled: "Marked cancelled",
   "not-started": "Reopened",
 };

@@ -4,7 +4,7 @@ import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { alpha, useTheme } from "@mui/material/styles";
-import { CalendarClock, ChevronLeft, ChevronRight, Clock3, Hourglass, Mail, PencilLine } from "lucide-react";
+import { CalendarClock, ChevronLeft, ChevronRight, Clock3, Download, FileText, Hourglass, Mail, PencilLine, TriangleAlert } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Interview } from "@/shared/api/interviews";
@@ -12,6 +12,9 @@ import { useCalendar } from "@/features/calendar/CalendarContext";
 import { liveness, type CalendarEvent } from "@/features/calendar/calendarModel";
 import { addMonths, countdown, formatMinute, range, startOfMonth, startOfWeek, weekdayOf, ymdOf } from "@/features/calendar/dateMath";
 import { Dot } from "@/features/calendar/EventVisuals";
+import { activityColors } from "@/features/calendar/ActivityVisuals";
+import type { DayActivity } from "@/features/calendar/activityModel";
+import type { ActivityLayers } from "@/features/calendar/useCalendarActivity";
 import { eventColors } from "@/features/calendar/palette";
 import { formatDay } from "@/features/calendar/viewRange";
 import { cssTransition, transition } from "@/ui/motion";
@@ -25,11 +28,13 @@ type SidePanelProps = {
   byDay: Map<number, CalendarEvent[]>;
   unscheduled: Interview[];
   suggestionCount: number;
+  todayActivity: DayActivity | undefined;
+  activityLayers: ActivityLayers;
   onGoTo: (day: number) => void;
   onEditUnscheduled: ((item: Interview) => void) | null;
 };
 
-export function CalendarSidePanel({ anchor, rangeFirst, rangeLast, events, byDay, unscheduled, suggestionCount, onGoTo, onEditUnscheduled }: SidePanelProps) {
+export function CalendarSidePanel({ anchor, rangeFirst, rangeLast, events, byDay, unscheduled, suggestionCount, todayActivity, activityLayers, onGoTo, onEditUnscheduled }: SidePanelProps) {
   const { now, today, settings } = useCalendar();
   const upNext = useMemo(
     () => events.filter((event) => (event.state === "upcoming" || event.state === "tentative") && event.end > now).slice(0, 5),
@@ -60,6 +65,8 @@ export function CalendarSidePanel({ anchor, rangeFirst, rangeLast, events, byDay
           </AnimatePresence>
         )}
       </PanelSection>
+
+      {activityLayers.jobFetches || activityLayers.resumes ? <TodayActivity day={todayActivity} layers={activityLayers} /> : null}
 
       {unscheduled.length > 0 ? (
         <PanelSection title={`Unscheduled · ${unscheduled.length}`}>
@@ -239,5 +246,38 @@ function MiniMonth({ anchor, rangeFirst, rangeLast, byDay, onGoTo }: { anchor: n
         })}
       </Box>
     </Box>
+  );
+}
+
+function TodayActivity({ day, layers }: { day: DayActivity | undefined; layers: ActivityLayers }) {
+  const theme = useTheme();
+  const { mode, openActivity, today } = useCalendar();
+  const colors = activityColors(mode);
+  const items: { key: string; icon: typeof Download; color: string; value: number; label: string }[] = [];
+  if (layers.jobFetches) items.push({ key: "jobs", icon: Download, color: colors.fetch, value: day?.added ?? 0, label: "jobs added" });
+  if (layers.resumes) items.push({ key: "resumes", icon: FileText, color: colors.resume, value: day?.resumes.length ?? 0, label: "resumes" });
+  if (layers.jobFetches) items.push({ key: "failed", icon: TriangleAlert, color: (day?.failedRuns ?? 0) > 0 ? colors.warn : colors.fetch, value: day?.failedRuns ?? 0, label: "failed runs" });
+  const clickable = Boolean(day && (day.fetches.length > 0 || day.resumes.length > 0));
+  return (
+    <PanelSection title="Today's activity">
+      <ButtonBase
+        disabled={!clickable}
+        onClick={(event) => openActivity(event.currentTarget, today, null)}
+        aria-label="Today's job fetches and resumes"
+        sx={{ width: "100%", display: "grid", gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))`, gap: 1, p: "10px", borderRadius: "10px", border: `1px dashed ${theme.palette.divider}`, textAlign: "left", "&:hover": { bgcolor: theme.palette.surface.subtle } }}
+      >
+        {items.map(({ key, icon: Icon, color, value, label }) => (
+          <Box key={key} sx={{ minWidth: 0 }}>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+              <Box component="span" sx={{ display: "inline-flex", color }}>
+                <Icon size={13} aria-hidden />
+              </Box>
+              <Box sx={{ fontSize: 16, fontWeight: 750, fontVariantNumeric: "tabular-nums" }}>{value}</Box>
+            </Box>
+            <Box sx={{ fontSize: 11, color: "text.secondary", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label}</Box>
+          </Box>
+        ))}
+      </ButtonBase>
+    </PanelSection>
   );
 }

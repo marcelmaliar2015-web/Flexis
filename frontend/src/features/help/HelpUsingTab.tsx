@@ -58,7 +58,7 @@ export function HelpUsingTab({ onOpenTab }: HelpUsingTabProps) {
           <ListItem disableGutters>
             <ListItemText
               primary="5. Keep interviews current"
-              secondary="Job Application → Interviews: add suggested interviews from scheduled mail, and mark past ones Finished or Cancelled."
+              secondary="Job Application → Interviews: add suggested interviews from scheduled mail, and mark past ones Finished, Finished not billed, or Cancelled."
             />
           </ListItem>
           <ListItem disableGutters>
@@ -142,7 +142,7 @@ export function HelpUsingTab({ onOpenTab }: HelpUsingTabProps) {
                 <TableCell align="left">Interviews</TableCell>
                 <TableCell align="left">
                   Add interviews suggested from scheduled mail or by hand, and say how past ones went. Only
-                  Finished interviews are paid on Financial.
+                  Finished interviews are paid on Financial; Finished, not billed ones are not.
                 </TableCell>
               </TableRow>
               <TableRow>

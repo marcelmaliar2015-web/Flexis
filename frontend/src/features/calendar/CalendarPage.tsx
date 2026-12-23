@@ -24,6 +24,8 @@ import { CalendarFilters, CalendarLegend, CalendarToolbar } from "@/features/cal
 import { buildCalendarData, eventStates, filterFromSettings, groupByDay, matchesFilter, type CalendarEvent, type EventState } from "@/features/calendar/calendarModel";
 import { instantAt, todayIn } from "@/features/calendar/dateMath";
 import { EventDetailsDrawer } from "@/features/calendar/EventDetailsDrawer";
+import { ActivityPopover, type ActivityTarget } from "@/features/calendar/ActivityVisuals";
+import { useActivityAccess, useCalendarActivity, type ActivityLayers } from "@/features/calendar/useCalendarActivity";
 import { MonthView } from "@/features/calendar/MonthView";
 import { accentColor } from "@/features/calendar/palette";
 import { TimeGridView } from "@/features/calendar/TimeGridView";
@@ -93,6 +95,23 @@ function CalendarWorkspace() {
   const visible = useMemo(() => data.events.filter((event) => matchesFilter(event, { states, profiles, query })), [data.events, states, profiles, query]);
   const byDay = useMemo(() => groupByDay(visible), [visible]);
   const range = useMemo(() => viewRange(nav.view, nav.anchor, settings), [nav.view, nav.anchor, settings]);
+
+  // Activity layers (job fetches, resumes): start from the settings, toggle per visit, hidden without tab access.
+  const access = useActivityAccess();
+  const [layers, setLayers] = useState<ActivityLayers>({ jobFetches: settings.showJobFetches, resumes: settings.showResumes });
+  useEffect(() => setLayers({ jobFetches: settings.showJobFetches, resumes: settings.showResumes }), [settings.showJobFetches, settings.showResumes]);
+  const requested = useMemo<ActivityLayers>(() => ({ jobFetches: layers.jobFetches && access.jobFetches, resumes: layers.resumes && access.resumes }), [layers, access.jobFetches, access.resumes]);
+  const rangeActivity = useCalendarActivity(range.first, range.last, timeZone, requested);
+  const todayActivity = useCalendarActivity(today, today, timeZone, requested);
+  const available: ActivityLayers = {
+    jobFetches: access.jobFetches && rangeActivity.available.jobFetches,
+    resumes: access.resumes && rangeActivity.available.resumes,
+  };
+  const toggleLayer = (kind: keyof ActivityLayers) => setLayers((current) => ({ ...current, [kind]: !current[kind] }));
+  const activityControls = { layers: requested, available, onToggle: toggleLayer };
+  const [activityTarget, setActivityTarget] = useState<ActivityTarget | null>(null);
+  const openActivity = useCallback((anchorEl: HTMLElement, day: number, hour: number | null) => setActivityTarget({ anchorEl, day, hour }), []);
+
   const legendCounts = useMemo(() => {
     const counts = Object.fromEntries(eventStates.map((state) => [state, 0])) as Record<EventState, number>;
     const all = new Set(eventStates);
@@ -157,8 +176,8 @@ function CalendarWorkspace() {
   }, [nav]);
 
   const context = useMemo<CalendarContextValue>(
-    () => ({ settings, timeZone, mode, accent, now, today, reduced, selectedId, open, openDay, createAt: canEdit ? createAt : null }),
-    [settings, timeZone, mode, accent, now, today, reduced, selectedId, open, openDay, canEdit, createAt],
+    () => ({ settings, timeZone, mode, accent, now, today, reduced, selectedId, open, openDay, createAt: canEdit ? createAt : null, activity: rangeActivity.index, openActivity }),
+    [settings, timeZone, mode, accent, now, today, reduced, selectedId, open, openDay, canEdit, createAt, rangeActivity.index, openActivity],
   );
 
   const title = rangeTitle(nav.view, nav.anchor, range);
@@ -223,12 +242,14 @@ function CalendarWorkspace() {
                   states={states}
                   profiles={profiles}
                   allProfiles={board?.profiles ?? []}
-                  changed={filtersChanged}
+                  changed={filtersChanged || requested.jobFetches !== (settings.showJobFetches && access.jobFetches) || requested.resumes !== (settings.showResumes && access.resumes)}
+                  activity={activityControls}
                   onStates={setStates}
                   onProfiles={setProfiles}
                   onReset={() => {
                     setStates(settingsStates);
                     setProfiles(null);
+                    setLayers({ jobFetches: settings.showJobFetches, resumes: settings.showResumes });
                   }}
                 />
               }
@@ -236,6 +257,7 @@ function CalendarWorkspace() {
             <CalendarLegend
               states={states}
               counts={legendCounts}
+              activity={activityControls}
               onToggle={(state) =>
                 setStates((current) => {
                   const next = new Set(current);
@@ -304,6 +326,8 @@ function CalendarWorkspace() {
                     byDay={byDay}
                     unscheduled={data.unscheduled}
                     suggestionCount={board?.counts.suggestions ?? 0}
+                    todayActivity={todayActivity.index.days.get(today)}
+                    activityLayers={requested}
                     onGoTo={(day) => nav.goTo(day)}
                     onEditUnscheduled={canEdit ? editInterview : null}
                   />
@@ -371,6 +395,7 @@ function CalendarWorkspace() {
       />
 
       <MailReaderDrawer target={reading} onClose={() => setReading(null)} />
+      <ActivityPopover target={activityTarget} onClose={() => setActivityTarget(null)} />
     </CalendarContext.Provider>
   );
 }

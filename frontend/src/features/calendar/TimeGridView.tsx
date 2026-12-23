@@ -7,6 +7,7 @@ import { hourHeights, useCalendar } from "@/features/calendar/CalendarContext";
 import type { CalendarEvent } from "@/features/calendar/calendarModel";
 import { formatHour, isoWeek, layoutOverlaps, weekdayOf, ymdOf, zonedDayAndMinute, MINUTES_PER_DAY } from "@/features/calendar/dateMath";
 import { EventBlock } from "@/features/calendar/EventVisuals";
+import { ActivityHeaderChip, ActivityRail, RAIL_WIDTH } from "@/features/calendar/ActivityVisuals";
 import { workingDaysOrDefault, formatDay, type ViewRange } from "@/features/calendar/viewRange";
 import { staggerDelay, transition } from "@/ui/motion";
 
@@ -33,7 +34,9 @@ function hourWindow(range: ViewRange, byDay: Map<number, CalendarEvent[]>, start
 
 export function TimeGridView({ range, byDay }: TimeGridProps) {
   const theme = useTheme();
-  const { settings, today, now, timeZone, accent } = useCalendar();
+  const { settings, today, now, timeZone, accent, activity } = useCalendar();
+  const hasActivity = range.days.some((day) => activity.days.has(day));
+  const headerHeight = hasActivity ? HEADER + 18 : HEADER;
   const hourHeight = hourHeights[settings.density];
   const pxPerMinute = hourHeight / 60;
   const [startHour, endHour] = useMemo(() => hourWindow(range, byDay, settings.dayStartHour, settings.dayEndHour), [range, byDay, settings.dayStartHour, settings.dayEndHour]);
@@ -86,7 +89,7 @@ export function TimeGridView({ range, byDay }: TimeGridProps) {
             zIndex: 6,
             display: "grid",
             gridTemplateColumns: template,
-            height: HEADER,
+            height: headerHeight,
             bgcolor: alpha(theme.palette.background.paper, 0.92),
             backdropFilter: "saturate(1.4) blur(8px)",
             borderBottom: `1px solid ${lineColor}`,
@@ -159,13 +162,14 @@ function DayHeader({ day, count, isToday, accent }: { day: number; count: number
   const { openDay } = useCalendar();
   const label = formatDay(day, { weekday: "long", month: "long", day: "numeric" });
   return (
-    <Box role="columnheader" aria-label={`${label}${count ? `, ${count} interview${count === 1 ? "" : "s"}` : ""}`} sx={{ borderLeft: `1px solid ${theme.palette.divider}`, minWidth: 0 }}>
+    <Box role="columnheader" aria-label={`${label}${count ? `, ${count} interview${count === 1 ? "" : "s"}` : ""}`} sx={{ borderLeft: `1px solid ${theme.palette.divider}`, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", pb: "3px" }}>
       <ButtonBase
         onClick={() => openDay(day)}
         aria-label={`Open ${label} in day view`}
         sx={{
           width: "100%",
-          height: "100%",
+          flex: 1,
+          minHeight: HEADER - 4,
           display: "flex",
           flexDirection: "column",
           gap: "2px",
@@ -202,6 +206,7 @@ function DayHeader({ day, count, isToday, accent }: { day: number; count: number
           ) : null}
         </Box>
       </ButtonBase>
+      <ActivityHeaderChip day={day} />
     </Box>
   );
 }
@@ -231,7 +236,9 @@ const DayColumn = memo(function DayColumn({
   halfLine: string;
   dark: boolean;
 }) {
-  const { settings, today, reduced, createAt } = useCalendar();
+  const { settings, today, reduced, createAt, activity } = useCalendar();
+  // Leave room for the activity rail at the left edge.
+  const inset = activity.days.get(day)?.hours.size ? RAIL_WIDTH + 1 : 2;
   const list = useMemo(() => events ?? [], [events]);
   const placements = useMemo(() => layoutOverlaps(list.map((event) => ({ id: event.id, start: event.startMinute, end: Math.max(event.endMinute, event.startMinute + 15) }))), [list]);
   const offHours = dark ? "rgba(255,255,255,0.028)" : "rgba(15,18,34,0.028)";
@@ -259,6 +266,7 @@ const DayColumn = memo(function DayColumn({
         cursor: createAt ? "cell" : "default",
       }}
     >
+      <ActivityRail day={day} startHour={startHour} endHour={endHour} hourHeight={hourHeight} />
       {/* Off-hours shading */}
       {workingDay ? (
         <>
@@ -280,7 +288,7 @@ const DayColumn = memo(function DayColumn({
             key={event.id}
             initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 4 }}
             animate={{ opacity: 1, scale: 1, y: 0, transition: reduced ? transition.reduced : { ...transition.emphasized, delay: staggerDelay(dayIndex + index, 22) } }}
-            style={{ position: "absolute", top, height, left: `calc(${left}% + 2px)`, width: `calc(${width}% - 5px)`, zIndex: 1 + place.column }}
+            style={{ position: "absolute", top, height, left: `calc(${inset}px + (100% - ${inset + 3}px) * ${left / 100})`, width: `calc((100% - ${inset + 3}px) * ${width / 100} - 2px)`, zIndex: 1 + place.column }}
           >
             <EventBlock event={event} height={height} style={{ inset: 0 }} />
           </motion.div>

@@ -8,6 +8,7 @@ import { useCalendar } from "@/features/calendar/CalendarContext";
 import { eventStateLabels, liveness, type CalendarEvent } from "@/features/calendar/calendarModel";
 import { countdown, formatDuration, formatMinute, ymdOf } from "@/features/calendar/dateMath";
 import { StateGlyph, eventAriaLabel } from "@/features/calendar/EventVisuals";
+import { AgendaActivityRow } from "@/features/calendar/ActivityVisuals";
 import { eventColors, hatch } from "@/features/calendar/palette";
 import { formatDay, type ViewRange } from "@/features/calendar/viewRange";
 import { EmptyState } from "@/ui/page";
@@ -21,8 +22,8 @@ type AgendaViewProps = {
 };
 
 export function AgendaView({ range, byDay, pastNeedsOutcome }: AgendaViewProps) {
-  const { today } = useCalendar();
-  const groups = range.days.map((day) => ({ day, events: byDay.get(day) ?? [] })).filter((group) => group.events.length > 0);
+  const { today, activity } = useCalendar();
+  const groups = range.days.map((day) => ({ day, events: byDay.get(day) ?? [] })).filter((group) => group.events.length > 0 || activity.days.has(group.day));
 
   if (groups.length === 0 && pastNeedsOutcome.length === 0) {
     return <EmptyState icon={CalendarSearch} title="No interviews in this range" description="Nothing is scheduled in these days. Move ahead, widen the agenda range in Settings, or check your filters." />;
@@ -48,6 +49,7 @@ export function AgendaView({ range, byDay, pastNeedsOutcome }: AgendaViewProps) 
           {events.map((event) => (
             <AgendaRow key={event.id} event={event} index={order++} />
           ))}
+          <AgendaActivityRow day={day} />
         </AgendaGroup>
       ))}
     </Box>

@@ -4,12 +4,16 @@ public enum JobInterviewStatus
 {
     NotStarted = 0,
     Finished = 1,
-    Cancelled = 2
+    Cancelled = 2,
+
+    /// <summary>Took place like <see cref="Finished"/>, but is not billed: never counts on Financial or invoices.</summary>
+    NotBilled = 3
 }
 
 /// <summary>
 /// One interview for an application (a profile sheet row). Only <see cref="JobInterviewStatus.Finished"/> interviews
-/// count on Financial and invoices; cancelled ones never do. Added by hand or from a "scheduled" mail suggestion.
+/// count on Financial and invoices; <see cref="JobInterviewStatus.NotBilled"/> (held, not billed) and cancelled ones
+/// never do. Added by hand or from a "scheduled" mail suggestion.
 /// </summary>
 public sealed class JobInterview
 {

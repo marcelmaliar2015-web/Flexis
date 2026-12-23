@@ -33,15 +33,22 @@ export function HelpCalendarTab() {
       <HelpSection title="Colors and states">
         <List disablePadding>
           {item("Upcoming / Needs outcome", "Not started yet, or its time has passed without a result (warning icon). Interviews starting soon glow and show “Soon”; one in progress shows “Now”.")}
-          {item("Finished / Cancelled", "Finished counts on Financial. Cancelled is dimmed and struck through, hidden by default.")}
+          {item("Finished / Not billed / Cancelled", "Finished counts on Financial. Not billed (“Finished, not billed”) took place but isn’t counted; it shows a crossed-out banknote icon. Cancelled is dimmed and struck through, hidden by default.")}
           {item("Suggested", "Dashed, striped blocks are interview times Mail Check found in your mail that aren’t added yet. Review them in Job Application → Interviews.")}
           {item("Legend", "The chips under the toolbar are quick filters: click one to hide or show that state. The filter button adds profiles.")}
+        </List>
+      </HelpSection>
+      <HelpSection title="Activity: job fetches and resumes">
+        <List disablePadding>
+          {item("Quiet summaries", "Turn on Job fetches and Resumes in the legend, the filter, or Settings → Calendar. They never appear as events: Month shows one line per day (jobs added, resumes made, a dot if a run failed), Week and Day show a thin hourly strip at the left of each day plus a total under the date, and Agenda adds one collapsed Activity row per day.")}
+          {item("Details", "Click a line, strip or total for that day or hour: fetch runs with feed, jobs added and read, and status (opens Automation → Sources), and resumes by company and position, each opening the resume.")}
+          {item("Access", "Job fetches need Automation › Sources and resumes need Job Application › Resume; without access that layer stays off.")}
         </List>
       </HelpSection>
       <HelpSection title="Details and actions">
         <List disablePadding>
           {item("Details", "Click an interview for its time (also in your other time zone when they differ), profile, notes, job link, resume and the mail it came from.")}
-          {item("Actions", "Mark finished, cancel, reopen, edit or delete — the same as in Job Application, which updates right away.")}
+          {item("Actions", "Mark finished, finished but not billed, cancel, reopen, edit or delete — the same as in Job Application, which updates right away.")}
         </List>
       </HelpSection>
       <HelpSection title="Keyboard">

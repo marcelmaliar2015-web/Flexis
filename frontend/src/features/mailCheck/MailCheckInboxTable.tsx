@@ -9,6 +9,7 @@ import { ExternalLink, Pin } from "lucide-react";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { MailReader, MailReaderDrawer, senderInitials, senderName, senderTint, type MailReaderTarget } from "@/features/mailCheck/insights/MailReaderDrawer";
 import { mailLabelTone } from "@/features/mailCheck/mailCheckParts";
+import { InterviewMailChip, findInterviewMailLink, useInterviewMailLinks, type InterviewMailLink } from "@/features/mailCheck/interviewMailStatus";
 import { mailboxMessageUrl, providerLabel } from "@/features/mailCheck/mailCheckUi";
 import { useTimeZone } from "@/shared/time/useTimeZone";
 import type { MailCheckInboxItem, MailCheckTrashItem } from "@/shared/types/mailCheck";
@@ -98,7 +99,7 @@ function useMailTime() {
   }, [timeZone]);
 }
 
-function MailListRow({ row, selected, onSelect, showMailbox, compact }: { row: MailRow; selected: boolean; onSelect: () => void; showMailbox: boolean; compact: boolean }) {
+function MailListRow({ row, selected, onSelect, showMailbox, compact, interview }: { row: MailRow; selected: boolean; onSelect: () => void; showMailbox: boolean; compact: boolean; interview: InterviewMailLink | null }) {
   const theme = useTheme();
   const formatTime = useMailTime();
   const when = formatTime(row.date);
@@ -166,13 +167,14 @@ function MailListRow({ row, selected, onSelect, showMailbox, compact }: { row: M
           {row.snippet ? (
             <Box sx={{ fontSize: 12.5, color: "text.secondary", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", mt: "1px" }}>{row.snippet}</Box>
           ) : null}
-          {row.label || showMailbox ? (
+          {row.label || showMailbox || interview ? (
             <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, mt: 0.75, minWidth: 0, pr: 4 }}>
               {row.label ? (
                 <Box component="span" title={row.labelTitle} sx={{ display: "inline-flex" }}>
                   <StatusChip status={row.label} tone={mailLabelTone(row.labelSlug)} />
                 </Box>
               ) : null}
+              <InterviewMailChip link={interview} />
               {showMailbox ? (
                 <Box component="span" sx={{ fontSize: 11.5, color: "text.secondary", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                   {providerLabel(row.mailboxProvider)} · {row.mailboxEmail}
@@ -244,6 +246,7 @@ export function MailSplitView({ rows, active, toolbar, placeholder, footer, show
   const theme = useTheme();
   const wide = useMediaQuery(theme.breakpoints.up("lg"));
   const [selected, setSelected] = useState<{ key: string; target: MailReaderTarget } | null>(null);
+  const interviewLinks = useInterviewMailLinks();
   const index = selected ? rows.findIndex((row) => row.key === selected.key) : -1;
   const select = useCallback((row: MailRow) => setSelected({ key: row.key, target: targetOf(row) }), []);
   const onPrevious = index > 0 ? () => select(rows[index - 1]) : undefined;
@@ -257,7 +260,7 @@ export function MailSplitView({ rows, active, toolbar, placeholder, footer, show
         {placeholder ?? (
           <Box component="ul" aria-label={label} sx={{ m: 0, p: 0 }}>
             {rows.map((row) => (
-              <MailListRow key={row.key} row={row} selected={selected?.key === row.key} onSelect={() => select(row)} showMailbox={showMailbox} compact={wide} />
+              <MailListRow key={row.key} row={row} selected={selected?.key === row.key} onSelect={() => select(row)} showMailbox={showMailbox} compact={wide} interview={findInterviewMailLink(interviewLinks, row.mailboxId, row.id)} />
             ))}
           </Box>
         )}

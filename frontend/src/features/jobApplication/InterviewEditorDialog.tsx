@@ -283,6 +283,7 @@ export function InterviewEditorDialog({
             >
               <MenuItem value="not-started">Not started</MenuItem>
               <MenuItem value="finished">Finished — counted on Financial</MenuItem>
+              <MenuItem value="not-billed">Finished, not billed — not counted on Financial</MenuItem>
               <MenuItem value="cancelled">Cancelled — not counted</MenuItem>
             </Select>
           </FormControl>

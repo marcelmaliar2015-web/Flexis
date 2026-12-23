@@ -3,17 +3,18 @@ import type { CalendarSettings } from "@/shared/types/calendar";
 import { MINUTES_PER_DAY, zonedDayAndMinute } from "@/features/calendar/dateMath";
 
 /** Upcoming = not started, still ahead; needs outcome = not started and its time passed; tentative = mail suggestion. */
-export type EventState = "upcoming" | "needs-outcome" | "finished" | "cancelled" | "tentative";
+export type EventState = "upcoming" | "needs-outcome" | "finished" | "not-billed" | "cancelled" | "tentative";
 
 export const eventStateLabels: Record<EventState, string> = {
   upcoming: "Upcoming",
   "needs-outcome": "Needs outcome",
   finished: "Finished",
+  "not-billed": "Not billed",
   cancelled: "Cancelled",
   tentative: "Suggested",
 };
 
-export const eventStates: EventState[] = ["upcoming", "needs-outcome", "finished", "cancelled", "tentative"];
+export const eventStates: EventState[] = ["upcoming", "needs-outcome", "finished", "not-billed", "cancelled", "tentative"];
 
 export type CalendarEvent = {
   /** "i:<id>" for interviews, "s:<id>" for suggestions. */
@@ -44,6 +45,7 @@ export type CalendarEvent = {
 
 function stateOf(item: Interview): EventState {
   if (item.status === "finished") return "finished";
+  if (item.status === "not-billed") return "not-billed";
   if (item.status === "cancelled") return "cancelled";
   return item.needsOutcome ? "needs-outcome" : "upcoming";
 }
@@ -140,7 +142,10 @@ export type CalendarFilter = {
 
 export function filterFromSettings(settings: Pick<CalendarSettings, "showFinished" | "showCancelled" | "showSuggestions">): Set<EventState> {
   const states = new Set<EventState>(["upcoming", "needs-outcome"]);
-  if (settings.showFinished) states.add("finished");
+  if (settings.showFinished) {
+    states.add("finished");
+    states.add("not-billed");
+  }
   if (settings.showCancelled) states.add("cancelled");
   if (settings.showSuggestions) states.add("tentative");
   return states;

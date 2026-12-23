@@ -8,6 +8,7 @@ import { monthChipLimits, monthRowHeights, useCalendar } from "@/features/calend
 import type { CalendarEvent } from "@/features/calendar/calendarModel";
 import { isoWeek, weekdayOf, ymdOf } from "@/features/calendar/dateMath";
 import { EventChip } from "@/features/calendar/EventVisuals";
+import { ActivityDayLine } from "@/features/calendar/ActivityVisuals";
 import { formatDay, type ViewRange } from "@/features/calendar/viewRange";
 import { cssTransition } from "@/ui/motion";
 
@@ -155,6 +156,9 @@ const MonthCell = memo(function MonthCell({
         >
           {dayOfMonth === 1 ? formatDay(day, { month: "short", day: "numeric" }) : dayOfMonth}
         </ButtonBase>
+      </Box>
+      <Box sx={{ opacity: outside ? 0.55 : 1, display: "flex", mt: "-3px" }}>
+        <ActivityDayLine day={day} />
       </Box>
       <Box sx={{ display: "grid", gap: "3px", opacity: outside ? 0.55 : 1, minWidth: 0 }}>
         {visible.map((event) => (

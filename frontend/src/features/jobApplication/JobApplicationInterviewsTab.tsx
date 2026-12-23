@@ -82,6 +82,7 @@ import { useTimeZone } from "@/shared/time/useTimeZone";
 const STATUS: Record<InterviewStatus, { label: string; tone: StatusTone }> = {
   "not-started": { label: "Not started", tone: "violet" },
   finished: { label: "Finished", tone: "green" },
+  "not-billed": { label: "Not billed", tone: "sky" },
   cancelled: { label: "Cancelled", tone: "gray" },
 };
 
@@ -458,6 +459,17 @@ export function JobApplicationInterviewsTab() {
                     >
                       Cancelled
                     </Button>
+                    <Tooltip title="It took place, but Financial doesn't count it">
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        color="info"
+                        disabled={statusMutation.isPending}
+                        onClick={() => statusMutation.mutate({ id: item.id, status: "not-billed" })}
+                      >
+                        Finished, not billed
+                      </Button>
+                    </Tooltip>
                     <Button
                       size="small"
                       variant="contained"
@@ -496,6 +508,7 @@ export function JobApplicationInterviewsTab() {
               { value: "upcoming", label: "Upcoming", tone: "violet", count: interviews.filter((i) => i.status === "not-started" && !i.needsOutcome).length },
               { value: "needs-outcome", label: "Needs outcome", tone: "amber", count: pastDue.length },
               { value: "finished", label: "Finished", tone: "green", count: board.counts.finished },
+              { value: "not-billed", label: "Not billed", tone: "sky", count: board.counts.notBilled ?? interviews.filter((i) => i.status === "not-billed").length },
               { value: "cancelled", label: "Cancelled", tone: "gray", count: board.counts.cancelled },
             ]}
           />
@@ -623,6 +636,7 @@ export function JobApplicationInterviewsTab() {
                       >
                         <MenuItem value="not-started">Not started</MenuItem>
                         <MenuItem value="finished">Finished</MenuItem>
+                        <MenuItem value="not-billed">Finished, not billed</MenuItem>
                         <MenuItem value="cancelled">Cancelled</MenuItem>
                       </Select>
                       {item.needsOutcome ? (

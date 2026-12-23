@@ -77,7 +77,8 @@ public sealed record InterviewCountsDto(
     int Cancelled,
     int NeedsOutcome,
     int Suggestions,
-    int Rejected = 0);
+    int Rejected = 0,
+    int NotBilled = 0);
 
 public sealed record InterviewProfileDto(Guid Id, string Title);
 
@@ -85,7 +86,20 @@ public sealed record InterviewBoardDto(
     IReadOnlyList<InterviewProfileDto> Profiles,
     IReadOnlyList<InterviewDto> Interviews,
     IReadOnlyList<InterviewSuggestionDto> Suggestions,
-    InterviewCountsDto Counts);
+    InterviewCountsDto Counts,
+    IReadOnlyList<InterviewMailLinkDto>? MailLinks = null);
+
+/// <summary>
+/// What became of a mail that scheduled an interview, for Mail Check: "added" (an interview came from it, or it was
+/// merged into one), "pending" (a suggestion waits for review) or "dismissed".
+/// </summary>
+public sealed record InterviewMailLinkDto(
+    Guid MailConnectionId,
+    string MessageId,
+    string State,
+    Guid? InterviewId,
+    Guid? SuggestionId,
+    DateTimeOffset? ScheduledAt);
 
 /// <param name="ListingKey">The sheet row (from <see cref="InterviewRowOptionDto"/>); empty for an interview not
 /// tied to a row, then <paramref name="Company"/> is required.</param>

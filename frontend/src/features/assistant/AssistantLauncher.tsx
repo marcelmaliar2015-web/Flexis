@@ -24,12 +24,14 @@ import {
   type AssistantTab,
 } from "@/features/assistant/store";
 import { useAssistantTokens } from "@/features/assistant/theme";
+import { useFabDrag, useRightPanelShift, type FabPlacement } from "@/features/assistant/fabPlacement";
 
 const SURFACE_ID = "flexis-assistant-surface";
 const EDGE = 24;
 const PANEL_WIDTH = 440;
 const WIDE_WIDTH = 720;
 const HEADER_HEIGHT = 108;
+const FAB_SIZE = 56;
 
 let entered = false;
 
@@ -47,6 +49,8 @@ export function AssistantLauncher({ bottomOffset = 0 }: AssistantLauncherProps) 
   const returnFocus = useRef<HTMLElement | null>(null);
   const fabRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(open);
+  // Shared by the button and the panel: the panel opens on the side the button was moved to.
+  const fab = useFabDrag(FAB_SIZE, EDGE);
 
   useAssistantShortcuts();
 
@@ -76,7 +80,11 @@ export function AssistantLauncher({ bottomOffset = 0 }: AssistantLauncherProps) 
     <Box className="flexis-assistant-root" sx={{ "@media print": { display: "none" } }}>
       <LayoutGroup id="flexis-assistant">
         <AnimatePresence initial={false}>
-          {open ? <AssistantPanel key="panel" bottomOffset={bottomOffset} /> : <AssistantFab key="fab" ref={fabRef} bottomOffset={bottomOffset} />}
+          {open ? (
+            <AssistantPanel key="panel" bottomOffset={bottomOffset} side={fab.placement.side} />
+          ) : (
+            <AssistantFab key="fab" ref={fabRef} bottomOffset={bottomOffset} drag={fab} />
+          )}
         </AnimatePresence>
       </LayoutGroup>
     </Box>,
@@ -84,9 +92,21 @@ export function AssistantLauncher({ bottomOffset = 0 }: AssistantLauncherProps) 
   );
 }
 
-function AssistantFab({ bottomOffset, ref }: { bottomOffset: number; ref: React.Ref<HTMLButtonElement> }) {
+function AssistantFab({
+  bottomOffset,
+  ref,
+  drag,
+}: {
+  bottomOffset: number;
+  ref: React.Ref<HTMLButtonElement>;
+  drag: ReturnType<typeof useFabDrag>;
+}) {
   const t = useAssistantTokens();
   const { reduced } = useMotionSafe();
+  const { placement, drag: dragging } = drag;
+  const bottom = placement.bottom + bottomOffset;
+  // Step aside (smoothly) for a right-side drawer or reading pane instead of covering its buttons.
+  const shift = useRightPanelShift(placement.side === "right" && !dragging, bottom, FAB_SIZE, EDGE);
   const first = !entered;
   useEffect(() => {
     entered = true;
@@ -99,10 +119,12 @@ function AssistantFab({ bottomOffset, ref }: { bottomOffset: number; ref: React.
           Search & Ask AI
           <Kbd onBrand>{modKey}</Kbd>
           <Kbd onBrand>K</Kbd>
+          <Box component="span" sx={{ opacity: 0.7 }}>· drag to move</Box>
         </Box>
       }
-      placement="left"
+      placement={placement.side === "right" ? "left" : "right"}
       enterDelay={400}
+      open={dragging ? false : undefined}
     >
       <motion.button
         ref={ref}
@@ -111,23 +133,37 @@ function AssistantFab({ bottomOffset, ref }: { bottomOffset: number; ref: React.
         aria-label="Open Flexis Assistant (search and Ask AI)"
         aria-haspopup="dialog"
         aria-keyshortcuts="Control+K Meta+K"
-        onClick={() => openAssistant("search")}
+        onClick={() => {
+          if (!drag.consumeDragClick()) openAssistant("search");
+        }}
+        {...drag.handlers}
+        layout={dragging ? false : "position"}
         initial={first ? (reduced ? { opacity: 0 } : { opacity: 0, scale: 0.6 }) : false}
-        animate={{ opacity: 1, scale: 1, transition: first ? { ...transition.emphasized, delay: 0.4 } : transition.emphasized }}
-        whileHover={reduced ? undefined : { y: -2 }}
-        whileTap={reduced ? undefined : { scale: 0.96 }}
+        animate={{
+          opacity: 1,
+          scale: dragging ? 1.06 : 1,
+          x: placement.side === "right" && !dragging ? -shift : 0,
+          transition: first ? { ...transition.emphasized, delay: 0.4 } : transition.emphasized,
+        }}
+        whileHover={reduced || dragging ? undefined : { y: -2 }}
+        whileTap={reduced || dragging ? undefined : { scale: 0.96 }}
         transition={transition.emphasized}
         style={{
           position: "fixed",
-          right: EDGE,
-          bottom: EDGE + bottomOffset,
+          ...(dragging
+            ? { left: dragging.x, top: dragging.y }
+            : placement.side === "right"
+              ? { right: EDGE, bottom }
+              : { left: EDGE, bottom }),
           zIndex: 1300,
-          width: 56,
-          height: 56,
+          width: FAB_SIZE,
+          height: FAB_SIZE,
           borderRadius: 28,
           border: "none",
           padding: 0,
-          cursor: "pointer",
+          touchAction: "none",
+          userSelect: "none",
+          cursor: dragging ? "grabbing" : "pointer",
           color: "#fff",
           background: t.brandSurface,
           display: "grid",
@@ -163,7 +199,7 @@ function SparkleSearchIcon() {
   );
 }
 
-function AssistantPanel({ bottomOffset }: { bottomOffset: number }) {
+function AssistantPanel({ bottomOffset, side }: { bottomOffset: number; side: FabPlacement["side"] }) {
   const t = useAssistantTokens();
   const { reduced } = useMotionSafe();
   const tab = useAssistantState((state) => state.tab);
@@ -195,7 +231,7 @@ function AssistantPanel({ bottomOffset }: { bottomOffset: number }) {
       animate={{ width, transition: reduced ? transition.reduced : transition.emphasized }}
       style={{
         position: "fixed",
-        right: narrow ? 0 : EDGE,
+        ...(narrow ? { right: 0 } : side === "right" ? { right: EDGE } : { left: EDGE }),
         bottom: narrow ? 0 : EDGE + bottomOffset,
         top: narrow ? 0 : undefined,
         height: narrow ? "100dvh" : `min(720px, calc(100vh - ${96 + bottomOffset}px))`,

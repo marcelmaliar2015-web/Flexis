@@ -9,6 +9,7 @@ import Typography from "@mui/material/Typography";
 import { alpha, useTheme } from "@mui/material/styles";
 import {
   Ban,
+  BanknoteX,
   BriefcaseBusiness,
   CalendarDays,
   CircleCheck,
@@ -45,6 +46,7 @@ const stateTones: Record<CalendarEvent["state"], StatusTone> = {
   upcoming: "violet",
   "needs-outcome": "amber",
   finished: "green",
+  "not-billed": "sky",
   cancelled: "gray",
   tentative: "sky",
 };
@@ -142,6 +144,13 @@ function DetailsContent({ event, canEdit, otherTimeZone, pendingStatus, onClose,
               }
             >
               A rejection arrived {formatDateTimeMedium(interview.rejection.receivedAt, timeZone)}. Cancel this interview, or keep it from Job Application.
+            </Alert>
+          </motion.div>
+        ) : null}
+        {event.state === "not-billed" ? (
+          <motion.div variants={variants}>
+            <Alert severity="info" icon={<BanknoteX size={18} />}>
+              Finished, not billed: it took place, but Financial and invoices don&apos;t count it.
             </Alert>
           </motion.div>
         ) : null}
@@ -257,14 +266,34 @@ function DetailsContent({ event, canEdit, otherTimeZone, pendingStatus, onClose,
                 <Button size="small" variant="contained" color="success" startIcon={<CircleCheck size={15} />} disabled={pendingStatus} onClick={() => onStatus(event, "finished")}>
                   Mark finished
                 </Button>
+                <Tooltip title="It took place, but Financial doesn't count it">
+                  <Button size="small" variant="outlined" color="info" startIcon={<BanknoteX size={15} />} disabled={pendingStatus} onClick={() => onStatus(event, "not-billed")}>
+                    Not billed
+                  </Button>
+                </Tooltip>
                 <Button size="small" variant="outlined" color="inherit" startIcon={<Ban size={15} />} disabled={pendingStatus} onClick={() => onStatus(event, "cancelled")}>
                   Cancel
                 </Button>
               </>
             ) : (
-              <Button size="small" variant="outlined" startIcon={<RotateCcw size={15} />} disabled={pendingStatus} onClick={() => onStatus(event, "not-started")}>
-                Reopen
-              </Button>
+              <>
+                {interview.status === "finished" ? (
+                  <Tooltip title="Keep it as held, but stop counting it on Financial">
+                    <Button size="small" variant="outlined" color="info" startIcon={<BanknoteX size={15} />} disabled={pendingStatus} onClick={() => onStatus(event, "not-billed")}>
+                      Don&apos;t bill
+                    </Button>
+                  </Tooltip>
+                ) : interview.status === "not-billed" ? (
+                  <Tooltip title="Count it on Financial">
+                    <Button size="small" variant="outlined" color="success" startIcon={<CircleCheck size={15} />} disabled={pendingStatus} onClick={() => onStatus(event, "finished")}>
+                      Bill it
+                    </Button>
+                  </Tooltip>
+                ) : null}
+                <Button size="small" variant="outlined" startIcon={<RotateCcw size={15} />} disabled={pendingStatus} onClick={() => onStatus(event, "not-started")}>
+                  Reopen
+                </Button>
+              </>
             )}
             <Box sx={{ flex: 1 }} />
             <Tooltip title="Edit">

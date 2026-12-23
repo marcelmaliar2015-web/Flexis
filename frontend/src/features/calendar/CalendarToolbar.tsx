@@ -11,7 +11,7 @@ import Popover from "@mui/material/Popover";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { alpha, useTheme } from "@mui/material/styles";
-import { ChevronLeft, ChevronRight, ListFilter, PanelRightClose, PanelRightOpen, Plus, Search, Settings2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, FileText, ListFilter, PanelRightClose, PanelRightOpen, Plus, Search, Settings2, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { forwardRef, useState, type ReactNode } from "react";
 import { Link as RouterLink } from "react-router-dom";
@@ -20,6 +20,15 @@ import { calendarViews } from "@/shared/types/calendar";
 import { useCalendar } from "@/features/calendar/CalendarContext";
 import { eventStateLabels, eventStates, type EventState } from "@/features/calendar/calendarModel";
 import { Dot } from "@/features/calendar/EventVisuals";
+import { activityColors } from "@/features/calendar/ActivityVisuals";
+import type { ActivityLayers } from "@/features/calendar/useCalendarActivity";
+
+export type ActivityControls = { layers: ActivityLayers; available: ActivityLayers; onToggle: (kind: keyof ActivityLayers) => void };
+
+const activityMeta: { kind: keyof ActivityLayers; label: string; icon: typeof Download; locked: string }[] = [
+  { kind: "jobFetches", label: "Job fetches", icon: Download, locked: "Needs access to Automation › Sources" },
+  { kind: "resumes", label: "Resumes", icon: FileText, locked: "Needs access to Job Application › Resume" },
+];
 import { calendarThemes, solidColor } from "@/features/calendar/palette";
 import { viewLabels } from "@/features/calendar/viewRange";
 import { SegmentedControl } from "@/ui/page";
@@ -146,13 +155,14 @@ type FilterProps = {
   profiles: Set<string> | null;
   allProfiles: { id: string; title: string }[];
   changed: boolean;
+  activity: ActivityControls;
   onStates: (next: Set<EventState>) => void;
   onProfiles: (next: Set<string> | null) => void;
   onReset: () => void;
 };
 
 /** Filter button + popover (statuses, profiles). */
-export function CalendarFilters({ states, profiles, allProfiles, changed, onStates, onProfiles, onReset }: FilterProps) {
+export function CalendarFilters({ states, profiles, allProfiles, changed, activity, onStates, onProfiles, onReset }: FilterProps) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const { settings, mode } = useCalendar();
   const palette = calendarThemes[settings.theme] ?? calendarThemes.aurora;
@@ -205,6 +215,31 @@ export function CalendarFilters({ states, profiles, allProfiles, changed, onStat
             />
           ))}
         </Box>
+        <Typography variant="overline" component="div" sx={{ color: "text.secondary", mt: 1.5 }}>
+          Activity
+        </Typography>
+        <Box sx={{ display: "grid" }}>
+          {activityMeta.map(({ kind, label, icon: Icon, locked }) => {
+            const allowed = activity.available[kind];
+            return (
+              <Tooltip key={kind} title={allowed ? "" : locked} placement="left">
+                <FormControlLabel
+                  sx={{ mr: 0 }}
+                  disabled={!allowed}
+                  control={<Checkbox size="small" checked={allowed && activity.layers[kind]} onChange={() => activity.onToggle(kind)} />}
+                  label={
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1, fontSize: 13.5 }}>
+                      <Box component="span" sx={{ display: "inline-flex", color: activityColors(mode)[kind === "jobFetches" ? "fetch" : "resume"] }}>
+                        <Icon size={14} aria-hidden />
+                      </Box>
+                      {label}
+                    </Box>
+                  }
+                />
+              </Tooltip>
+            );
+          })}
+        </Box>
         {allProfiles.length > 1 ? (
           <>
             <Typography variant="overline" component="div" sx={{ color: "text.secondary", mt: 1.5 }}>
@@ -233,7 +268,7 @@ export function CalendarFilters({ states, profiles, allProfiles, changed, onStat
 }
 
 /** Quick legend: one toggle per status (doubles as a quick filter). */
-export function CalendarLegend({ states, counts, onToggle }: { states: Set<EventState>; counts: Record<EventState, number>; onToggle: (state: EventState) => void }) {
+export function CalendarLegend({ states, counts, activity, onToggle }: { states: Set<EventState>; counts: Record<EventState, number>; activity: ActivityControls; onToggle: (state: EventState) => void }) {
   const theme = useTheme();
   const { settings, mode } = useCalendar();
   const palette = calendarThemes[settings.theme] ?? calendarThemes.aurora;
@@ -269,6 +304,43 @@ export function CalendarLegend({ states, counts, onToggle }: { states: Set<Event
               {counts[state]}
             </Box>
           </ButtonBase>
+        );
+      })}
+      <Box aria-hidden sx={{ width: "1px", alignSelf: "stretch", my: "4px", mx: 0.5, bgcolor: theme.palette.divider }} />
+      {activityMeta.map(({ kind, label, icon: Icon, locked }) => {
+        const allowed = activity.available[kind];
+        const on = allowed && activity.layers[kind];
+        const color = activityColors(mode)[kind === "jobFetches" ? "fetch" : "resume"];
+        return (
+          <Tooltip key={kind} title={allowed ? (on ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()} as a quiet summary`) : locked}>
+            <span>
+              <ButtonBase
+                aria-pressed={on}
+                disabled={!allowed}
+                onClick={() => activity.onToggle(kind)}
+                sx={{
+                  gap: 0.75,
+                  height: 26,
+                  px: 1.25,
+                  borderRadius: "13px",
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: on ? "text.primary" : "text.secondary",
+                  border: `1px dotted ${on ? alpha(color, 0.6) : theme.palette.divider}`,
+                  bgcolor: on ? alpha(color, mode === "dark" ? 0.12 : 0.07) : "transparent",
+                  opacity: allowed ? (on ? 1 : 0.65) : 0.4,
+                  transition: cssTransition("fast", "background-color", "border-color", "opacity"),
+                  "&:hover": { opacity: allowed ? 1 : 0.4 },
+                  "&.Mui-focusVisible": { outline: `2px solid ${theme.palette.surface.focusRing}`, outlineOffset: 1 },
+                }}
+              >
+                <Box component="span" sx={{ display: "inline-flex", color }}>
+                  <Icon size={13} aria-hidden />
+                </Box>
+                {label}
+              </ButtonBase>
+            </span>
+          </Tooltip>
         );
       })}
       {settings.colorBy !== "status" ? (

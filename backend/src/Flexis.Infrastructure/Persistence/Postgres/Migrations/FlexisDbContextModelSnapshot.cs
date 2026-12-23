@@ -1971,9 +1971,9 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
 
                     b.HasIndex("RunId");
 
-                    b.HasIndex("UserId");
-
                     b.HasIndex("ProfileId", "CreatedAt");
+
+                    b.HasIndex("UserId", "CreatedAt");
 
                     b.ToTable("job_resume_generations", (string)null);
                 });

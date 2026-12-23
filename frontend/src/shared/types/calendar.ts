@@ -33,6 +33,10 @@ export type CalendarSettings = {
   /** 0–240; highlight interviews starting within this many minutes (0 = off). */
   soonMinutes: number;
   agendaDays: CalendarAgendaDays;
+  /** Activity layer: job fetch runs (needs Automation › Sources). */
+  showJobFetches: boolean;
+  /** Activity layer: generated resumes (needs Job Application › Resume). */
+  showResumes: boolean;
 };
 
 export const defaultCalendarSettings: CalendarSettings = {
@@ -56,6 +60,37 @@ export const defaultCalendarSettings: CalendarSettings = {
   defaultDurationMinutes: 60,
   soonMinutes: 60,
   agendaDays: 14,
+  showJobFetches: true,
+  showResumes: true,
+};
+
+export type JobFetchActivity = {
+  id: string;
+  at: string;
+  finishedAt: string;
+  feedName: string;
+  /** "schedule" | "manual" … */
+  trigger: string;
+  /** "ok" | "partial" | "failed" | "expired" … */
+  status: string;
+  read: number;
+  added: number;
+};
+
+export type ResumeActivity = {
+  id: string;
+  at: string;
+  profileId: string;
+  company: string;
+  position: string;
+  succeeded: boolean;
+  url: string;
+};
+
+/** A list is null when the member can't see that tab. */
+export type CalendarActivity = {
+  jobFetches: JobFetchActivity[] | null;
+  resumes: ResumeActivity[] | null;
 };
 
 export const calendarViews: CalendarView[] = ["month", "week", "workweek", "day", "agenda"];

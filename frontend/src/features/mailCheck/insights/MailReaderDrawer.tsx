@@ -25,7 +25,6 @@ import {
   Paperclip,
   Pin,
   PinOff,
-  Sparkles,
   Tag,
   Trash2,
   X,
@@ -34,6 +33,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MailInvitationCard } from "@/features/mailCheck/insights/MailInvitationCard";
+import { FlexisTag } from "@/features/mailCheck/insights/FlexisTag";
+import { MailReaderInterview } from "@/features/mailCheck/interviewMailStatus";
 import { mailLabelTone } from "@/features/mailCheck/mailCheckParts";
 import { mailboxMessageUrl, providerLabel } from "@/features/mailCheck/mailCheckUi";
 import { userFacingError } from "@/shared/api/errors";
@@ -467,34 +468,6 @@ function MailReaderApplication({
   );
 }
 
-/** Marks a block as Flexis's own finding, not part of the mail. */
-function FlexisTag() {
-  const theme = useTheme();
-  return (
-    <Box
-      component="span"
-      sx={{
-        ml: "auto",
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 0.5,
-        px: 0.75,
-        height: 20,
-        borderRadius: "999px",
-        fontSize: 10.5,
-        fontWeight: 650,
-        letterSpacing: "0.3px",
-        textTransform: "none",
-        color: "primary.main",
-        bgcolor: alpha(theme.palette.primary.main, theme.palette.mode === "dark" ? 0.16 : 0.08),
-      }}
-    >
-      <Sparkles size={11} />
-      Found by Flexis
-    </Box>
-  );
-}
-
 /** Separates Flexis's findings above from what the mail itself carries below (invitation, attachments, body). */
 function InThisEmailDivider() {
   return (
@@ -669,6 +642,7 @@ export function MailReader({ target, onClose, onPrevious, onNext, variant, keybo
           </AnimatePresence>
           <MailReaderActions mailboxId={target.mailboxId} messageId={target.id} />
           <MailReaderApplication mailboxId={target.mailboxId} messageId={target.id} onNavigate={onClose} />
+          <MailReaderInterview mailboxId={target.mailboxId} messageId={target.id} onNavigate={onClose} />
           {message?.invitation || (message && message.attachments.length > 0) ? <InThisEmailDivider /> : null}
           {message?.invitation ? <MailInvitationCard invitation={message.invitation} timeZone={timeZone} /> : null}
           {message && message.attachments.length > 0 ? (

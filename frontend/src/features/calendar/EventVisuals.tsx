@@ -1,7 +1,7 @@
 import Box from "@mui/material/Box";
 import ButtonBase from "@mui/material/ButtonBase";
 import { keyframes } from "@mui/material/styles";
-import { Ban, CircleCheck, Mail, TriangleAlert, XCircle } from "lucide-react";
+import { Ban, BanknoteX, CircleCheck, Mail, TriangleAlert, XCircle } from "lucide-react";
 import { memo, type CSSProperties } from "react";
 import { useCalendar } from "@/features/calendar/CalendarContext";
 import { eventStateLabels, liveness, type CalendarEvent } from "@/features/calendar/calendarModel";
@@ -44,6 +44,8 @@ export function StateGlyph({ event, size = 12 }: { event: CalendarEvent; size?: 
       return glyph(TriangleAlert, "warning.main");
     case "finished":
       return glyph(CircleCheck, "success.main", 0.9);
+    case "not-billed":
+      return glyph(BanknoteX, "info.main", 0.95);
     case "cancelled":
       return glyph(Ban, "text.secondary", 0.8);
     case "tentative":
@@ -66,7 +68,7 @@ function surfaceSx(event: CalendarEvent, colors: EventColors, mode: "light" | "d
     bgcolor: tentative ? "transparent" : colors.bg,
     backgroundImage: tentative ? hatch(colors.solid, mode) : undefined,
     border: `1px ${tentative ? "dashed" : "solid"} ${selected ? colors.solid : colors.border}`,
-    opacity: cancelled ? 0.58 : event.state === "finished" ? 0.88 : 1,
+    opacity: cancelled ? 0.58 : event.state === "finished" || event.state === "not-billed" ? 0.88 : 1,
     textDecoration: cancelled ? "line-through" : "none",
     textDecorationColor: cancelled ? colors.solid : undefined,
     boxShadow: selected ? `0 0 0 2px ${colors.glow}` : "none",
@@ -172,6 +174,11 @@ export const EventBlock = memo(function EventBlock({ event, style, height }: { e
       <Box component="span" sx={{ fontWeight: 700, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", fontSize: tiny ? 11.5 : 12.5 }}>
         {event.company || "Interview"}
       </Box>
+      {event.state === "not-billed" && height >= 46 ? (
+        <Box component="span" sx={{ alignSelf: "flex-start", fontSize: 10, fontWeight: 700, letterSpacing: ".3px", px: "5px", borderRadius: "4px", color: "info.main", border: 1, borderColor: "currentColor", lineHeight: "14px", textDecoration: "none" }}>
+          Not billed
+        </Box>
+      ) : null}
       {height >= 64 && event.position ? (
         <Box component="span" sx={{ color: "text.secondary", minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           {event.position}

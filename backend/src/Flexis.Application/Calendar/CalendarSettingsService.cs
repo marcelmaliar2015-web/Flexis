@@ -43,6 +43,12 @@ public sealed record CalendarSettingsDto
     public int SoonMinutes { get; init; } = 60;
     public int AgendaDays { get; init; } = 14;
 
+    /// <summary>Background activity: job fetch runs, summarized per day / hour.</summary>
+    public bool ShowJobFetches { get; init; } = true;
+
+    /// <summary>Background activity: generated resumes, summarized per day / hour.</summary>
+    public bool ShowResumes { get; init; } = true;
+
     /// <summary>Checks a saved request; throws <see cref="ValidationFailedException"/> with the first problem.</summary>
     public CalendarSettingsDto Validate()
     {

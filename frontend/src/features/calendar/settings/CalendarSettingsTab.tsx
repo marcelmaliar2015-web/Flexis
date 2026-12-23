@@ -5,8 +5,9 @@ import ButtonBase from "@mui/material/ButtonBase";
 import MenuItem from "@mui/material/MenuItem";
 import Select from "@mui/material/Select";
 import Switch from "@mui/material/Switch";
+import Tooltip from "@mui/material/Tooltip";
 import { alpha, useTheme } from "@mui/material/styles";
-import { CalendarDays, LayoutGrid, Palette, RotateCcw, SlidersHorizontal } from "lucide-react";
+import { Activity, CalendarDays, LayoutGrid, Palette, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
@@ -19,6 +20,7 @@ import { formatHour, formatMinute } from "@/features/calendar/dateMath";
 import { accentColor } from "@/features/calendar/palette";
 import { viewLabels } from "@/features/calendar/viewRange";
 import { CalendarThemePicker } from "@/features/calendar/settings/CalendarThemePicker";
+import { useActivityAccess } from "@/features/calendar/useCalendarActivity";
 import { CardSkeleton, SaveBar, SectionCard, SegmentedControl, SettingRow, SettingRows } from "@/ui/page";
 import { cssTransition } from "@/ui/motion";
 
@@ -39,6 +41,7 @@ export function CalendarSettingsTab() {
   const queryClient = useQueryClient();
   const appZone = useTimeZone();
   const deviceZone = browserTimeZoneId();
+  const access = useActivityAccess();
   const query = useQuery({ queryKey: calendarSettingsQueryKey, queryFn: getCalendarSettings, retry: 1 });
   const baseline = useMemo(() => withCalendarDefaults(query.data), [query.data]);
   const [form, setForm] = useState<CalendarSettings>(baseline);
@@ -343,6 +346,37 @@ export function CalendarSettingsTab() {
                   </MenuItem>
                 ))}
               </Select>
+            }
+          />
+        </SettingRows>
+      </SectionCard>
+
+      <SectionCard
+        icon={<Activity size={18} />}
+        title="Activity"
+        description="Background work shown as a quiet summary, never as events: a line per day in Month, a thin hourly strip beside each day in Week and Day, and one collapsed row per day in Agenda. Click any of them for the details."
+      >
+        <SettingRows>
+          <SettingRow
+            title="Job fetches"
+            description="Fetch runs and how many jobs they added; failed runs get a small warning dot."
+            control={
+              <Tooltip title={access.jobFetches ? "" : "Needs access to Automation › Sources"}>
+                <span>
+                  <Switch disabled={!access.jobFetches} checked={form.showJobFetches} onChange={(event) => set("showJobFetches", event.target.checked)} slotProps={{ input: { "aria-label": "Show job fetches" } }} />
+                </span>
+              </Tooltip>
+            }
+          />
+          <SettingRow
+            title="Resumes"
+            description="Resumes generated, with the company and position; open each one from the list."
+            control={
+              <Tooltip title={access.resumes ? "" : "Needs access to Job Application › Resume"}>
+                <span>
+                  <Switch disabled={!access.resumes} checked={form.showResumes} onChange={(event) => set("showResumes", event.target.checked)} slotProps={{ input: { "aria-label": "Show resumes" } }} />
+                </span>
+              </Tooltip>
             }
           />
         </SettingRows>

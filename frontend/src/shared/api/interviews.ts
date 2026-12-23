@@ -1,6 +1,12 @@
 import { deleteRequest, getJson, postJson, putJson } from "@/shared/api/client";
 
-export type InterviewStatus = "not-started" | "finished" | "cancelled";
+/** "not-billed": the interview took place but must not count on Financial (otherwise behaves like "finished"). */
+export type InterviewStatus = "not-started" | "finished" | "not-billed" | "cancelled";
+
+/** Took place (finished or finished but not billed). */
+export function interviewHeld(status: InterviewStatus): boolean {
+  return status === "finished" || status === "not-billed";
+}
 
 export interface InterviewRowOption {
   profileId: string;
@@ -73,7 +79,7 @@ export interface InterviewBoard {
   profiles: { id: string; title: string }[];
   interviews: Interview[];
   suggestions: InterviewSuggestion[];
-  counts: { notStarted: number; finished: number; cancelled: number; needsOutcome: number; suggestions: number; rejected?: number };
+  counts: { notStarted: number; finished: number; notBilled?: number; cancelled: number; needsOutcome: number; suggestions: number; rejected?: number };
 }
 
 export interface InterviewSaveRequest {

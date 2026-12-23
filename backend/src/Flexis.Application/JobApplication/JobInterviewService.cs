@@ -37,6 +37,7 @@ public sealed class JobInterviewService
     public static string StatusText(JobInterviewStatus status) => status switch
     {
         JobInterviewStatus.Finished => "finished",
+        JobInterviewStatus.NotBilled => "not-billed",
         JobInterviewStatus.Cancelled => "cancelled",
         _ => "not-started"
     };
@@ -45,8 +46,9 @@ public sealed class JobInterviewService
     {
         "not-started" or "notstarted" or "not started" or "" => JobInterviewStatus.NotStarted,
         "finished" => JobInterviewStatus.Finished,
+        "not-billed" or "notbilled" or "not billed" or "unbilled" => JobInterviewStatus.NotBilled,
         "cancelled" or "canceled" => JobInterviewStatus.Cancelled,
-        _ => throw new ValidationFailedException("Interview status must be not started, finished or cancelled.")
+        _ => throw new ValidationFailedException("Interview status must be not started, finished, finished (not billed) or cancelled.")
     };
 
     /// <summary>Finished interviews per profile, for Financial: (profile, listing key) → count, plus the time each
@@ -116,7 +118,8 @@ public sealed class JobInterviewService
             .ToList();
 
         var stored = await _interviews.ListAsync(userId, cancellationToken);
-        var suggestions = (await _interviews.ListSuggestionsAsync(userId, cancellationToken))
+        var allSuggestions = await _interviews.ListSuggestionsAsync(userId, cancellationToken);
+        var suggestions = allSuggestions
             .Where(item => item.State == JobInterviewSuggestionState.Pending)
             .OrderByDescending(item => item.ReceivedAt)
             .Select(item => new InterviewSuggestionDto(
@@ -142,12 +145,52 @@ public sealed class JobInterviewService
             interviews.Count(item => item.Status == "cancelled"),
             interviews.Count(item => item.NeedsOutcome),
             suggestions.Count,
-            interviews.Count(item => item.RejectionNeedsAttention));
+            interviews.Count(item => item.RejectionNeedsAttention),
+            interviews.Count(item => item.Status == "not-billed"));
         return new InterviewBoardDto(
             profiles.Values.OrderBy(item => item.Title, StringComparer.OrdinalIgnoreCase).ToList(),
             interviews,
             suggestions,
-            counts);
+            counts,
+            MailLinks(stored, allSuggestions));
+    }
+
+    /// <summary>One entry per mail that scheduled an interview: the interview made from it wins, then the
+    /// suggestion's state.</summary>
+    internal static IReadOnlyList<InterviewMailLinkDto> MailLinks(
+        IEnumerable<JobInterview> interviews,
+        IEnumerable<JobInterviewSuggestion> suggestions)
+    {
+        var links = new Dictionary<(Guid, string), InterviewMailLinkDto>();
+        var live = interviews.ToDictionary(item => item.Id);
+        foreach (var suggestion in suggestions)
+        {
+            var interview = suggestion.InterviewId is { } id ? live.GetValueOrDefault(id) : null;
+            var state = suggestion.State switch
+            {
+                JobInterviewSuggestionState.Accepted when interview is not null => "added",
+                JobInterviewSuggestionState.Pending => "pending",
+                _ => "dismissed",
+            };
+            links[(suggestion.MailConnectionId, suggestion.MessageId)] = new InterviewMailLinkDto(
+                suggestion.MailConnectionId,
+                suggestion.MessageId,
+                state,
+                interview?.Id,
+                state == "pending" ? suggestion.Id : null,
+                interview?.ScheduledAt ?? suggestion.ScheduledAt);
+        }
+
+        foreach (var interview in live.Values)
+        {
+            if (interview.MailConnectionId is { } connection && interview.MessageId.Length > 0)
+            {
+                links[(connection, interview.MessageId)] = new InterviewMailLinkDto(
+                    connection, interview.MessageId, "added", interview.Id, null, interview.ScheduledAt);
+            }
+        }
+
+        return links.Values.ToList();
     }
 
     /// <summary>Rows to pick from: by job ID (FX-00123 / 123), else every word in company or position.</summary>
@@ -318,7 +361,7 @@ public sealed class JobInterviewService
         var interviews = (await _interviews.ListAsync(userId, cancellationToken))
             .OrderBy(item => item.Status switch
             {
-                JobInterviewStatus.Finished => 0,
+                JobInterviewStatus.Finished or JobInterviewStatus.NotBilled => 0,
                 JobInterviewStatus.NotStarted => 1,
                 _ => 2
             })
@@ -535,7 +578,7 @@ public sealed class JobInterviewService
         JobInterviewSuggestion suggestion,
         DateTimeOffset now) =>
         interviews
-            .Where(item => item.Status != JobInterviewStatus.Finished
+            .Where(item => item.Status is not (JobInterviewStatus.Finished or JobInterviewStatus.NotBilled)
                 && (item.ScheduledAt is null || item.ScheduledAt > now || item.Status == JobInterviewStatus.Cancelled)
                 && SuggestionMatches(item, suggestion))
             .OrderByDescending(item => item.CreatedAt)

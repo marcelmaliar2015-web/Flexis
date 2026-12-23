@@ -24,6 +24,7 @@ internal sealed class JobResumeGenerationConfiguration : IEntityTypeConfiguratio
         builder.Property(item => item.EstimatedCostUsd).HasPrecision(18, 8);
         builder.HasIndex(item => new { item.ProfileId, item.CreatedAt });
         builder.HasIndex(item => item.RunId);
+        builder.HasIndex(item => new { item.UserId, item.CreatedAt });
         builder.HasOne<Group>()
             .WithMany()
             .HasForeignKey(item => item.UserId)

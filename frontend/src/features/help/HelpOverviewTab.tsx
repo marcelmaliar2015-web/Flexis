@@ -306,7 +306,7 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
                 <TableRow>
                   <TableCell align="left">Interviews</TableCell>
                   <TableCell align="left">
-                    Interviews with Not started, Finished or Cancelled, suggestions from scheduled mail,
+                    Interviews with Not started, Finished, Not billed or Cancelled, suggestions from scheduled mail,
                     and interviews that need an outcome.
                   </TableCell>
                   <TableCell align="left">
