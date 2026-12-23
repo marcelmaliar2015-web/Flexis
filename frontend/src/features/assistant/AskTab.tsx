@@ -6,7 +6,7 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowUp, Ban, Check, CircleAlert, Copy, KeyRound, Lock, RotateCcw, ShieldCheck, Sparkles, Square, WifiOff } from "lucide-react";
+import { ArrowDown, ArrowUp, Ban, Check, CircleAlert, Copy, KeyRound, Lock, RotateCcw, ShieldCheck, Sparkles, Square, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { transition, useMotionSafe } from "@/ui/motion";
 import { assistantKeys, getAssistantStatus } from "@/features/assistant/api";
@@ -29,45 +29,85 @@ export function AskTab() {
   const streaming = useAssistantState((state) => state.chat.streaming);
   const status = useQuery({ queryKey: assistantKeys.status, queryFn: getAssistantStatus, staleTime: 60_000 });
   const scrollRef = useRef<HTMLDivElement>(null);
-  const pinned = useRef(true);
+  const following = useRef(true);
+  const [moreBelow, setMoreBelow] = useState(false);
+  const { reduced } = useMotionSafe();
 
-  // Follow the stream while the reader is at the bottom; stop following once they scroll up.
-  const onScroll = () => {
+  // A new answer is anchored under its question: follow the stream only until the question reaches the top, so the
+  // explanation stays in view and long job lists continue below it. Any manual scroll stops following.
+  const lastQuestion = [...messages].reverse().find((message) => message.role === "user");
+  const last = messages[messages.length - 1];
+  const updateMoreBelow = () => {
     const element = scrollRef.current;
     if (element) {
-      pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 48;
+      setMoreBelow(element.scrollHeight - element.scrollTop - element.clientHeight > 160);
     }
   };
-  const last = messages[messages.length - 1];
+  const stopFollowing = () => {
+    following.current = false;
+  };
   useLayoutEffect(() => {
     const element = scrollRef.current;
-    if (element && pinned.current) {
-      element.scrollTop = element.scrollHeight;
+    if (element && following.current) {
+      const question = lastQuestion
+        ? element.querySelector<HTMLElement>(`[data-turn="${lastQuestion.id}"]`)
+        : null;
+      const bottom = element.scrollHeight - element.clientHeight;
+      const anchor = question ? Math.max(0, question.offsetTop - 12) : bottom;
+      element.scrollTop = Math.min(bottom, anchor);
     }
-  }, [messages.length, last?.text, last?.results.length, last?.tools.length, last?.status]);
+    updateMoreBelow();
+  }, [messages.length, last?.text, last?.results.length, last?.tools.length, last?.status, lastQuestion?.id]);
   useEffect(() => {
-    pinned.current = true;
+    following.current = true;
   }, [messages.length]);
+  const jumpToLatest = () => {
+    const element = scrollRef.current;
+    element?.scrollTo({ top: element.scrollHeight, behavior: reduced ? "auto" : "smooth" });
+  };
 
   const unavailable = status.data && status.data.status !== "ready" ? status.data : null;
   const outOfMessages = status.data?.messagesLeftToday === 0;
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
-      <Box ref={scrollRef} onScroll={onScroll} sx={{ flex: 1, minHeight: 0, overflowY: "auto", px: 2, py: 2, scrollbarGutter: "stable" }}>
+      <Box sx={{ position: "relative", flex: 1, minHeight: 0, display: "flex" }}>
+      <Box
+        ref={scrollRef}
+        onScroll={updateMoreBelow}
+        onWheel={stopFollowing}
+        onTouchMove={stopFollowing}
+        onKeyDown={stopFollowing}
+        onPointerDown={stopFollowing}
+        sx={{ position: "relative", flex: 1, minHeight: 0, overflowY: "auto", px: 2, py: 2, scrollbarGutter: "stable" }}
+      >
         {messages.length === 0 ? (
           <EmptyChat unavailable={unavailable?.message ?? null} disabled={Boolean(unavailable) || outOfMessages} />
         ) : (
           <Box role="log" aria-live="polite" aria-relevant="additions" sx={{ display: "grid", gap: 2.5 }}>
             {messages.map((message, index) =>
               message.role === "user" ? (
-                <UserBubble key={message.id} text={message.text} />
+                <UserBubble key={message.id} id={message.id} text={message.text} />
               ) : (
                 <AnswerView key={message.id} message={message} isLast={index === messages.length - 1} />
               ),
             )}
           </Box>
         )}
+      </Box>
+      <AnimatePresence>
+        {moreBelow ? (
+          <motion.div
+            key="jump"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0, transition: transition.fast }}
+            exit={{ opacity: 0, y: 6, transition: transition.exitFast }}
+            style={{ position: "absolute", left: "50%", bottom: 12, x: "-50%", zIndex: 1 }}
+          >
+            <JumpToLatest onClick={jumpToLatest} />
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
       </Box>
       <Composer
         disabled={Boolean(unavailable) || outOfMessages}
@@ -182,11 +222,39 @@ function EmptyChat({ unavailable, disabled }: { unavailable: string | null; disa
   );
 }
 
-function UserBubble({ text }: { text: string }) {
+function JumpToLatest({ onClick }: { onClick: () => void }) {
+  const t = useAssistantTokens();
+  return (
+    <ButtonBase
+      onClick={onClick}
+      aria-label="Jump to latest"
+      sx={{
+        gap: 0.75,
+        height: 30,
+        pl: 1.25,
+        pr: 1.5,
+        borderRadius: 999,
+        fontFamily: "inherit",
+        fontSize: 12.5,
+        fontWeight: 600,
+        color: t.text,
+        bgcolor: t.paper,
+        border: `1px solid ${t.dividerStrong}`,
+        boxShadow: "0 4px 14px rgba(15, 23, 42, 0.12)",
+        "&:hover": { bgcolor: t.subtle },
+      }}
+    >
+      <ArrowDown size={14} /> Jump to latest
+    </ButtonBase>
+  );
+}
+
+function UserBubble({ id, text }: { id: string; text: string }) {
   const t = useAssistantTokens();
   const { reduced } = useMotionSafe();
   return (
     <motion.div
+      data-turn={id}
       initial={reduced ? { opacity: 0 } : { opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0, transition: transition.emphasized }}
       style={{ display: "flex", justifyContent: "flex-end" }}
@@ -292,6 +360,7 @@ function AnswerView({ message, isLast }: { message: ChatMessage; isLast: boolean
                 index={index}
                 expanded={Boolean(expanded[block.toolCallId])}
                 onExpand={() => setExpanded((current) => ({ ...current, [block.toolCallId]: true }))}
+                onCollapse={() => setExpanded((current) => ({ ...current, [block.toolCallId]: false }))}
                 flashRef={flash}
               />
             ))

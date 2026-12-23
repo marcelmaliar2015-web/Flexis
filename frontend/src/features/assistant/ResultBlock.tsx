@@ -2,14 +2,15 @@ import Box from "@mui/material/Box";
 import ButtonBase from "@mui/material/ButtonBase";
 import Typography from "@mui/material/Typography";
 import { motion } from "motion/react";
-import { ArrowUpRight, ChevronDown } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronUp } from "lucide-react";
+import { useRef } from "react";
 import { staggerDelay, transition, useMotionSafe } from "@/ui/motion";
 import { JobCard } from "@/features/assistant/JobCard";
 import { openInSearch } from "@/features/assistant/store";
 import { useAssistantTokens } from "@/features/assistant/theme";
 import type { AssistantResultsEvent, AssistantStats } from "@/features/assistant/types";
 
-export const COLLAPSED_CARDS = 5;
+export const COLLAPSED_CARDS = 3;
 
 export function cardDomId(messageId: string, ref: number) {
   return `assistant-${messageId}-ref-${ref}`;
@@ -21,6 +22,7 @@ export function ResultBlock({
   block,
   expanded,
   onExpand,
+  onCollapse,
   flashRef,
   index,
 }: {
@@ -28,11 +30,13 @@ export function ResultBlock({
   block: AssistantResultsEvent;
   expanded: boolean;
   onExpand: () => void;
+  onCollapse: () => void;
   flashRef: number | null;
   index: number;
 }) {
   const t = useAssistantTokens();
   const { reduced } = useMotionSafe();
+  const top = useRef<HTMLDivElement>(null);
   if (block.kind === "stats" && block.stats) {
     return <StatsBlock title={block.title} stats={block.stats} />;
   }
@@ -46,7 +50,8 @@ export function ResultBlock({
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1, transition: { ...transition.base, delay: reduced ? 0 : index * 0.05 } }}
-      style={{ display: "grid", gap: 8 }}
+      ref={top}
+      style={{ display: "grid", gap: 8, scrollMarginTop: 12 }}
     >
       {block.kind === "list" ? (
         <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, px: 0.25 }}>
@@ -106,6 +111,28 @@ export function ResultBlock({
           }}
         >
           Show all {block.cards.length} <ChevronDown size={14} />
+        </ButtonBase>
+      ) : null}
+      {expanded && block.cards.length > COLLAPSED_CARDS ? (
+        <ButtonBase
+          onClick={() => {
+            onCollapse();
+            // Folding a long list would leave the reader far below it: bring the list's header back into view.
+            window.requestAnimationFrame(() => top.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" }));
+          }}
+          sx={{
+            height: 32,
+            gap: 0.5,
+            borderRadius: `${t.radius.control}px`,
+            border: `1px solid ${t.divider}`,
+            fontFamily: "inherit",
+            fontSize: 12.5,
+            fontWeight: 600,
+            color: t.textSecondary,
+            "&:hover": { bgcolor: t.subtle, color: t.text },
+          }}
+        >
+          Show fewer <ChevronUp size={14} />
         </ButtonBase>
       ) : null}
       {block.total > block.cards.length && block.kind === "list" ? (
