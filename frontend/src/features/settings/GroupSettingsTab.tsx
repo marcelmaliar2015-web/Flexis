@@ -136,7 +136,7 @@ export function GroupSettingsTab() {
                 value={timeZoneId}
                 onChange={setTimeZoneId}
                 disabled={!canEdit}
-                helperText={timeZoneId ? undefined : "Not set yet: pick the time zone the group works in."}
+                helperText={timeZoneId ? "Default for members who have not picked their own time zone (top bar clock or Settings → Account)." : "Not set: members without their own time zone use their device's."}
               />
             </FormGrid>
           </Box>

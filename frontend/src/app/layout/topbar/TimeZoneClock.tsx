@@ -3,7 +3,7 @@ import Box from "@mui/material/Box";
 import ButtonBase from "@mui/material/ButtonBase";
 import TextField from "@mui/material/TextField";
 import { alpha, useTheme } from "@mui/material/styles";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Check, Clock, LocateFixed } from "lucide-react";
 import { useMemo, useState, type SyntheticEvent } from "react";
 import { StatusPill, TopBarPopover } from "@/app/layout/topbar/TopBarPopover";
@@ -61,6 +61,7 @@ export function TimeZoneClock() {
   const auth = useAuth();
   const user = auth.user;
   const timeZone = useTimeZone();
+  const queryClient = useQueryClient();
   const now = useNow(1000);
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [draftZone, setDraftZone] = useState(timeZone);
@@ -79,6 +80,8 @@ export function TimeZoneClock() {
       auth.replaceUser(nextUser);
       setError(null);
       setDraftZone(resolveSavedZone(nextUser.timeZoneId));
+      // "Today" on Financial/Statistics/Dashboard starts at midnight in this zone: reload them.
+      void queryClient.invalidateQueries();
     },
     onError: (saveError) => {
       setError(userFacingError(saveError) ?? "Could not save time zone.");

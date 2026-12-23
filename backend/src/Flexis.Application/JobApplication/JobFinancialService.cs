@@ -571,38 +571,37 @@ public sealed class JobFinancialService
     }
 
     /// <summary>
-    /// Midnight today: in the group's time zone when one is set (Settings), otherwise in the browser's time zone,
-    /// otherwise UTC.
+    /// Midnight today in the viewer's effective time zone, which the web app sends (their own zone, else the
+    /// group's, else the device's). Calls without one (invoices) reuse the last one sent; otherwise the group's
+    /// zone, otherwise UTC.
     /// </summary>
     private async Task<DateTimeOffset> DayStartAsync(Guid userId, string? timeZone, CancellationToken cancellationToken)
     {
-        var (groupDayStart, groupZone) = await _days.TodayAsync(userId, cancellationToken);
-        if (!string.Equals(groupZone, TimeZoneInfo.Utc.Id, StringComparison.Ordinal))
-        {
-            return groupDayStart;
-        }
-
-        if (!string.IsNullOrWhiteSpace(timeZone) && timeZone.Length <= 64)
+        if (!string.IsNullOrWhiteSpace(timeZone) && timeZone.Length <= 64 && FindZone(timeZone.Trim()) is not null)
         {
             ClientTimeZones[userId] = timeZone.Trim();
         }
 
-        if (!ClientTimeZones.TryGetValue(userId, out var clientZone))
+        if (ClientTimeZones.TryGetValue(userId, out var clientZone) && FindZone(clientZone) is { } zone)
         {
-            return groupDayStart;
-        }
-
-        try
-        {
-            var zone = TimeZoneInfo.FindSystemTimeZoneById(clientZone);
             var localToday = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).Date;
             var start = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localToday, DateTimeKind.Unspecified), zone);
             return new DateTimeOffset(start, TimeSpan.Zero);
         }
+
+        var (groupDayStart, _) = await _days.TodayAsync(userId, cancellationToken);
+        return groupDayStart;
+    }
+
+    private static TimeZoneInfo? FindZone(string id)
+    {
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(id);
+        }
         catch (Exception exception) when (exception is TimeZoneNotFoundException or InvalidTimeZoneException)
         {
-            ClientTimeZones.TryRemove(userId, out _);
-            return groupDayStart;
+            return null;
         }
     }
 

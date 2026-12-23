@@ -1,9 +1,9 @@
 import { getJson, postJson, putJson } from "@/shared/api/client";
-import { browserTimeZoneId } from "@/shared/time/timeZones";
+import { getCurrentTimeZone } from "@/shared/time/currentTimeZone";
 
-/** "Today" on the server starts at midnight in this time zone (unless the workspace sets its own). */
+/** "Today" on the server starts at midnight in the effective time zone (see useTimeZone). */
 function timeZoneQuery(): string {
-  return `?timeZone=${encodeURIComponent(browserTimeZoneId())}`;
+  return `?timeZone=${encodeURIComponent(getCurrentTimeZone())}`;
 }
 import type {
   JobFinancialBoard,

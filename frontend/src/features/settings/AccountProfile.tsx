@@ -15,9 +15,9 @@ import {
   browserTimeZoneId,
   formatTimeZoneLabel,
   listTimeZoneOptions,
-  resolveTimeZoneId,
   type TimeZoneOption,
 } from "@/shared/time/timeZones";
+import { useTimeZone } from "@/shared/time/useTimeZone";
 import { Field, FormGrid, LabeledControl, SaveBar, SectionCard, StatusChip } from "@/ui/page";
 import { brandGradient } from "@/ui/theme/tokens";
 
@@ -31,7 +31,8 @@ export function AccountProfile() {
   const queryClient = useQueryClient();
   const options = useMemo(() => listTimeZoneOptions(), []);
   const [displayName, setDisplayName] = useState(user?.displayName ?? "");
-  const [timeZoneId, setTimeZoneId] = useState(resolveTimeZoneId(user?.timeZoneId));
+  const effectiveZone = useTimeZone();
+  const [timeZoneId, setTimeZoneId] = useState(effectiveZone);
   const [password, setPassword] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -40,23 +41,25 @@ export function AccountProfile() {
   useEffect(() => {
     if (user) {
       setDisplayName(user.displayName);
-      setTimeZoneId(resolveTimeZoneId(user.timeZoneId));
+      setTimeZoneId(effectiveZone);
     }
-  }, [user]);
+  }, [user, effectiveZone]);
 
   const saveMutation = useMutation({
     mutationFn: () =>
       updateCurrentUser({
         displayName,
         password: password.length > 0 ? password : null,
-        timeZoneId,
+        // Unchanged and never picked: keep following the group's zone instead of saving it as your own.
+        timeZoneId: timeZoneId === effectiveZone && !user?.timeZoneId?.trim() ? "" : timeZoneId,
       }),
     onSuccess: async (nextUser) => {
       auth.replaceUser(nextUser);
       setPassword("");
       setFormError(null);
       setSaved(true);
-      await queryClient.invalidateQueries({ queryKey: ["group", "members"] });
+      // Clocks, timestamps and "today" follow this zone: reload everything.
+      await queryClient.invalidateQueries();
     },
     onError: (error) => {
       setSaved(false);
@@ -77,7 +80,7 @@ export function AccountProfile() {
     } satisfies TimeZoneOption);
 
   const dirty =
-    displayName !== user.displayName || timeZoneId !== resolveTimeZoneId(user.timeZoneId) || password.length > 0;
+    displayName !== user.displayName || timeZoneId !== effectiveZone || password.length > 0;
 
   function save() {
     setSaved(false);
@@ -94,7 +97,7 @@ export function AccountProfile() {
       return;
     }
     setDisplayName(user.displayName);
-    setTimeZoneId(resolveTimeZoneId(user.timeZoneId));
+    setTimeZoneId(effectiveZone);
     setPassword("");
     setFormError(null);
   }
@@ -138,7 +141,7 @@ export function AccountProfile() {
           <LabeledControl
             label="Time zone"
             htmlFor={timeZoneInputId}
-            helper={`Used for the app bar clock and every timestamp in Flexis. This device is ${formatTimeZoneLabel(browserTimeZoneId())}.`}
+            helper={`Same setting as the top bar clock. Used for every timestamp and for "today" on Financial, Statistics and the Dashboard. If you never pick one, Flexis uses the group's time zone (Settings → Group), else this device's (${formatTimeZoneLabel(browserTimeZoneId())}).`}
           >
             <Autocomplete
               id={timeZoneInputId}
