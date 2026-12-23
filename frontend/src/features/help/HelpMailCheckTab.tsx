@@ -24,6 +24,8 @@ import TableHead from "@mui/material/TableHead";
 
 import TableRow from "@mui/material/TableRow";
 
+import Typography from "@mui/material/Typography";
+
 
 import { Link as RouterLink } from "react-router-dom";
 
@@ -149,15 +151,16 @@ export function HelpMailCheckTab({ onOpenTab }: HelpMailCheckTabProps) {
                   <TableCell align="left">
                     Mail whose classifier label is on your Need action list in Settings. Default list
                     includes Schedule, Assessment, Availability, AI Interview, Code, and Need Action.
-                    Need Action is for ambiguous mail or important decisions that do not fit a
-                    specific label; default mailbox action is Keep.
+                    Need Action is for ambiguous mail, important decisions that do not fit a specific
+                    label, and requests to fill out, sign, upload, or send a form or document; default
+                    mailbox action is Keep.
                   </TableCell>
 
                 </TableRow>
 
                 <TableRow>
 
-                  <TableCell align="left">Inbox</TableCell>
+                  <TableCell align="left">Pinned</TableCell>
 
                   <TableCell align="left">
                     Mail Flexis labeled or categorized and pinned. Filter by pin-configured labels
@@ -194,35 +197,17 @@ export function HelpMailCheckTab({ onOpenTab }: HelpMailCheckTabProps) {
 
                 </TableRow>
 
-                <TableRow>
-
-                  <TableCell align="left">Usage</TableCell>
-
-                  <TableCell align="left">
-                    OpenAI or Claude API key spend from classify calls. Today and lifetime totals, with an
-                    hourly or daily chart of estimated cost, tokens, and call count.
-                  </TableCell>
-
-                </TableRow>
-
-                <TableRow>
-
-                  <TableCell align="left">Settings</TableCell>
-
-                  <TableCell align="left">
-
-                    Connect Gmail or Outlook, AI provider (OpenAI or Claude), key and model, label actions, and the classifier
-                    prompt. Pick any chat or reasoning model; Flexis adapts the request.
-
-                  </TableCell>
-
-                </TableRow>
-
               </TableBody>
 
             </Table>
 
           </TableContainer>
+
+          <Typography variant="body2" color="textSecondary">
+            Settings live on Settings → Mail Check: mailboxes (Add Gmail, Add Outlook), Auto check, AI model,
+            Label actions (Pin, Trash, or Keep per label), Need action labels, and the classifier prompt. Pick
+            any chat or reasoning model; Flexis adapts the request. AI cost is on the Usage page.
+          </Typography>
 
         </HelpSection>
 
@@ -234,9 +219,9 @@ export function HelpMailCheckTab({ onOpenTab }: HelpMailCheckTabProps) {
 
               <ListItemText
 
-                primary="Creates pin labels"
+                primary="Creates Flexis labels"
 
-                secondary="Gmail labels or Outlook master categories for labels you configure as Pin. Created when you save settings with a mailbox connected, and on each check."
+                secondary="One Gmail label or Outlook category per Mail Check label, named Flexis/Schedule, Flexis/Need Action, and so on. Created when you save settings with a mailbox connected, and on each check. Every classified mail gets its label, whatever the action."
 
               />
 
@@ -272,7 +257,7 @@ export function HelpMailCheckTab({ onOpenTab }: HelpMailCheckTabProps) {
 
                 primary="Classifies then acts"
 
-                secondary="The AI model returns one label per message. Prefer a specific label when confident. Use Need Action when the mail is ambiguous or needs important human attention that does not fit Schedule, Assessment, Code, and the other specific labels. Settings choose pin, trash, or keep for each label (Need Action defaults to Keep)."
+                secondary="The AI model returns one label per message. Prefer a specific label when confident. Use Need Action when the mail is ambiguous or needs important human attention that does not fit Schedule, Assessment, Code, and the other specific labels. A mail asking you to fill out, sign, upload, or send something (a form, document, or reference) is Need Action even inside a status update or HR paperwork; it overrides Applied and Other, not the specific action labels. Settings choose pin, trash, or keep for each label (defaults: Rejected and Less Important trash; Applied, Need Action, and Other keep; the rest pin)."
 
               />
 
@@ -293,7 +278,7 @@ export function HelpMailCheckTab({ onOpenTab }: HelpMailCheckTabProps) {
             <ListItem disableGutters>
               <ListItemText
                 primary="Mail reader actions"
-                secondary="Opening a mail in Flexis (Inbox, Need action, Deleted, Applications, Interviews) shows its status under the sender: Pinned or not, Read or Unread, In trash, and its Mail Check label. Pin / Unpin (Gmail star, Outlook pin), Mark read / unread, Delete (moves it to the mailbox trash; Restore from trash brings it back), and the label picker changes its Mail Check label in the mailbox and in Flexis' lists and statistics. Each change is written to the Mail Check log as “By you”. Below that, Job application shows the application the mail is about (applied, assessment, coding challenge and AI interview mails): job ID, company, role, its sheet Status and profile, with Open in Applications, Job post and Resume, plus other possible matches when the company has several rows. Flexis reads the company and role from those mails with the Mail Check AI key."
+                secondary="Opening a mail in Flexis (Need action, Pinned, Deleted, Applications, Interviews) shows its status under the sender: Pinned or not, Read or Unread, In trash, and its Mail Check label. Pin / Unpin (Gmail star, Outlook pin), Mark read / unread, Delete (moves it to the mailbox trash; Restore from trash brings it back), and the label picker changes its Mail Check label in the mailbox and in Flexis' lists and statistics. Each change is written to the Mail Check log as “By you”. Below that, Job application shows the application the mail is about (applied, assessment, coding challenge and AI interview mails): job ID, company, role, its sheet Status and profile, with Open in Applications, Job post and Resume, plus other possible matches when the company has several rows. Flexis reads the company and role from those mails with the Mail Check AI key."
               />
             </ListItem>
 
@@ -325,7 +310,7 @@ export function HelpMailCheckTab({ onOpenTab }: HelpMailCheckTabProps) {
 
             <ListItem disableGutters>
 
-              <ListItemText primary="On Settings → API keys, add a key and assign it to Mail Check. Then pick a model on the Mail Check tab and Save." />
+              <ListItemText primary="On Settings → API keys, add a key and assign it to Mail Check. Then pick a model on Settings → Mail Check and Save." />
 
             </ListItem>
 

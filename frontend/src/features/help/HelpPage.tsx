@@ -17,6 +17,7 @@ import { HelpMicrosoftTab } from "@/features/help/HelpMicrosoftTab";
 import { HelpOperationsTab } from "@/features/help/HelpOperationsTab";
 import { HelpOverviewTab } from "@/features/help/HelpOverviewTab";
 import { HelpProblemsTab } from "@/features/help/HelpProblemsTab";
+import { HelpUsingTab } from "@/features/help/HelpUsingTab";
 import { BareArticles, helpTabIcons } from "@/features/help/helpUi";
 import { helpTabItems, type HelpTabValue } from "@/features/help/helpTabs";
 import { EmptyState, PageContainer, PageHeader, PageTabs, type PageTab } from "@/ui/page";
@@ -60,6 +61,7 @@ export function HelpPage() {
   const tab: HelpTabValue = isHelpTab(rawTab) ? rawTab : "overview";
   const [visited, setVisited] = useState<Record<HelpTabValue, boolean>>({
     overview: true,
+    using: false,
     google: false,
     microsoft: false,
     operations: false,
@@ -134,6 +136,7 @@ export function HelpPage() {
 
   const articles: Record<HelpTabValue, () => ReactNode> = {
     overview: () => <HelpOverviewTab onOpenTab={openTab} />,
+    using: () => <HelpUsingTab onOpenTab={openTab} />,
     google: () => <HelpGoogleTab />,
     microsoft: () => <HelpMicrosoftTab />,
     operations: () => <HelpOperationsTab />,

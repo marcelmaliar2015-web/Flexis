@@ -16,10 +16,11 @@ export function HelpFinancialTab() {
     <HelpArticle id="financial">
       <ArticleIntro title="Financial">
           Financial prices each Pipeline row from today's activity, the full profile main tab,
-          and numbered archive tabs. Today is since midnight: rows marked Applied today and interviews
-          finished today (its row counts are rows added by today's Update). Main is the full
-          main sheet. Archived is sheets named 1, 2, 3 after Forward. Lifetime is main plus archived.
-          Dashboard workspace KPIs still use main-sheet counts.
+          and numbered archive tabs. Today is since midnight in your time zone (yours, else the
+          group&apos;s, else this device&apos;s): rows marked Applied today and interviews finished today (its
+          row counts are rows added by today&apos;s Update). Main is the full main sheet. Archived is sheets
+          named 1, 2, 3 after Forward. Lifetime is main plus archived. Dashboard&apos;s Earnings card shows
+          Today, Main sheets now, and Lifetime.
         </ArticleIntro>
       <HelpSection title="Invoice and Pay">
           <Typography variant="body2" color="textSecondary">
@@ -98,8 +99,8 @@ export function HelpFinancialTab() {
             </ListItem>
             <ListItem disableGutters>
               <ListItemText
-                primary="Performance graph"
-                secondary="Hourly snapshots of today, main, archived, and lifetime price with connected lines and hover detail. Switch to Daily to plot the last snapshot of each day. Opening Financial or Google workspace sync writes or updates this hour in PostgreSQL."
+                primary="Performance chart"
+                secondary="Money earned in each period: rows marked Applied times the apply rate, plus finished interviews times the bonus rate. Each column is that period only, not a running total. Hourly shows the last 48 hours, Daily (default) the last 30 days, Weekly the last 13 weeks."
               />
             </ListItem>
             <ListItem disableGutters>

@@ -100,7 +100,7 @@ export function HelpProblemsTab() {
             <ListItem disableGutters>
               <ListItemText
                 primary="A page is missing or says View only"
-                secondary="Your access is set per group. A group Admin can change it on Settings → Members. If a page is missing everywhere, check the group switcher in the top bar: you may be in another group."
+                secondary="Your access is set per group. A group Admin can change it on Settings → Members. If a page is missing everywhere, check the group switcher at the top of the left nav: you may be in another group."
               />
             </ListItem>
             <ListItem disableGutters>
@@ -112,19 +112,19 @@ export function HelpProblemsTab() {
             <ListItem disableGutters>
               <ListItemText
                 primary="Dashboard numbers stay at zero"
-                secondary="Connect Gmail, run Update on Pipeline, then set Status to Applied or Interview on the named profile main tab. Attention cards on Dashboard name the missing step. Header Google sync refreshes those sheet counts every 3 minutes while this tab is visible."
+                secondary="Connect Gmail, run Update on Pipeline, then set Status to Applied or Interview on the named profile main tab. Attention cards on Dashboard name the missing step. Header Google sync refreshes those sheet counts every 5 minutes while this tab is visible."
               />
             </ListItem>
             <ListItem disableGutters>
               <ListItemText
-                primary="Sync lamps stay red"
-                secondary="Click the header Google sync control to run a full refresh now. Confirm Gmail is connected. Red means the last successful sync is older than 8 minutes or a refresh failed."
+                primary="Sheet sync dot stays red"
+                secondary="Click the Google sync control in the top bar, then Refresh now. Confirm Gmail is connected. Red means the last successful sync is older than 10 minutes or a refresh failed."
               />
             </ListItem>
             <ListItem disableGutters>
               <ListItemText
                 primary="Something failed and I need it fixed"
-                secondary="Open Issues in the header. Copy all and keep that text. Flexis also writes .flexis/issue-log.jsonl when the API is running. Those lines include time, source, request, status, and message."
+                secondary="Open Issues (the bug icon in the top bar, or Issue log in the account menu). Copy all and keep that text. Flexis also writes .flexis/issue-log.jsonl when the API is running. Those lines include time, source, request, status, and message."
               />
             </ListItem>
           </List>
@@ -140,19 +140,19 @@ export function HelpProblemsTab() {
             <ListItem disableGutters>
               <ListItemText
                 primary="OpenAI or Claude request failed"
-                secondary="Press Test next to the key on Settings → API keys, and confirm the model id exists on that account. Claude keys start with sk-ant-. Flexis retries token and format differences across chat and reasoning models."
+                secondary="Use Test key in the key's menu on Settings → API keys, and confirm the model id exists on that account. If the key reached its daily limit, Flexis stops using it until midnight; raise or turn off the limit there. Claude keys start with sk-ant-. Flexis retries token and format differences across chat and reasoning models."
               />
             </ListItem>
             <ListItem disableGutters>
               <ListItemText
                 primary="Labels are missing in Gmail"
-                secondary="Assign an API key to Mail Check while a mailbox is connected, or run Check all. Flexis creates Interview Schedule, Availability Request, Assessment Request, HR Team Message, and Reply required."
+                secondary="Assign an API key to Mail Check while a mailbox is connected, or run Check all. Flexis creates one label per Mail Check label under Flexis/ (Flexis/Schedule, Flexis/Need Action, and so on); Outlook gets categories with the same names."
               />
             </ListItem>
             <ListItem disableGutters>
               <ListItemText
-                primary="Personal mail was not moved"
-                secondary="Only job and interview receipts are trashed. Personal mail is skipped and left in place."
+                primary="A mail went to the trash that I wanted"
+                secondary="By default Rejected and Less Important mail is trashed, and mail unrelated to your job search is usually Less Important. Open it on Mail Check → Deleted and use Restore from trash, change its label in the reader, and set that label to Keep or Pin on Settings → Mail Check."
               />
             </ListItem>
           </List>

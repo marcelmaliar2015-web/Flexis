@@ -76,7 +76,7 @@ export function HelpGoogleTab() {
             <ListItem disableGutters>
               <ListItemText
                 primary="Flexis Google Cloud web client"
-                secondary="One Client ID and secret for the whole app. An admin pastes them on product Settings. Without this, Connect Gmail stays disabled."
+                secondary="One Client ID and secret per group. A group Admin pastes them on Settings → Group; groups without one use the Flexis group's. More clients can be added as fallbacks for when one hits its Google Sheets quota. Without a client, Connect Gmail stays disabled."
               />
             </ListItem>
             <ListItem disableGutters>
@@ -254,13 +254,13 @@ export function HelpGoogleTab() {
         </HelpSection>
       <HelpSection title="7. Put credentials in Flexis">
           <Typography variant="body2">
-            Sign in as an admin. Open{" "}
-            <Link component={RouterLink} to={appPaths.settings}>
-              Settings
+            Sign in as a group Admin. Open{" "}
+            <Link component={RouterLink} to={appPaths.settingsGroupTab}>
+              Settings → Group
             </Link>
-            . Under Google Cloud client, paste Client ID and Client secret. Save. That is one client
-            for the Flexis app. Each person still connects their own Gmail on Job Application. Do not
-            put the secret in a committed project file.
+            . Under Google Cloud clients, Add client and paste Client ID and Client secret. Save. The
+            first client is the main one for the group. Each person still connects their own Gmail on
+            Settings (Job Application). Do not put the secret in a committed project file.
           </Typography>
         </HelpSection>
       <HelpSection title="8. Confirm Flexis is running">

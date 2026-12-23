@@ -42,7 +42,7 @@ export function HelpMicrosoftTab() {
     <HelpArticle id="microsoft">
       <ArticleIntro title="Microsoft setup">
           Follow steps 1 to 8 in order. Do not skip ahead. Steps 1 to 5 are in Azure. Step 6 is
-          Flexis Settings. Step 8 connects your Outlook mailbox in Mail Check.
+          Flexis Settings. Step 8 connects your Outlook mailbox on Settings (Mail Check).
         </ArticleIntro>
       <Alert severity="info">
         Microsoft Graph Outlook mail is not a paid or metered mail API. Flexis does not ask you to
@@ -51,7 +51,7 @@ export function HelpMicrosoftTab() {
       </Alert>
       <Alert severity="info">
         Goal: unlock Connect Outlook. Steps 1 to 5 are free Azure app setup. Step 6 pastes Application
-        ID and secret into Flexis Settings. Step 8 connects your Outlook mailbox on Mail Check.
+        ID and secret into Flexis Settings. Step 8 connects your Outlook mailbox on Settings (Mail Check).
       </Alert>
       <HelpSection title="1. Open a directory in Azure Portal">
           <Typography variant="body2" color="textSecondary">
@@ -261,21 +261,20 @@ export function HelpMicrosoftTab() {
             items={[
               <>
                 Open{" "}
-                <Link component={RouterLink} to={appPaths.mailCheck}>
-                  Mail Check
+                <Link component={RouterLink} to={appPaths.settings}>
+                  Settings
                 </Link>
-                .
+                , Mail Check tab.
               </>,
-              "Open Settings, Mail Check tab.",
               "Click Add Outlook. If the button is disabled, step 6 is not finished.",
               "Sign in with the Outlook or Microsoft 365 mailbox you want Flexis to triage.",
               "Click Accept.",
-              "Wait until Mail Check shows Connected and your address.",
-              "On the same Settings tab, choose OpenAI or Claude, paste the API key, pick a model, and Save.",
+              "Wait until the mailbox list shows Connected and your address.",
+              "On Settings → API keys, add an OpenAI or Claude key and assign it to Mail Check. Then pick a model on the Mail Check tab and Save.",
             ]}
           />
           <Typography variant="body2">
-            Done when: mailbox chip is Connected and an OpenAI or Claude key is saved. Flexis can then create
+            Done when: the mailbox is Connected and an OpenAI or Claude key is assigned to Mail Check. Flexis can then create
             categories and run Mail Check.
           </Typography>
         </HelpSection>

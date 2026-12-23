@@ -22,21 +22,20 @@ export function HelpLogsTab() {
             Logs
           </Link>{" "}
           in the left nav. Job Application and Mail Check activity share one page with separate tabs.
-          Both feeds are paged. Dashboard still shows a seven-day Job Application chart and recent
-          events.
+          Both feeds are paged. Dashboard also shows the last 14 days and Recent activity.
         </ArticleIntro>
       <HelpSection title="Job Application tab">
           <List disablePadding>
             <ListItem disableGutters>
               <ListItemText
                 primary="Day groups"
-                secondary="Events on the current page are grouped by calendar day in your workspace time zone (AppBar clock or Settings → Account). Each card has the time, an action chip, a category chip, a short summary, and a detailed line."
+                secondary="Events on the current page are grouped by calendar day in your time zone (top bar clock or Settings → Account; else the group's, else this device's). Each card has the time, an action chip, a category chip, a short summary, and a detailed line."
               />
             </ListItem>
             <ListItem disableGutters>
               <ListItemText
                 primary="Filters and pages"
-                secondary="All, Pipeline, Catalog, Financial, or Account. Search matches summary, detail, action, and category on the server. Choose how many rows per page, then move through the full history."
+                secondary="All, Pipeline, Catalog, Financial, or Account (Resume, Automation, and Sources events show under All). Search matches summary, detail, action, and category on the server. Choose how many rows per page, then move through the full history."
               />
             </ListItem>
             <ListItem disableGutters>
@@ -79,6 +78,20 @@ export function HelpLogsTab() {
                   <TableCell align="left">Account</TableCell>
                   <TableCell align="left">Connect Gmail or disconnect Gmail</TableCell>
                 </TableRow>
+                <TableRow>
+                  <TableCell align="left">Resume</TableCell>
+                  <TableCell align="left">
+                    Generate resumes, save a profile&apos;s resume settings, or change owner options
+                  </TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell align="left">Automation</TableCell>
+                  <TableCell align="left">A scheduled or on-demand pipeline run (Run now, Update + generate): rows added and resumes queued</TableCell>
+                </TableRow>
+                <TableRow>
+                  <TableCell align="left">Sources</TableCell>
+                  <TableCell align="left">A jobright fetch, scheduled or manual: jobs added, session expired, or failed</TableCell>
+                </TableRow>
               </TableBody>
             </Table>
           </TableContainer>
@@ -98,7 +111,7 @@ export function HelpLogsTab() {
             <ListItem disableGutters>
               <ListItemText
                 primary="Filters and pages"
-                secondary="Filter by auto or manual source, action, and mailbox. Search subject, sender, mailbox, label, detail, or message id. Rows per page and page controls hit the server."
+                secondary="Filter by source (Auto-check, Manual check, or Mail reader for changes you made), action (pinned, trashed, label changed, restored, errors, run summaries, and more), and mailbox. Search subject, sender, mailbox, label, detail, or message id. Rows per page and page controls hit the server."
               />
             </ListItem>
           </List>

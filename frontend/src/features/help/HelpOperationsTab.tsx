@@ -28,21 +28,27 @@ export function HelpOperationsTab() {
             <Link component={RouterLink} to={appPaths.jobApplication}>
               Job Application
             </Link>
-            , Pipeline. Columns are Profile and Source (source title · location). The same profile
-            and source location cannot be added twice.
+            , Pipeline. Columns are Profile, Source (source title · location), Total rows, Generated, and
+            To generate. The same profile and source location cannot be added twice.
           </Typography>
           <List disablePadding>
             <ListItem disableGutters>
-              <ListItemText primary="New" secondary="Choose a profile and a source location. Gmail must be connected. At least one profile and one source location must exist." />
+              <ListItemText primary="New pipeline" secondary="Choose a profile and a source location. Gmail must be connected. At least one profile and one source location must exist." />
             </ListItem>
             <ListItem disableGutters>
-              <ListItemText primary="Update All" secondary="Runs Update on every pipeline row. Copies new listings from each paired source location onto that profile main tab." />
+              <ListItemText primary="Update all" secondary="Runs Update on every pipeline row. Copies new listings from each paired source location onto that profile main tab." />
             </ListItem>
             <ListItem disableGutters>
-              <ListItemText primary="Forward All" secondary="Runs Forward once per distinct profile, even if several rows share that profile." />
+              <ListItemText primary="Update + generate" secondary="Update, then queue resumes for rows without one, the same as an automatic pipeline run. Also in each row's menu for a single pipeline." />
             </ListItem>
             <ListItem disableGutters>
-              <ListItemText primary="Delete All" secondary="Removes every pipeline pairing for this account. Listings already on profile sheets stay." />
+              <ListItemText primary="Forward all" secondary="Runs Forward once per distinct profile, even if several rows share that profile." />
+            </ListItem>
+            <ListItem disableGutters>
+              <ListItemText primary="Delete all" secondary="Removes every pipeline pairing for this group. Listings already on profile sheets stay." />
+            </ListItem>
+            <ListItem disableGutters>
+              <ListItemText primary="Expand a row" secondary="Lists the row's listings. Tick listings and press Generate to create resumes; the PDF link is written to the Download column." />
             </ListItem>
             <ListItem disableGutters>
               <ListItemText primary="Row click" secondary="Opens the pipeline entry page for that pairing." />
@@ -55,7 +61,7 @@ export function HelpOperationsTab() {
               <ListItemText primary="Update" secondary="Copies Company Name, Position, Link, and JD from the source location onto the named profile main tab, written right after the last filled listing row. Removes blank rows between filled listings first. Skips rows already on that tab (same company, position, and link). Skips banned companies. Result counts added, skipped, and banned. Appended listing keys are stored so Financial and Statistics show how many rows today's Update added. Then locks rows that are no longer in the source so invited editors cannot edit them; Status and Issue stay editable only on rows still present in the source." />
             </ListItem>
             <ListItem disableGutters>
-              <ListItemText primary="Forward" secondary="Renames the current main tab to the next unused positive integer (1, 2, 3, …) and creates a new empty main tab with the original profile name. Numbered tabs are locked logs. On the main tab, Update copies each job's Added time from the source into column H; shared editors can change Status for 24 hours after Added, then it locks (checked every 10 minutes). Issue stays editable. Everything else is editable only by the owner account. Update always writes to the named main tab, never a numbered tab." />
+              <ListItemText primary="Forward" secondary="Renames the current main tab to the next unused positive integer (1, 2, 3, …) and creates a new empty main tab with the original profile name. Numbered tabs are locked logs. On the main tab, Update copies each job's Added time from the source into the Added column; shared editors can change Status for 24 hours after Added, then it locks (checked every 10 minutes). Issue stays editable. Everything else is editable only by the owner account. Update always writes to the named main tab, never a numbered tab." />
             </ListItem>
             <ListItem disableGutters>
               <ListItemText primary="Delete" secondary="Removes this pairing only. The Google Sheets stay." />
@@ -64,11 +70,11 @@ export function HelpOperationsTab() {
               <ListItemText primary="Profile info" secondary="Edit the paired profile's Profile tab fields on the pipeline entry page." />
             </ListItem>
             <ListItem disableGutters>
-              <ListItemText primary="Banned companies" secondary="Per profile. Update will not copy a listing whose company matches a ban. The page lists live matches on the profile main tab and sets Status to Banned on those rows, refreshed on the Google workspace sync interval (3 minutes)." />
+              <ListItemText primary="Banned companies" secondary="Per profile. Update will not copy a listing whose company matches a ban. The page lists live matches on the profile main tab and sets Status to Banned on those rows, refreshed on the Google workspace sync interval (5 minutes)." />
             </ListItem>
           </List>
           <Alert severity="info">
-            folds case and punctuation, strips legal suffixes and generic words like Solutions or
+            Company matching folds case and punctuation, strips legal suffixes and generic words like Solutions or
             Group, and matches when any normalized key overlaps. Duplicate bans that match an existing
             name are rejected.
           </Alert>
@@ -102,7 +108,7 @@ export function HelpOperationsTab() {
               <ListItemText primary="jobright.ai fetch engine" secondary="Two places. Job Application → Sources: paste your jobright browser session once and set the filters (which jobs count). Automation → Sources: the schedule, Fetch now, target source and location tab, new jobs per fetch, feed order, fetch history, live progress and the list of recent fetches. Each run reads your jobright Recommended jobs (they follow the filter active on jobright), skips jobs already in the tab, and adds the rest at the bottom with Company Name, Position, the company apply link, a JD built from jobright's job details, and Added. Existing rows are never replaced. When the session expires the card says so and nothing is written." />
             </ListItem>
               <ListItem disableGutters>
-              <ListItemText primary="Automation" secondary="Automation in the left bar holds every schedule, in three tabs. Sources: when, where and how jobright fetches new jobs, with progress and recent fetches. Pipelines: per pipeline row, turn on Automatic, pick how often, and choose Update + generate resumes or Update only; each run copies new source rows onto the profile main tab and queues resumes for rows without one (locked rows and earlier failures are skipped, at most 200 per profile per run). Run now runs one row immediately. Mail Check: the auto check switch. Everything runs on the server. On Pipeline, Update + generate does the same as a pipeline run, on demand." />
+              <ListItemText primary="Automation" secondary="Automation in the left bar holds every schedule, in four tabs. Sources: when, where and how jobright fetches new jobs, with progress and recent fetches. Pipelines: per pipeline row, turn on Automatic, pick how often, and choose Update + generate resumes or Update only; each run copies new source rows onto the profile main tab and queues resumes for rows without one (locked rows and earlier failures are skipped, at most 200 per profile per run). Run now runs one row immediately. Mail Check: the auto check switch. Status unlock: open Status again on chosen rows for a set time (one profile's row numbers, rows Added between two times, or all rows, for 30 minutes up to 7 days); Flexis locks them again on its own. Everything runs on the server. On Pipeline, Update + generate does the same as a pipeline run, on demand." />
             </ListItem>
           </List>
         </HelpSection>

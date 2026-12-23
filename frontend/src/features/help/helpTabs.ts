@@ -5,6 +5,11 @@ export const helpTabItems = [
     summary: "Map of Flexis: screens, header, roles, and first run.",
   },
   {
+    value: "using",
+    label: "Using Flexis",
+    summary: "Day-to-day guide to every screen, Ask AI, the Desktop app, and AI usage.",
+  },
+  {
     value: "google",
     label: "Google setup",
     summary: "Google Cloud client, APIs, scopes, Drive folders, and Connect Gmail.",

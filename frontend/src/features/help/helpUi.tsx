@@ -8,6 +8,7 @@ import {
   ArrowUpRight,
   Check,
   ChevronDown,
+  Compass,
   Copy,
   FileText,
   Inbox,
@@ -36,6 +37,7 @@ export const redirectUri = googleRedirectUri;
 /** Icon per guide, used by the tabs and the Overview guide cards. */
 export const helpTabIcons: Record<HelpTabValue, LucideIcon> = {
   overview: LayoutGrid,
+  using: Compass,
   google: FileText,
   microsoft: Inbox,
   operations: Workflow,
