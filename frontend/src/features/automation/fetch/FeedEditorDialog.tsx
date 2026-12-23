@@ -167,9 +167,7 @@ export function FeedEditorDialog({
             ? "Fix the engine limits."
             : !anyEngine
               ? "Turn on at least one engine."
-              : !lookupsValid(draft.companyLookups)
-                ? `Himalayas company lookups must be 0 to ${maxCompanyLookups}.`
-                : null;
+              : null;
   const running = Boolean(feed?.running);
   const disabled = readOnly || mutation.isPending;
 
