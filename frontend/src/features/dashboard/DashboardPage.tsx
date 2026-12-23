@@ -212,8 +212,8 @@ export function DashboardPage() {
           <AttentionPanel items={attentionList} loading={attentionLoading} onRetry={refresh} retrying={refreshing} />
         </Box>
 
-        <Box component="section" aria-label="Today" sx={{ mb: 3.5 }}>
-          <GroupLabel>Today</GroupLabel>
+        <Box component="section" aria-label="At a glance" sx={{ mb: 3.5 }}>
+          <GroupLabel>At a glance</GroupLabel>
           <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(3, minmax(0, 1fr))", xl: "repeat(6, minmax(0, 1fr))" } }}>
             <DashboardKpi
               label="Rows added"
@@ -253,7 +253,7 @@ export function DashboardPage() {
               label="Interviews"
               icon={<CalendarClock size={15} />}
               value={financial?.allInterviews}
-              hint="Rows with Status Interview"
+              hint="Finished, for rows on the main tabs"
               failed={sheetsFailedBoard}
               blocked={sheetsBlocked}
               to={dashboardLinks.statistics}

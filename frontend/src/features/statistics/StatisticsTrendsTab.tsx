@@ -5,6 +5,7 @@ import { BarChart3, ChevronDown, DollarSign, Divide, Send, Table2, Users } from 
 import { useMemo, useState } from "react";
 import { formatPrice } from "@/features/jobApplication/financialUi";
 import {
+  fillStatisticsPeriods,
   filterStatisticsHistory,
   rollupStatisticsPoints,
   type StatisticsRangeMode,
@@ -43,8 +44,9 @@ export function StatisticsTrendsTab({
   const loading = isQueryLoading(board.data, board.isPending);
   const rows = useMemo(() => {
     const all = rollupStatisticsPoints(filterStatisticsHistory(board.data?.history ?? [], profileId), mode, timeZone);
-    // Hourly: the last 72 hours stay readable; longer views use Daily and up.
-    return mode === "hourly" ? all.slice(-HOURLY_LIMIT) : all;
+    // Every calendar period counts (days without activity are zeros), so averages and "across N days" are real.
+    // Hourly: exactly the last 72 hours; longer views use Daily and up.
+    return fillStatisticsPeriods(all, mode, timeZone, { hourlyLimit: HOURLY_LIMIT });
   }, [board.data, profileId, mode, timeZone]);
   const [shown, setShown] = useState(PAGE);
   const totals = {

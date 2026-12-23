@@ -226,11 +226,12 @@ export function statusSlices(board: JobFinancialBoard | undefined): StatusSlice[
   if (!board) {
     return [];
   }
-  const known = board.allApplied + board.allInterviews + board.allUnapplied + board.allNotReady;
+  // A partition of the rows: rows with Status Interview are already in Applied (interviews themselves are counted
+  // from Job Application → Interviews, not from rows), so they get no slice of their own.
+  const known = board.allApplied + board.allUnapplied + board.allNotReady;
   return [
-    { key: "applied", label: "Applied", value: board.allApplied, slot: 0 },
+    { key: "applied", label: "Applied (incl. Interview)", value: board.allApplied, slot: 0 },
     { key: "waiting", label: "Ready, not applied", value: board.allUnapplied, slot: 1 },
-    { key: "interview", label: "Interview", value: board.allInterviews, slot: 3 },
     { key: "notReady", label: "Not ready (no resume)", value: board.allNotReady, slot: 2 },
     { key: "closed", label: "Other (Invalid, Expired…)", value: Math.max(board.allTotal - known, 0), slot: null },
   ];

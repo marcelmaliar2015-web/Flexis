@@ -83,7 +83,7 @@ export function StatisticsOverviewTab({
         </TileGrid>
       </SectionCard>
 
-      <SectionCard icon={<Clock3 size={17} />} title="All time" description="Every row currently on the profile sheets.">
+      <SectionCard icon={<Clock3 size={17} />} title="On the main sheets" description="Every row currently on each profile's main tab. Forwarded (archived) tabs are not included; Job Application → Financial shows lifetime totals.">
         <TileGrid>
           <StatTile loading={loading} label="Listings" value={all.total} icon={<Layers size={15} />} />
           <StatTile loading={loading} label="Applied" value={all.applied} icon={<Send size={15} />} hint={`${percent(all.applied, all.total)} of listings`} />

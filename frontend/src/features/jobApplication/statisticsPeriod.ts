@@ -19,6 +19,22 @@ function startOfIsoWeek(day: Date): string {
   return utc.toISOString().slice(0, 10);
 }
 
+/** Hour bucket key in one canonical form (the API may send "+00:00" or "Z"). */
+function hourKey(value: string): string {
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? value : new Date(parsed).toISOString();
+}
+
+function addDays(isoDay: string, days: number): string {
+  const date = new Date(`${isoDay}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function todayIn(timeZone: string, now: number): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now));
+}
+
 function monthKey(isoDay: string): string {
   return isoDay.slice(0, 7);
 }
@@ -101,7 +117,7 @@ export function rollupStatisticsPoints(
     const day = dayKey(point, timeZone);
     let period = day;
     if (mode === "hourly") {
-      period = point.capturedHour;
+      period = hourKey(point.capturedHour);
     } else if (mode === "weekly") {
       period = startOfIsoWeek(new Date(`${day}T12:00:00Z`));
     } else if (mode === "monthly") {
@@ -157,4 +173,59 @@ export function rollupStatisticsPoints(
   }
 
   return [...byPeriod.values()].sort((left, right) => left.key.localeCompare(right.key));
+}
+
+/** Label of a period key in the given mode. */
+function periodLabel(key: string, mode: Exclude<StatisticsRangeMode, "today">, timeZone: string): string {
+  if (mode === "hourly") return formatHourLabel(key, timeZone);
+  if (mode === "daily") return formatDayLabel(key, timeZone);
+  if (mode === "weekly") return formatWeekLabel(key, timeZone);
+  return formatMonthLabel(key, timeZone);
+}
+
+/**
+ * History only has buckets where something happened. This fills every hour/day/week/month from the first one up to
+ * now with zero rows, so totals "across N days", averages per day and charts cover real calendar time.
+ * Hourly: exactly the last `hourlyLimit` hours. Unapplied is a level, not a count, so empty periods carry it forward.
+ */
+export function fillStatisticsPeriods(
+  rows: StatisticsPeriodRow[],
+  mode: Exclude<StatisticsRangeMode, "today">,
+  timeZone: string,
+  options: { now?: number; hourlyLimit?: number } = {},
+): StatisticsPeriodRow[] {
+  const now = options.now ?? Date.now();
+  const byKey = new Map(rows.map((row) => [row.key, row]));
+  const keys: string[] = [];
+  if (mode === "hourly") {
+    const limit = options.hourlyLimit ?? 72;
+    const current = new Date(now);
+    current.setUTCMinutes(0, 0, 0);
+    for (let index = limit - 1; index >= 0; index -= 1) {
+      keys.push(new Date(current.getTime() - index * 3_600_000).toISOString());
+    }
+  } else {
+    if (rows.length === 0) return rows;
+    const today = todayIn(timeZone, now);
+    const last = mode === "daily" ? today : mode === "weekly" ? startOfIsoWeek(new Date(`${today}T12:00:00Z`)) : monthKey(today);
+    let key = rows[0].key;
+    for (let guard = 0; key <= last && guard < 2000; guard += 1) {
+      keys.push(key);
+      if (mode === "daily") key = addDays(key, 1);
+      else if (mode === "weekly") key = addDays(key, 7);
+      else {
+        const [year, month] = key.split("-").map(Number);
+        key = month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, "0")}`;
+      }
+    }
+  }
+  let unapplied = 0;
+  return keys.map((key) => {
+    const existing = byKey.get(key);
+    if (existing) {
+      unapplied = existing.unapplied;
+      return existing;
+    }
+    return { key, label: periodLabel(key, mode, timeZone), applied: 0, interviews: 0, unapplied, total: 0, price: 0 };
+  });
 }

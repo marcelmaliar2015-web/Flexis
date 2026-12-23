@@ -418,7 +418,7 @@ export function MoneyPanel({
   googleFailed: boolean;
 }) {
   return (
-    <SectionCard icon={<Coins size={17} />} title="Earnings and AI spend" description="Price of Applied and Interview rows, and what AI calls cost">
+    <SectionCard icon={<Coins size={17} />} title="Earnings and AI spend" description="Earned from Applied rows and finished interviews, and what AI calls cost">
       <Box sx={{ display: "grid", gap: 2 }}>
         <Box>
           <GroupHeader label="Earnings" to={dashboardLinks.financial} link="Financial" />
