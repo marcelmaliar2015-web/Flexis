@@ -6,13 +6,40 @@ import { EngineStatusIcon, engineName, engineStatusLabel, triggerLabel } from "@
 import type { FetchEngineProgress, FetchRunProgress } from "@/shared/types/jobFetch";
 import { StatusChip } from "@/ui/page";
 
-/** Counts line shared by live progress and finished runs. */
+/** Counts line shared by live progress and finished runs. Each count wraps as a whole, so the line never overflows. */
 export function EngineCounts({ engine }: { engine: Pick<FetchEngineProgress, "read" | "added" | "skipped" | "filtered" | "checked"> }) {
+  const parts = [
+    `+${engine.added.toLocaleString()} added`,
+    `${engine.read.toLocaleString()} read`,
+    `${engine.skipped.toLocaleString()} already there`,
+    `${engine.filtered.toLocaleString()} filtered`,
+    ...(engine.checked > 0 ? [`${engine.checked.toLocaleString()} added before`] : []),
+  ];
   return (
-    <Box component="span" sx={{ fontSize: 12.5, color: "text.secondary", fontVariantNumeric: "tabular-nums", whiteSpace: { xs: "normal", md: "nowrap" } }}>
-      +{engine.added.toLocaleString()} added · {engine.read.toLocaleString()} read · {engine.skipped.toLocaleString()} already there ·{" "}
-      {engine.filtered.toLocaleString()} filtered
-      {engine.checked > 0 ? ` · ${engine.checked.toLocaleString()} added before` : ""}
+    <Box
+      component="span"
+      sx={{
+        display: "inline-flex",
+        flexWrap: "wrap",
+        columnGap: 0.75,
+        rowGap: 0.25,
+        minWidth: 0,
+        maxWidth: "100%",
+        fontSize: 12.5,
+        color: "text.secondary",
+        fontVariantNumeric: "tabular-nums",
+      }}
+    >
+      {parts.map((part, index) => (
+        <Box component="span" key={part} sx={{ whiteSpace: "nowrap" }}>
+          {index > 0 ? (
+            <Box component="span" aria-hidden sx={{ mr: 0.75, opacity: 0.6 }}>
+              ·
+            </Box>
+          ) : null}
+          {part}
+        </Box>
+      ))}
     </Box>
   );
 }
@@ -48,7 +75,7 @@ export function EngineRows({ engines }: { engines: FetchEngineProgress[] }) {
           <Box sx={{ gridColumn: { xs: "2 / 3", md: "auto" }, minWidth: 0, display: "flex", flexWrap: "wrap", columnGap: 1.5 }}>
             {engine.status !== "waiting" && engine.status !== "skipped" ? <EngineCounts engine={engine} /> : null}
             {engine.note ? (
-              <Box component="span" sx={{ fontSize: 12.5, color: engine.status === "failed" ? "error.main" : "text.secondary" }}>
+              <Box component="span" sx={{ fontSize: 12.5, minWidth: 0, overflowWrap: "anywhere", color: engine.status === "failed" ? "error.main" : "text.secondary" }}>
                 {engine.note}
               </Box>
             ) : null}
