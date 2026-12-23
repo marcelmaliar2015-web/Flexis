@@ -110,8 +110,8 @@ public static partial class FetchText
     private static readonly Dictionary<string, HashSet<string>> StopWords = new()
     {
         ["en"] = ["the", "and", "to", "of", "in", "for", "is", "you", "with", "on", "our", "we", "are", "will", "be", "your", "as", "this", "that", "or", "an", "at", "by", "from", "have", "who", "about", "work"],
-        ["es"] = ["el", "la", "los", "las", "del", "y", "en", "que", "para", "con", "una", "un", "por", "es", "se", "su", "sus", "como", "más", "nuestro", "nuestra", "experiencia", "trabajo", "equipo", "somos", "buscamos"],
-        ["pt"] = ["o", "os", "as", "do", "da", "dos", "das", "e", "em", "que", "para", "com", "uma", "um", "por", "é", "seu", "sua", "como", "mais", "nosso", "nossa", "experiência", "trabalho", "você", "não", "equipe", "vaga"],
+        ["es"] = ["el", "la", "los", "las", "del", "y", "en", "que", "para", "con", "una", "un", "por", "es", "se", "su", "sus", "como", "más", "nuestro", "nuestra", "experiencia", "trabajo", "equipo", "somos", "buscamos", "y", "al", "lo", "también", "conocimiento", "conocimientos", "beneficios", "desarrollo", "deseable", "empresa", "puesto", "ofrecemos", "requisitos", "funciones"],
+        ["pt"] = ["o", "os", "as", "do", "da", "dos", "das", "e", "em", "que", "para", "com", "uma", "um", "por", "é", "seu", "sua", "como", "mais", "nosso", "nossa", "experiência", "trabalho", "você", "não", "equipe", "vaga", "ou", "ao", "na", "no", "nas", "nos", "pela", "pelo", "também", "são", "será", "está", "conhecimento", "conhecimentos", "requisitos", "benefícios", "atividades", "responsabilidades", "desenvolvimento", "desejável", "diferenciais", "atuar", "atuação", "oferecemos", "remoto", "pessoa", "empresa"],
         ["fr"] = ["le", "les", "des", "et", "pour", "avec", "une", "est", "vous", "nous", "dans", "sur", "au", "aux", "votre", "notre", "poste"],
         ["de"] = ["der", "die", "das", "und", "zu", "mit", "für", "ist", "sie", "wir", "ein", "eine", "den", "von", "auf", "bei", "oder", "unser", "ihre"],
     };
@@ -123,6 +123,19 @@ public static partial class FetchText
     /// Best guess of the posting language from common words ("" when there is too little text to tell).
     /// </summary>
     public static string GuessLanguage(string text)
+    {
+        var scores = LanguageScores(text);
+        var total = scores.Values.Sum();
+        if (total < 8)
+        {
+            return string.Empty;
+        }
+
+        return scores.OrderByDescending(item => item.Value).ThenBy(item => item.Key == "en" ? 0 : 1).First().Key;
+    }
+
+    /// <summary>Common-word hits per language in the first 600 words.</summary>
+    private static Dictionary<string, int> LanguageScores(string text)
     {
         var scores = StopWords.Keys.ToDictionary(key => key, _ => 0);
         var words = 0;
@@ -143,14 +156,7 @@ public static partial class FetchText
             }
         }
 
-        var total = scores.Values.Sum();
-        if (total < 8)
-        {
-            return string.Empty;
-        }
-
-        var best = scores.OrderByDescending(item => item.Value).ThenBy(item => item.Key == "en" ? 0 : 1).First();
-        return best.Key;
+        return scores;
     }
 
     /// <summary>English posting? Trusts a stated language, else guesses from the text; unknown counts as English.</summary>
@@ -161,7 +167,25 @@ public static partial class FetchText
             return statedLanguage.StartsWith("en", StringComparison.OrdinalIgnoreCase);
         }
 
-        var language = GuessLanguage($"{title}\n{jd}");
-        return language.Length == 0 || language == "en";
+        // "Desenvolvedor(a) Full Stack Pleno", "Ingeniero de Datos": the role itself is advertised in another language.
+        if (ForeignTitlePattern().IsMatch(title))
+        {
+            return false;
+        }
+
+        var scores = LanguageScores($"{title}\n{jd}");
+        var total = scores.Values.Sum();
+        if (total < 8)
+        {
+            return true;
+        }
+
+        var english = scores["en"];
+        var other = scores.Where(item => item.Key != "en").Max(item => item.Value);
+        // English must lead, and a long Portuguese or Spanish part (a bilingual posting) also counts as not English.
+        return english >= other && !(other >= 10 && other * 2 >= english);
     }
+
+    [GeneratedRegex(@"(?<![\p{L}])(desenvolvedor(a|es)?|engenheir[oa]s?|programador(a)?|cientista|arquitet[oa]|analista de|pessoa (desenvolvedora|engenheira|analista|cientista)|pleno|sênior|júnior|estágio|estagiári[oa]|vaga|desarrollador(a)?|ingenier[oa]|científic[oa]|arquitect[oa]|práctica|pasantía)(?![\p{L}])", RegexOptions.IgnoreCase)]
+    private static partial Regex ForeignTitlePattern();
 }

@@ -33,7 +33,7 @@ internal sealed class GreenhouseClient : IJobBoardGateway
         {
             foreach (var item in list.EnumerateArray())
             {
-                if (ToJob(item, companyName, withContent: false) is { } job)
+                if (ToJob(item, companyName, withContent: false, token) is { } job)
                 {
                     jobs.Add(job);
                 }
@@ -50,10 +50,10 @@ internal sealed class GreenhouseClient : IJobBoardGateway
             "Greenhouse",
             $"{BaseUrl}/{Uri.EscapeDataString(token)}/jobs/{Uri.EscapeDataString(job.ExternalId)}",
             cancellationToken);
-        return ToJob(document.RootElement, job.Company, withContent: true) ?? job;
+        return ToJob(document.RootElement, job.Company, withContent: true, token) ?? job;
     }
 
-    internal static FetchedJob? ToJob(JsonElement item, string companyName, bool withContent)
+    internal static FetchedJob? ToJob(JsonElement item, string companyName, bool withContent, string? token = null)
     {
         var id = item.TryGetProperty("id", out var idValue) && idValue.ValueKind == JsonValueKind.Number ? idValue.GetInt64().ToString() : string.Empty;
         var title = Str(item, "title");
@@ -92,8 +92,23 @@ internal sealed class GreenhouseClient : IJobBoardGateway
             id,
             company,
             title,
-            Str(item, "absolute_url"),
+            ApplyLink(Str(item, "absolute_url"), token, id),
             jd,
             Facts(remote, published, location, description, Str(item, "language")));
+    }
+
+    /// <summary>
+    /// The Greenhouse-hosted posting. Some companies point "absolute_url" at their own careers site
+    /// (stripe.com/jobs?gh_jid=…); Greenhouse's own job page + application form is used instead.
+    /// </summary>
+    internal static string ApplyLink(string absoluteUrl, string? token, string id)
+    {
+        if (absoluteUrl.Contains("greenhouse.io/", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(token))
+        {
+            return absoluteUrl;
+        }
+
+        var host = absoluteUrl.Contains(".eu.greenhouse.io", StringComparison.OrdinalIgnoreCase) ? "job-boards.eu.greenhouse.io" : "job-boards.greenhouse.io";
+        return $"https://{host}/embed/job_app?for={Uri.EscapeDataString(token)}&token={Uri.EscapeDataString(id)}";
     }
 }

@@ -77,6 +77,8 @@ public static class FetchPresetDefaults
             "clearance", "security clearance", "relocation", "relocate", "hybrid", "on-site", "in-office", "federal",
             "government", "fluent in Spanish", "fluency in Spanish", "Spanish fluency", "native Spanish",
             "fluent in Portuguese", "fluency in Portuguese", "Portuguese fluency", "native Portuguese", "bilingual",
+            "advanced Portuguese", "Portuguese is required", "Portuguese required", "Portuguese-speaking",
+            "Portuguese speaker", "speak Portuguese", "Spanish-speaking", "Spanish speaker", "speak Spanish",
             "US residents only", "U.S. residents only", "must reside in the US", "must be located in the US",
             "must be based in the US"
         ],

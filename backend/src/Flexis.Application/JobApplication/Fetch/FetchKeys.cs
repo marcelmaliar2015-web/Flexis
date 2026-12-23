@@ -14,6 +14,10 @@ public static partial class FetchKeys
     [GeneratedRegex(@"greenhouse\.io/(?:[^?#]*/)?jobs/(\d+)", RegexOptions.IgnoreCase)]
     private static partial Regex GreenhouseJobPattern();
 
+    /// <summary>Greenhouse-hosted application page: embed/job_app?for=board&amp;token=123.</summary>
+    [GeneratedRegex(@"greenhouse\.io/embed/job_app\?[^#]*?\btoken=(\d+)", RegexOptions.IgnoreCase)]
+    private static partial Regex GreenhouseEmbedPattern();
+
     [GeneratedRegex(@"lever\.co/[^/?#]+/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})", RegexOptions.IgnoreCase)]
     private static partial Regex LeverJobPattern();
 
@@ -89,6 +93,11 @@ public static partial class FetchKeys
         if (GreenhouseJidPattern().Match(text) is { Success: true } jid)
         {
             return $"greenhouse:{jid.Groups[1].Value}";
+        }
+
+        if (GreenhouseEmbedPattern().Match(text) is { Success: true } embed)
+        {
+            return $"greenhouse:{embed.Groups[1].Value}";
         }
 
         if (GreenhouseJobPattern().Match(text) is { Success: true } greenhouse)

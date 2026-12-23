@@ -120,6 +120,29 @@ public sealed class JobFetchTextTests
         Assert.Equal(string.Empty, FetchText.GuessLanguage("Senior Engineer"));
     }
 
+    [Theory]
+    [InlineData("Desenvolvedor(a) Full Stack Pleno (PHP/ReactJS)", "We are looking for a developer who will work with our team.")]
+    [InlineData("Ingeniero de Datos Senior", "We are looking for a data engineer who will work with our team.")]
+    [InlineData("Senior Backend Developer",
+        "Somos uma empresa de tecnologia e estamos procurando uma pessoa desenvolvedora para atuar no nosso time. Você vai trabalhar com o desenvolvimento de APIs, com foco em qualidade e performance. Requisitos: experiência com Node.js, conhecimento em AWS. Diferenciais: Kubernetes. Oferecemos trabalho remoto e benefícios.")]
+    [InlineData("Senior Backend Developer",
+        "We are hiring a backend developer to work on our platform with the team and you will be part of our product group. You are a great fit if you have experience with Node. "
+        + "Somos uma empresa de tecnologia e estamos procurando uma pessoa desenvolvedora para atuar no nosso time. Você vai trabalhar com o desenvolvimento de APIs, com foco em qualidade. Requisitos: experiência com Node.js e conhecimento em AWS. Oferecemos trabalho remoto e benefícios.")]
+    public void Portuguese_or_spanish_postings_are_not_english(string title, string jd)
+    {
+        Assert.False(FetchText.LooksEnglish(title, jd, null));
+    }
+
+    [Fact]
+    public void English_posting_open_to_brazil_is_english()
+    {
+        Assert.True(FetchText.LooksEnglish(
+            "Senior Software Engineer (Brazil, Remote)",
+            "We are looking for a senior engineer to join our team in São Paulo or anywhere in Brazil. You will work with our platform team on the backend, and you will help us grow. "
+            + "This is a remote role and we are an English-first company, e.g. all meetings are in English.",
+            null));
+    }
+
     [Fact]
     public void Stated_language_wins()
     {
@@ -220,6 +243,18 @@ public sealed class JobFetchFilterTests
     }
 
     [Fact]
+    public void Brazil_location_keeps_latam_jobs_open_to_brazil_and_drops_other_countries()
+    {
+        var filter = new FetchJobFilter(FetchPresetDefaults.LatinAmerica with { Locations = ["br"] }, Now);
+        Assert.Null(filter.Check(Job(location: FetchLocations.Resolve("Latin America"))));
+        Assert.Null(filter.Check(Job(location: FetchLocations.Resolve("Brazil", "Mexico", "Argentina"))));
+        Assert.Null(filter.Check(Job(location: FetchLocations.Resolve("Americas"))));
+        Assert.Null(filter.Check(Job(location: FetchLocations.Resolve("Worldwide"))));
+        Assert.Equal(FetchFilterReason.OutsideLocations, filter.Check(Job(location: FetchLocations.Resolve("Mexico"))));
+        Assert.Equal(FetchFilterReason.OutsideLocations, filter.Check(Job(location: FetchLocations.Resolve("Colombia", "Argentina"))));
+    }
+
+    [Fact]
     public void Presets_round_trip_through_json_and_validate()
     {
         var preset = FetchPresetDefaults.LatinAmerica;
@@ -317,6 +352,16 @@ public sealed class JobBoardParserTests
         Assert.True(detailed.Facts.NoSponsorship);
         Assert.Contains("Department: Infra", detailed.Jd);
         Assert.Equal("Acme", detailed.Company);
+
+        // The careers-site link is replaced by Greenhouse's own page; dedup still sees the same job.
+        var hosted = GreenhouseClient.ToJob(full.RootElement, "Acme", withContent: true, "acme")!;
+        Assert.Equal("https://job-boards.greenhouse.io/embed/job_app?for=acme&token=4012345", hosted.Link);
+        Assert.Contains("greenhouse:4012345", FetchKeys.LinkKeys(hosted.Link));
+        Assert.Contains("greenhouse:4012345", FetchKeys.LinkKeys("https://acme.com/careers?gh_jid=4012345"));
+        Assert.Equal(("greenhouse", "acme"), FetchKeys.Board(hosted.Link));
+        Assert.Equal(
+            "https://job-boards.greenhouse.io/acme/jobs/4012345",
+            GreenhouseClient.ToJob(light.RootElement, "Acme", withContent: false, "acme")!.Link);
     }
 
     [Fact]
