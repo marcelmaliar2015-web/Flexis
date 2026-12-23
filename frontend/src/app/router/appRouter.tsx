@@ -1,4 +1,5 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
+import { lazyPage } from "@/shared/lazyPage";
 import { Navigate, createBrowserRouter, useLocation } from "react-router-dom";
 import { AppLayout } from "@/app/layout/AppLayout";
 import { AuthenticatedLayout } from "@/app/layout/AuthenticatedLayout";
@@ -9,20 +10,20 @@ import { appPaths } from "@/shared/config/paths";
 import { AreaGate } from "@/shared/auth/AreaGate";
 
 // Pages load on demand so the landing and sign-in screens stay light; the shell shows a skeleton meanwhile.
-const AutomationPage = lazy(() => import("@/features/automation/AutomationPage").then((m) => ({ default: m.AutomationPage })));
-const UsagePage = lazy(() => import("@/features/usage/UsagePage").then((m) => ({ default: m.UsagePage })));
-const DashboardPage = lazy(() => import("@/features/dashboard/DashboardPage").then((m) => ({ default: m.DashboardPage })));
-const HealthPage = lazy(() => import("@/features/health/HealthPage").then((m) => ({ default: m.HealthPage })));
-const HelpPage = lazy(() => import("@/features/help/HelpPage").then((m) => ({ default: m.HelpPage })));
-const DesktopPairPage = lazy(() => import("@/features/desktop/DesktopPairPage").then((m) => ({ default: m.DesktopPairPage })));
-const JobApplicationPage = lazy(() => import("@/features/jobApplication/JobApplicationPage").then((m) => ({ default: m.JobApplicationPage })));
-const JobApplicationPipelineEntryPage = lazy(() => import("@/features/jobApplication/JobApplicationPipelineEntryPage").then((m) => ({ default: m.JobApplicationPipelineEntryPage })));
-const JobApplicationProfilePage = lazy(() => import("@/features/jobApplication/JobApplicationProfilePage").then((m) => ({ default: m.JobApplicationProfilePage })));
-const LogsPage = lazy(() => import("@/features/logs/LogsPage").then((m) => ({ default: m.LogsPage })));
-const MailCheckPage = lazy(() => import("@/features/mailCheck/MailCheckPage").then((m) => ({ default: m.MailCheckPage })));
-const SettingsPage = lazy(() => import("@/features/settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
-const StatisticsPage = lazy(() => import("@/features/statistics/StatisticsPage").then((m) => ({ default: m.StatisticsPage })));
-const LandingPage = lazy(() => import("@/features/landing/LandingPage"));
+const AutomationPage = lazyPage(() => import("@/features/automation/AutomationPage").then((m) => ({ default: m.AutomationPage })));
+const UsagePage = lazyPage(() => import("@/features/usage/UsagePage").then((m) => ({ default: m.UsagePage })));
+const DashboardPage = lazyPage(() => import("@/features/dashboard/DashboardPage").then((m) => ({ default: m.DashboardPage })));
+const HealthPage = lazyPage(() => import("@/features/health/HealthPage").then((m) => ({ default: m.HealthPage })));
+const HelpPage = lazyPage(() => import("@/features/help/HelpPage").then((m) => ({ default: m.HelpPage })));
+const DesktopPairPage = lazyPage(() => import("@/features/desktop/DesktopPairPage").then((m) => ({ default: m.DesktopPairPage })));
+const JobApplicationPage = lazyPage(() => import("@/features/jobApplication/JobApplicationPage").then((m) => ({ default: m.JobApplicationPage })));
+const JobApplicationPipelineEntryPage = lazyPage(() => import("@/features/jobApplication/JobApplicationPipelineEntryPage").then((m) => ({ default: m.JobApplicationPipelineEntryPage })));
+const JobApplicationProfilePage = lazyPage(() => import("@/features/jobApplication/JobApplicationProfilePage").then((m) => ({ default: m.JobApplicationProfilePage })));
+const LogsPage = lazyPage(() => import("@/features/logs/LogsPage").then((m) => ({ default: m.LogsPage })));
+const MailCheckPage = lazyPage(() => import("@/features/mailCheck/MailCheckPage").then((m) => ({ default: m.MailCheckPage })));
+const SettingsPage = lazyPage(() => import("@/features/settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
+const StatisticsPage = lazyPage(() => import("@/features/statistics/StatisticsPage").then((m) => ({ default: m.StatisticsPage })));
+const LandingPage = lazyPage(() => import("@/features/landing/LandingPage"));
 
 function LandingRoute() {
   return (

@@ -14,6 +14,8 @@ type ErrorStateProps = {
   /** Plain-language message. */
   message: ReactNode;
   onRetry?: () => void;
+  /** Label of the retry button (default "Try again"). */
+  retryLabel?: string;
   retrying?: boolean;
   /** Technical detail, collapsed by default. */
   detail?: string;
@@ -21,7 +23,7 @@ type ErrorStateProps = {
 };
 
 /** Icon, plain-language message, Retry; technical detail collapsible. */
-export function ErrorState({ title = "Something went wrong", message, onRetry, retrying, detail, compact = false }: ErrorStateProps) {
+export function ErrorState({ title = "Something went wrong", message, onRetry, retryLabel = "Try again", retrying, detail, compact = false }: ErrorStateProps) {
   const theme = useTheme();
   const [open, setOpen] = useState(false);
   return (
@@ -37,7 +39,7 @@ export function ErrorState({ title = "Something went wrong", message, onRetry, r
       </Typography>
       {onRetry ? (
         <Button variant="outlined" onClick={onRetry} loading={retrying} startIcon={<RotateCw size={15} />} sx={{ mt: 2.5 }}>
-          Try again
+          {retryLabel}
         </Button>
       ) : null}
       {detail ? (
