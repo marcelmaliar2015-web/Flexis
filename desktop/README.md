@@ -19,11 +19,12 @@ desktop/
     popup/              the notification popup window (popup.html)
     theme/              Flexis brand theme for Fluent UI (ADR 062 tokens, Inter)
   src-tauri/            Rust core
-    src/api.rs          HTTP client for /api/desktop (URL rules, no redirects)
+    src/net.rs          the HTTP client: blocking ureq on plain sockets, TLS, proxy, phase logging
+    src/api.rs          /api/desktop requests (URL rules, no redirects)
     src/session.rs      pairing, live SSE connection, feed, sign-out
-    src/sse.rs          incremental SSE parser (unit tested)
+    src/sse.rs          incremental SSE parser and the stream reader thread (unit tested)
     src/credentials.rs  device token in Windows Credential Manager
-    src/updates.rs      self-update from the Flexis server
+    src/updates.rs      self-update from the Flexis server (check, download, minisign check, NSIS)
     src/tray.rs         tray icon and menu
     src/popup.rs        Flexis notification popup window (placement, no-focus show/hide)
     src/notify.rs       routes notifications to the popup or Windows toasts
@@ -45,7 +46,14 @@ Security, in short:
   (service `Flexis Desktop`, account = server origin) and sent as `Authorization: Device <token>`.
   A 401 or an SSE `revoked` event signs the app out.
 - Updates are verified against the minisign public key in `tauri.conf.json`
-  (`plugins.updater.pubkey`) before they are installed.
+  (`plugins.updater.pubkey`) before they are installed. `updates.rs` implements the same protocol
+  as tauri-plugin-updater (which is not used: see below).
+- Network I/O uses only plain blocking sockets (`ureq`, on worker threads), never tokio/mio
+  sockets: some Winsock layered service providers (for example Astrill VPN's `ASProxy64.dll`)
+  crash the process on mio's socket ioctls. Don't add `reqwest`, `tokio::net` or plugins that use
+  them. Each network step (resolving host, connecting, TLS handshake, request sent, response) is
+  logged for the first request and after failures, so Flexis.log shows where a connection stopped.
+  The system proxy is used (environment variables and the Windows Internet Settings proxy).
 
 Files on Windows:
 

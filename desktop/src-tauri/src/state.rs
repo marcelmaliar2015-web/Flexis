@@ -43,8 +43,8 @@ pub struct AppState {
     pub live_task: Mutex<Option<JoinHandle<()>>>,
     pub pairing: Mutex<Option<Pairing>>,
     pub update_ui: Mutex<UpdateUi>,
-    #[cfg(desktop)]
-    pub pending_update: Mutex<Option<tauri_plugin_updater::Update>>,
+    /// The update found by the last check, installed by `updates::install`.
+    pub pending_update: Mutex<Option<crate::updates::Release>>,
     /// Times of recent toasts, for burst limiting.
     pub toast_times: Mutex<VecDeque<Instant>>,
     pub suppressed_toasts: Mutex<u32>,

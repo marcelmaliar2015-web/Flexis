@@ -14,6 +14,9 @@ new version's notes (shown in the app's "What's new").
 
 ## [Unreleased]
 
+### Fixed
+- Flexis no longer closes when connecting on PCs with certain VPN or network-filter software installed (for example Astrill VPN). This also applies to checking for and downloading updates.
+
 ## [0.2.0] - 2026-12-22
 
 ### Added

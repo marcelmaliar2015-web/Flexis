@@ -42,31 +42,6 @@ impl AppError {
     }
 }
 
-impl From<reqwest::Error> for AppError {
-    fn from(e: reqwest::Error) -> Self {
-        if e.is_decode() {
-            return AppError::BadResponse(e.to_string());
-        }
-        // reqwest's Display omits the root cause (e.g. "certificate not valid for name"), which
-        // is exactly what the user needs to see, so walk the source chain.
-        let mut msg = String::new();
-        let mut src: Option<&dyn std::error::Error> = Some(&e);
-        let mut last = String::new();
-        while let Some(s) = src {
-            let part = s.to_string();
-            if !part.is_empty() && !last.contains(&part) {
-                if !msg.is_empty() {
-                    msg.push_str(": ");
-                }
-                msg.push_str(&part);
-                last = part;
-            }
-            src = s.source();
-        }
-        AppError::Network(msg)
-    }
-}
-
 impl From<std::io::Error> for AppError {
     fn from(e: std::io::Error) -> Self {
         AppError::Other(e.to_string())

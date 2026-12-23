@@ -24,6 +24,7 @@ mod crash;
 mod credentials;
 mod error;
 mod models;
+mod net;
 mod notify;
 mod popup;
 mod session;
@@ -72,8 +73,9 @@ pub fn run() {
             .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
                 show_main_window(app)
             }))
-            .plugin(tauri_plugin_autostart::Builder::new().arg("--minimized").build())
-            .plugin(tauri_plugin_updater::Builder::new().build());
+            .plugin(tauri_plugin_autostart::Builder::new().arg("--minimized").build());
+        // Updates: our own updater in updates.rs (tauri-plugin-updater's HTTP client uses tokio
+        // sockets, which some Windows network filters crash on; see net.rs).
     }
 
     builder

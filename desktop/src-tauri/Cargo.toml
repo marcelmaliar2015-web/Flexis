@@ -4,7 +4,7 @@ version = "0.2.0"
 description = "Flexis Desktop: notifications from your Flexis server"
 authors = ["Flexis"]
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.85"
 
 [lib]
 # The `_lib` suffix avoids a name clash with the binary on Windows (cargo issue #8519).
@@ -23,12 +23,20 @@ tauri-plugin-opener = "2"
 tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# rustls (ring) with the OS certificate verifier (rustls-platform-verifier), the same stack the updater uses, so
-# certificates trusted by Windows (including corporate CAs) are accepted. There is deliberately no way to disable
-# certificate validation.
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "http2", "charset", "system-proxy"] }
+# HTTP: blocking ureq on plain std sockets (never tokio/mio sockets: some Winsock LSPs, e.g. Astrill VPN's
+# ASProxy64.dll, crash the process on mio's socket ioctls; see src/net.rs). rustls (ring) with the OS certificate
+# verifier (rustls-platform-verifier), so certificates trusted by Windows (including corporate CAs) are accepted.
+# There is deliberately no way to disable certificate validation. win-system-proxy: the Windows proxy settings.
+# `~3.6`: net.rs uses ureq's `unversioned` connector API, which may change in minor versions.
+ureq = { version = "~3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier", "json", "socks-proxy", "win-system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+# Timers and channels only: no "net" feature, no tokio sockets.
 tokio = { version = "1", features = ["time", "sync", "macros"] }
+# Update verification, as tauri-plugin-updater does it.
+minisign-verify = "0.3"
+base64 = "0.22"
+semver = "1"
+percent-encoding = "2"
 url = "2"
 thiserror = "2"
 log = "0.4"
@@ -39,16 +47,21 @@ tauri-plugin-log = "2"
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
-tauri-plugin-updater = "2"
 
 # Device token storage: Windows Credential Manager on Windows; the other back ends only exist so the
 # crate builds (and can be tried) on developer machines.
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
+# ShellExecuteW to start the update installer (as tauri-plugin-updater does).
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", features = ["linux-native"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", features = ["apple-native"] }
+
+[dev-dependencies]
+# Signs test packages in the update tests (the same crate `tauri signer` uses).
+minisign = "0.7"
 
 [profile.release]
 codegen-units = 1

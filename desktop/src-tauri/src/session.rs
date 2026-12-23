@@ -10,7 +10,7 @@ use crate::error::{AppError, AppResult};
 use crate::models::*;
 use crate::notify;
 use crate::settings::trim_feed;
-use crate::sse::{SseItem, SseParser};
+use crate::sse::{Chunk, SseItem, SseParser};
 use crate::state::{lock, now_ms, AppState, Pairing};
 
 /// The server pings every 20 s; this long without a byte means the connection is dead.
@@ -436,15 +436,21 @@ fn sort_key(e: &MailEvent) -> String {
 async fn run_stream(app: &AppHandle, origin: &str, token: &str, attempt: &mut u32) -> AppResult<StreamEnd> {
     let state = app.state::<AppState>();
     let since = state.settings().last_cursor;
-    let mut resp = state.api.events(origin, token, since.as_deref()).await?;
+    // Read on its own thread with blocking socket reads; dropping `stream` (this task being
+    // aborted, or returning) cuts the connection.
+    let mut stream = state.api.events(origin, token, since.as_deref(), IDLE_TIMEOUT).await?;
     let mut parser = SseParser::new();
 
     loop {
-        let chunk = match tokio::time::timeout(IDLE_TIMEOUT, resp.chunk()).await {
+        // The socket read timeout normally fires first; this is a second guard.
+        let chunk = match tokio::time::timeout(IDLE_TIMEOUT + Duration::from_secs(5), stream.next()).await {
             Err(_) => return Err(AppError::Network("no data from the server for 60 seconds".into())),
-            Ok(Err(e)) => return Err(e.into()),
-            Ok(Ok(None)) => return Ok(StreamEnd::Closed),
-            Ok(Ok(Some(bytes))) => bytes,
+            Ok(Chunk::Error(AppError::Network(m))) if m.starts_with("no data from the server") => {
+                return Err(AppError::Network("no data from the server for 60 seconds".into()))
+            }
+            Ok(Chunk::Error(e)) => return Err(e),
+            Ok(Chunk::End) => return Ok(StreamEnd::Closed),
+            Ok(Chunk::Data(bytes)) => bytes,
         };
         for item in parser.push(&chunk) {
             let SseItem::Event(ev) = item else { continue }; // comments (pings) just keep the timer alive

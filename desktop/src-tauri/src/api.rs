@@ -2,15 +2,19 @@
 //!
 //! Every request to the server goes through here. The device token is passed in by the
 //! caller for each request and is only ever written into the `Authorization` header.
+//!
+//! Requests use the blocking client in `net.rs` on a blocking thread (see there for why the app
+//! must not use tokio sockets); the functions here stay `async` for their callers.
 
 use std::time::Duration;
 
-use reqwest::{header, Client, Method, RequestBuilder, Response, StatusCode};
 use serde_json::json;
 use url::Url;
 
 use crate::error::{AppError, AppResult};
 use crate::models::*;
+use crate::net::{self, Method, StatusCode};
+use crate::sse::EventStream;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -101,56 +105,87 @@ pub fn safe_external_url(raw: &str, origin: Option<&str>) -> AppResult<String> {
 
 #[derive(Clone)]
 pub struct Api {
-    http: Client,
+    http: ureq::Agent,
+    user_agent: String,
+}
+
+/// One request, described with owned values so it can move to a blocking thread.
+struct Req {
+    method: Method,
+    url: String,
+    token: Option<String>,
+    accept: &'static str,
+    json: Option<serde_json::Value>,
+}
+
+impl Req {
+    fn new(method: Method, origin: &str, path: &str, token: Option<&str>) -> Self {
+        Self {
+            method,
+            url: format!("{origin}/api/desktop/{path}"),
+            token: token.map(str::to_string),
+            accept: "application/json",
+            json: None,
+        }
+    }
+
+    fn json(mut self, body: serde_json::Value) -> Self {
+        self.json = Some(body);
+        self
+    }
+
+    fn http_request(&self) -> AppResult<ureq::http::request::Builder> {
+        let mut b = ureq::http::Request::builder()
+            .method(self.method.clone())
+            .uri(&self.url)
+            .header("Accept", self.accept);
+        if let Some(t) = &self.token {
+            b = b.header("Authorization", format!("Device {t}"));
+        }
+        Ok(b)
+    }
+}
+
+/// A received response: status and body text (bodies of this API are small JSON documents).
+struct Answer {
+    status: StatusCode,
+    text: String,
+}
+
+impl Answer {
+    fn json<T: serde::de::DeserializeOwned>(&self) -> AppResult<T> {
+        serde_json::from_str(&self.text).map_err(|e| AppError::BadResponse(e.to_string()))
+    }
 }
 
 impl Api {
     pub fn new(app_version: &str) -> Self {
-        // reqwest is built without a default crypto provider; install ring, exactly as
-        // tauri-plugin-updater does (aws-lc-rs would need NASM/CMake on the Windows build agent).
-        if rustls::crypto::CryptoProvider::get_default().is_none() {
-            #[allow(deprecated)] // deprecated only for lacking post-quantum key exchange
-            let _ = rustls::crypto::ring::default_provider().install_default();
+        let user_agent = net::user_agent(app_version);
+        Self {
+            http: net::agent(&user_agent),
+            user_agent,
         }
-        let http = Client::builder()
-            .user_agent(format!("FlexisDesktop/{app_version} ({})", std::env::consts::OS))
-            .connect_timeout(Duration::from_secs(15))
-            // Never follow redirects: a redirect could downgrade to http or move the
-            // Authorization header to another host. The API does not redirect.
-            .redirect(reqwest::redirect::Policy::none())
-            .tcp_keepalive(Duration::from_secs(30))
-            .build()
-            .expect("HTTP client configuration is valid");
-        Self { http }
     }
 
-    fn url(origin: &str, path: &str) -> String {
-        format!("{origin}/api/desktop/{path}")
+    /// The shared HTTP agent (connection pool), for other blocking requests such as updates.
+    pub fn agent(&self) -> ureq::Agent {
+        self.http.clone()
     }
 
-    fn request(&self, method: Method, origin: &str, path: &str, token: Option<&str>) -> RequestBuilder {
-        let mut rb = self
-            .http
-            .request(method, Self::url(origin, path))
-            .header(header::ACCEPT, "application/json");
-        if let Some(t) = token {
-            rb = rb.header(header::AUTHORIZATION, format!("Device {t}"));
-        }
-        rb
+    /// Sends a request on a blocking thread and reads the whole body (overall timeout 30 s).
+    async fn send(&self, req: Req) -> AppResult<Answer> {
+        let agent = self.http.clone();
+        net::blocking(move || send_blocking(&agent, &req)).await
     }
 
     pub async fn info(&self, origin: &str) -> AppResult<ServerInfo> {
-        let resp = self
-            .request(Method::GET, origin, "info", None)
-            .timeout(REQUEST_TIMEOUT)
-            .send()
-            .await?;
-        let resp = check(resp, false).await.map_err(|e| match e {
+        let resp = self.send(Req::new(Method::GET, origin, "info", None)).await?;
+        let resp = check(resp, false).map_err(|e| match e {
             // Anything other than a JSON answer from /api/desktop/info means "not Flexis".
             AppError::Server { status: 404, .. } => AppError::NotFlexis,
             other => other,
         })?;
-        let info: InfoResponse = resp.json().await.map_err(|_| AppError::NotFlexis)?;
+        let info: InfoResponse = resp.json().map_err(|_| AppError::NotFlexis)?;
         if info.product != "Flexis" {
             return Err(AppError::NotFlexis);
         }
@@ -171,12 +206,9 @@ impl Api {
     pub async fn pair_start(&self, origin: &str, device_name: &str, app_version: &str) -> AppResult<PairStartResponse> {
         let body = json!({ "deviceName": device_name, "platform": platform(), "appVersion": app_version });
         let resp = self
-            .request(Method::POST, origin, "pair/start", None)
-            .json(&body)
-            .timeout(REQUEST_TIMEOUT)
-            .send()
+            .send(Req::new(Method::POST, origin, "pair/start", None).json(body))
             .await?;
-        Ok(check(resp, false).await?.json().await?)
+        check(resp, false)?.json()
     }
 
     /// Polls a pairing. Lenient about status codes: a server may answer non-final states with
@@ -184,12 +216,9 @@ impl Api {
     pub async fn pair_poll(&self, origin: &str, device_code: &str) -> AppResult<PairPollResponse> {
         let body = json!({ "deviceCode": device_code });
         let resp = self
-            .request(Method::POST, origin, "pair/poll", None)
-            .json(&body)
-            .timeout(REQUEST_TIMEOUT)
-            .send()
+            .send(Req::new(Method::POST, origin, "pair/poll", None).json(body))
             .await?;
-        let status = resp.status();
+        let status = resp.status;
         if status == StatusCode::TOO_MANY_REQUESTS {
             return Ok(PairPollResponse {
                 status: "slow_down".into(),
@@ -198,8 +227,7 @@ impl Api {
                 user_name: None,
             });
         }
-        let text = resp.text().await?;
-        if let Ok(parsed) = serde_json::from_str::<PairPollResponse>(&text) {
+        if let Ok(parsed) = serde_json::from_str::<PairPollResponse>(&resp.text) {
             return Ok(parsed);
         }
         if status.is_success() {
@@ -214,58 +242,151 @@ impl Api {
         } else {
             Err(AppError::Server {
                 status: status.as_u16(),
-                message: error_message(&text),
+                message: error_message(&resp.text),
             })
         }
     }
 
     pub async fn me(&self, origin: &str, token: &str) -> AppResult<MeResponse> {
-        let resp = self
-            .request(Method::GET, origin, "me", Some(token))
-            .timeout(REQUEST_TIMEOUT)
-            .send()
-            .await?;
-        Ok(check(resp, true).await?.json().await?)
+        let resp = self.send(Req::new(Method::GET, origin, "me", Some(token))).await?;
+        check(resp, true)?.json()
     }
 
     pub async fn recent(&self, origin: &str, token: &str, take: u32) -> AppResult<RecentResponse> {
         let resp = self
-            .request(Method::GET, origin, &format!("recent?take={take}"), Some(token))
-            .timeout(REQUEST_TIMEOUT)
-            .send()
+            .send(Req::new(
+                Method::GET,
+                origin,
+                &format!("recent?take={take}"),
+                Some(token),
+            ))
             .await?;
-        Ok(check(resp, true).await?.json().await?)
+        check(resp, true)?.json()
     }
 
     pub async fn delete_me(&self, origin: &str, token: &str) -> AppResult<()> {
-        let resp = self
-            .request(Method::DELETE, origin, "me", Some(token))
-            .timeout(REQUEST_TIMEOUT)
-            .send()
-            .await?;
-        check(resp, true).await?;
+        let resp = self.send(Req::new(Method::DELETE, origin, "me", Some(token))).await?;
+        check(resp, true)?;
         Ok(())
     }
 
-    /// Opens the event stream. No overall timeout: the caller enforces an idle timeout.
-    pub async fn events(&self, origin: &str, token: &str, since: Option<&str>) -> AppResult<Response> {
+    /// Opens the event stream on its own connection (and its own agent, so that dropping the
+    /// stream can cut it off). Connecting and getting the response headers is bounded (15 s to
+    /// connect, 30 s for the headers); after that a read that gets nothing for `idle` fails.
+    pub async fn events(
+        &self,
+        origin: &str,
+        token: &str,
+        since: Option<&str>,
+        idle: Duration,
+    ) -> AppResult<EventStream> {
         let path = match since {
             Some(c) => format!("events?since={}", urlencode(c)),
             None => "events".to_string(),
         };
-        let mut rb = self
-            .request(Method::GET, origin, &path, Some(token))
-            .header(header::ACCEPT, "text/event-stream")
-            .header(header::CACHE_CONTROL, "no-cache");
-        if let Some(c) = since {
-            rb = rb.header("Last-Event-ID", c);
-        }
-        // Bound only the time to get the response headers.
-        let resp = tokio::time::timeout(REQUEST_TIMEOUT, rb.send())
-            .await
-            .map_err(|_| AppError::Network("timed out waiting for the server".into()))??;
-        check(resp, true).await
+        let mut req = Req::new(Method::GET, origin, &path, Some(token));
+        req.accept = "text/event-stream";
+        let last_event_id = since.map(str::to_string);
+        let agent = net::agent(&self.user_agent);
+        // Cuts the connection if this future is dropped (stream stopped) while connecting.
+        let guard = ShutdownOnDrop(Some(agent.clone()));
+        let resp = net::blocking(move || {
+            let mut b = req.http_request()?.header("Cache-Control", "no-cache");
+            if let Some(c) = &last_event_id {
+                b = b.header("Last-Event-ID", c.as_str());
+            }
+            let request = b.body(()).map_err(|e| AppError::Other(e.to_string()))?;
+            let request = agent
+                .configure_request(request)
+                .timeout_send_request(Some(REQUEST_TIMEOUT))
+                .timeout_recv_response(Some(REQUEST_TIMEOUT))
+                .timeout_per_read(Some(idle))
+                .build();
+            let what = format!("GET {}", net::describe(&req.url));
+            net::phase("request", &what);
+            let resp = agent.run(request).map_err(|e| {
+                let err = net::map_err(e);
+                net::failed(&what, &err);
+                err
+            })?;
+            net::phase("response", resp.status());
+            net::succeeded();
+            let status = resp.status();
+            if status.is_success() {
+                return Ok(resp);
+            }
+            let mut resp = resp;
+            let text = if status.is_redirection() {
+                String::new()
+            } else {
+                resp.body_mut().read_to_string().unwrap_or_default()
+            };
+            Err(check(Answer { status, text }, true)
+                .err()
+                .unwrap_or_else(|| AppError::Server {
+                    status: status.as_u16(),
+                    message: None,
+                }))
+        })
+        .await?;
+        Ok(EventStream::start(guard, resp.into_body()))
     }
+}
+
+/// Shuts an agent down when dropped: interrupts any request blocked on it in another thread.
+pub struct ShutdownOnDrop(Option<ureq::Agent>);
+
+impl Drop for ShutdownOnDrop {
+    fn drop(&mut self) {
+        if let Some(agent) = self.0.take() {
+            agent.shutdown();
+        }
+    }
+}
+
+/// Runs one request on the current (blocking) thread and reads its body.
+fn send_blocking(agent: &ureq::Agent, req: &Req) -> AppResult<Answer> {
+    let what = format!("{} {}", req.method, net::describe(&req.url));
+    net::phase("request", &what);
+    let result = (|| {
+        let b = req.http_request()?;
+        let mut resp = match &req.json {
+            Some(body) => {
+                let bytes = serde_json::to_vec(body).map_err(|e| AppError::Other(e.to_string()))?;
+                let request = b
+                    .header("Content-Type", "application/json")
+                    .body(bytes)
+                    .map_err(|e| AppError::Other(e.to_string()))?;
+                let request = agent
+                    .configure_request(request)
+                    .timeout_global(Some(REQUEST_TIMEOUT))
+                    .build();
+                agent.run(request)
+            }
+            None => {
+                let request = b.body(()).map_err(|e| AppError::Other(e.to_string()))?;
+                let request = agent
+                    .configure_request(request)
+                    .timeout_global(Some(REQUEST_TIMEOUT))
+                    .build();
+                agent.run(request)
+            }
+        }
+        .map_err(net::map_err)?;
+        let status = resp.status();
+        net::phase("response", status);
+        let text = if status.is_redirection() {
+            String::new()
+        } else {
+            resp.body_mut().read_to_string().map_err(net::map_err)?
+        };
+        Ok(Answer { status, text })
+    })();
+    match &result {
+        Ok(_) => net::succeeded(),
+        Err(e) => net::failed(&what, e),
+    }
+    result
 }
 
 /// Sent as `platform` when pairing: "windows" (or "macos" / "linux" for dev builds).
@@ -278,8 +399,8 @@ fn urlencode(s: &str) -> String {
 }
 
 /// Maps non-success responses to errors. `device_auth`: 401/403 mean the token is no longer valid.
-async fn check(resp: Response, device_auth: bool) -> AppResult<Response> {
-    let status = resp.status();
+fn check(resp: Answer, device_auth: bool) -> AppResult<Answer> {
+    let status = resp.status;
     if status.is_success() {
         return Ok(resp);
     }
@@ -292,10 +413,9 @@ async fn check(resp: Response, device_auth: bool) -> AppResult<Response> {
             message: Some("the server tried to redirect; check the address (redirects are not followed)".into()),
         });
     }
-    let text = resp.text().await.unwrap_or_default();
     Err(AppError::Server {
         status: status.as_u16(),
-        message: error_message(&text),
+        message: error_message(&resp.text),
     })
 }
 
@@ -352,5 +472,52 @@ mod tests {
         assert!(safe_external_url("javascript:alert(1)", o).is_err());
         assert!(safe_external_url("http://evil.example.com", o).is_err());
         assert!(safe_external_url("http://localhost:5173/devices/pair", Some("http://localhost:5000")).is_ok());
+    }
+
+    /// Against the real Flexis server (network needed): `cargo test --lib live_ -- --ignored`.
+    #[test]
+    #[ignore]
+    fn live_info() {
+        let origin =
+            std::env::var("FLEXIS_TEST_ORIGIN").unwrap_or_else(|_| "https://flexis.172-86-107-176.nip.io".into());
+        let api = Api::new("0.2.0");
+        let info = tauri::async_runtime::block_on(api.info(&origin)).unwrap();
+        eprintln!(
+            "server {} api {:?} latest {:?}",
+            info.server_name, info.api_version, info.latest_version
+        );
+        assert!(info.secure);
+        // A wrong token is rejected with 401 -> signed out.
+        let me = tauri::async_runtime::block_on(api.me(&origin, "not-a-token"));
+        assert!(matches!(me, Err(AppError::Unauthorized)), "{me:?}");
+    }
+
+    #[test]
+    fn info_rejects_non_flexis_servers() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for (i, s) in listener.incoming().enumerate() {
+                let mut s = s.unwrap();
+                let mut buf = [0u8; 4096];
+                let _ = s.read(&mut buf);
+                let resp: &[u8] = match i {
+                    0 => b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n",
+                    1 => b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\n<html>",
+                    _ => {
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 40\r\n\r\n{\"product\":\"Flexis\",\"serverName\":\"Home\"}"
+                    }
+                };
+                let _ = s.write_all(resp);
+            }
+        });
+        let api = Api::new("test");
+        let run = |f| tauri::async_runtime::block_on(f);
+        assert!(matches!(run(api.info(&origin)), Err(AppError::NotFlexis)));
+        assert!(matches!(run(api.info(&origin)), Err(AppError::NotFlexis)));
+        let info = run(api.info(&origin)).unwrap();
+        assert_eq!(info.server_name, "Home");
+        assert!(!info.secure);
     }
 }
