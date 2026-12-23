@@ -25,6 +25,7 @@ import {
 } from "@/features/dashboard/dashboardStats";
 import { ConnectionsPanel } from "@/features/dashboard/DashboardConnectionsPanel";
 import { DashboardKpi } from "@/features/dashboard/dashboardUi";
+import { DashboardTimelineChart } from "@/features/dashboard/DashboardTimelineChart";
 import { useDashboardData } from "@/features/dashboard/useDashboardData";
 import { isQueryLoading } from "@/shared/api/queryState";
 import { useTimeZone } from "@/shared/time/useTimeZone";
@@ -279,6 +280,18 @@ export function DashboardPage() {
             <DashboardSummaryTiles />
             <UpcomingInterviewsTile timeZone={timeZone} now={now} />
           </Box>
+          {data.can.applications ? (
+            <Box sx={{ mt: 2 }}>
+              <DashboardTimelineChart
+                board={data.applications.data}
+                loading={appsLoading}
+                failed={sheetsFailedApps}
+                blocked={sheetsBlocked ?? (data.google.data && !data.connected ? "Connect Google first" : undefined)}
+                timeZone={timeZone}
+                now={now}
+              />
+            </Box>
+          ) : null}
         </Box>
 
         <Box component="section" aria-label="Progress" sx={{ mb: 3.5 }}>
