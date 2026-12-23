@@ -12,6 +12,8 @@ export type PipelineAutomation = {
   /** "ok", "warning", "failed", or "" before the first run. */
   lastStatus: string;
   lastMessage: string;
+  /** Why resumes can't be generated for this profile (no prompt, no API key…), or null when ready. */
+  resumeBlockedReason: string | null;
 };
 
 export type AutomationRunItem = {

@@ -19,7 +19,7 @@ import TextField from "@mui/material/TextField";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Play, Workflow } from "lucide-react";
+import { Play, TriangleAlert, Workflow } from "lucide-react";
 import { useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import {
@@ -237,21 +237,47 @@ export function PipelineAutomationCard() {
                     const saving =
                       saveMutation.isPending && saveMutation.variables?.pipelineId === pipeline.pipelineId;
                     const inRun = running?.items.find((item) => item.pipelineId === pipeline.pipelineId);
+                    const blocked = pipeline.resumeBlockedReason;
+                    // Can't turn on "Update + generate" until the profile has its prompt and API key.
+                    const lockedOff = Boolean(blocked) && !pipeline.enabled && pipeline.generateResumes;
                     return (
                       <TableRow key={pipeline.pipelineId} hover>
                         <PrimaryCell
                           sx={{ width: 190, maxWidth: 190 }}
-                          secondary={`from ${pipeline.sourceTitle} · ${pipeline.locationName}`}
+                          secondary={
+                            <>
+                              {`from ${pipeline.sourceTitle} · ${pipeline.locationName}`}
+                              {blocked ? (
+                                <Box
+                                  component="span"
+                                  sx={{ display: "flex", alignItems: "flex-start", gap: 0.5, mt: 0.5, color: "warning.main", whiteSpace: "normal" }}
+                                >
+                                  <TriangleAlert size={13} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden />
+                                  <span>Resumes can't be generated: {blocked}</span>
+                                </Box>
+                              ) : null}
+                            </>
+                          }
                         >
                           {pipeline.profileTitle}
                         </PrimaryCell>
                         <TableCell align="left">
-                          <Switch
-                            checked={pipeline.enabled}
-                            disabled={saving}
-                            onChange={(event) => change(pipeline, { enabled: event.target.checked })}
-                            slotProps={{ input: { "aria-label": `Automatic runs for ${pipeline.profileTitle}` } }}
-                          />
+                          <Tooltip
+                            title={
+                              lockedOff
+                                ? `Resumes can't be generated: ${blocked} Or choose "Update only".`
+                                : ""
+                            }
+                          >
+                            <span>
+                              <Switch
+                                checked={pipeline.enabled}
+                                disabled={saving || lockedOff}
+                                onChange={(event) => change(pipeline, { enabled: event.target.checked })}
+                                slotProps={{ input: { "aria-label": `Automatic runs for ${pipeline.profileTitle}` } }}
+                              />
+                            </span>
+                          </Tooltip>
                         </TableCell>
                         <TableCell align="left">
                           <TextField
@@ -295,7 +321,9 @@ export function PipelineAutomationCard() {
                             sx={{ minWidth: 200 }}
                             slotProps={{ htmlInput: { "aria-label": `What to do for ${pipeline.profileTitle}` } }}
                           >
-                            <MenuItem value="generate">Update + generate resumes</MenuItem>
+                            <MenuItem value="generate" disabled={Boolean(blocked) && pipeline.enabled && !pipeline.generateResumes}>
+                              Update + generate resumes
+                            </MenuItem>
                             <MenuItem value="update">Update only</MenuItem>
                           </TextField>
                         </TableCell>

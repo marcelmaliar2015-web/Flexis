@@ -14,7 +14,9 @@ public sealed record PipelineAutomationDto(
     DateTimeOffset? NextRunAt,
     DateTimeOffset? LastRunAt,
     string LastStatus,
-    string LastMessage);
+    string LastMessage,
+    /// <summary>Why resumes can't be generated for this profile (no prompt, no API key…), or null when ready.</summary>
+    string? ResumeBlockedReason);
 
 public sealed record AutomationRunItemDto(
     Guid PipelineId,

@@ -1018,6 +1018,26 @@ public sealed partial class JobResumeGenerationService
                 cancellationToken);
     }
 
+    /// <summary>
+    /// Why resumes can't be generated for this profile right now (missing prompt, API key or sheet), or null when ready.
+    /// Cheap: no Google Sheets call.
+    /// </summary>
+    public async Task<string?> ReadinessAsync(Guid userId, Guid profileId, CancellationToken cancellationToken)
+    {
+        var profile = await _catalog.GetByIdAsync(userId, profileId, cancellationToken);
+        if (profile is null || profile.Kind != JobCatalogKind.Profile)
+        {
+            return "Profile was not found.";
+        }
+
+        if (string.IsNullOrWhiteSpace(profile.SpreadsheetId))
+        {
+            return $"{profile.Title} has no Google Sheet.";
+        }
+
+        return (await ResolveConfigAsync(userId, profile, cancellationToken)).NotReadyReason;
+    }
+
     private async Task<ProfileConfig> ResolveConfigAsync(
         Guid userId,
         JobCatalogItem profile,

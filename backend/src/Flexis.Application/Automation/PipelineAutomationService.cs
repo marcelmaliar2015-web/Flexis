@@ -48,6 +48,12 @@ public sealed class PipelineAutomationService
         var automations = (await _automations.ListAsync(userId, cancellationToken))
             .ToDictionary(item => item.PipelineEntryId);
         var titles = await TitlesAsync(userId, cancellationToken);
+        var blocked = new Dictionary<Guid, string?>();
+        foreach (var profileId in entries.Select(entry => entry.ProfileId).Distinct())
+        {
+            blocked[profileId] = await _resumes.ReadinessAsync(userId, profileId, cancellationToken);
+        }
+
         var pipelines = entries
             .Select(entry =>
             {
@@ -64,7 +70,8 @@ public sealed class PipelineAutomationService
                     automation?.NextRunAt,
                     automation?.LastRunAt,
                     automation?.LastStatus ?? string.Empty,
-                    automation?.LastMessage ?? string.Empty);
+                    automation?.LastMessage ?? string.Empty,
+                    blocked.GetValueOrDefault(entry.ProfileId));
             })
             .OrderBy(item => item.ProfileTitle, StringComparer.OrdinalIgnoreCase)
             .ThenBy(item => item.SourceTitle, StringComparer.OrdinalIgnoreCase)
@@ -85,11 +92,19 @@ public sealed class PipelineAutomationService
         PipelineAutomationWriteRequest request,
         CancellationToken cancellationToken)
     {
-        _ = await _entries.GetByIdAsync(userId, pipelineId, cancellationToken)
+        var entry = await _entries.GetByIdAsync(userId, pipelineId, cancellationToken)
             ?? throw new NotFoundException("Pipeline row was not found.");
         if (!PipelineAutomation.IsAllowedInterval(request.IntervalHours))
         {
             throw new ValidationFailedException("Choose how often to run from the list.");
+        }
+
+        // Automatic resume generation needs the profile's prompt and API key; otherwise every run would just fail.
+        if (request.Enabled && request.GenerateResumes
+            && await _resumes.ReadinessAsync(userId, entry.ProfileId, cancellationToken) is { } reason)
+        {
+            throw new ValidationFailedException(
+                $"Automatic resume generation can't be turned on yet. {reason} Or choose \"Update only\".");
         }
 
         var automation = (await _automations.ListAsync(userId, cancellationToken))
