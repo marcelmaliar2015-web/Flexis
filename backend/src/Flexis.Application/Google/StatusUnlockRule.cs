@@ -7,7 +7,8 @@ public sealed record StatusUnlockRule(
     ProfileStatusUnlockScope Scope,
     IReadOnlySet<string> RowKeys,
     DateTimeOffset? AddedFrom,
-    DateTimeOffset? AddedTo);
+    DateTimeOffset? AddedTo,
+    DateTimeOffset ExpiresAt);
 
 /// <summary>Active temporary Status unlocks for a profile workbook. Read fresh on every lock apply.</summary>
 public interface IStatusUnlockSource

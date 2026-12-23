@@ -142,10 +142,10 @@ public interface IGoogleSheetsWorkspace
     /// Rows without a readable time are left out.
     /// </summary>
     /// <summary>
-    /// Sets the "Applied after posting" column of a profile main tab: row number → text; rows not listed are
-    /// cleared. Only changed cells are written. Returns how many cells changed (0 when the tab lacks the column).
+    /// Sets the "Time to lock" column of a profile main tab: row number → text; rows not listed are cleared.
+    /// Only changed cells are written. Returns how many cells changed (0 when the tab lacks the column).
     /// </summary>
-    Task<int> WriteProfileAppliedAfterAsync(
+    Task<int> WriteProfileTimeToLockAsync(
         string accessToken,
         string spreadsheetId,
         string mainSheetName,

@@ -68,3 +68,4 @@ One file per significant architecture choice. Record a decision when you introdu
 | [046](046-automation-page.md) | Automation page and pipeline update + generate |
 | [047](047-usage-page.md) | Usage page and per-request AI usage log |
 | [061](061-groups-roles-permissions.md) | Groups, roles, per-area permissions and Super Admin impersonation |
+| [063](063-time-to-lock-column.md) | Profile sheet "Time to lock" column (replaces Applied after posting) |

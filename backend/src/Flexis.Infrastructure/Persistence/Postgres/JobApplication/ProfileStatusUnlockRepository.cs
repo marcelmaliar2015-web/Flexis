@@ -86,7 +86,8 @@ internal sealed class ProfileStatusUnlockSource : IStatusUnlockSource
                 unlock.Scope,
                 ParseKeys(unlock.RowKeysJson),
                 unlock.AddedFrom,
-                unlock.AddedTo))
+                unlock.AddedTo,
+                unlock.ExpiresAt))
             .ToArray();
     }
 

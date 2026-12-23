@@ -65,11 +65,11 @@ internal sealed class ApplicationTrackingWorker : BackgroundService
                     try
                     {
                         using var scope = _scopes.CreateScope();
-                        await scope.ServiceProvider.GetRequiredService<ProfileAppliedTimingService>().SyncAsync(userId, stoppingToken);
+                        await scope.ServiceProvider.GetRequiredService<ProfileTimeToLockService>().SyncAsync(userId, stoppingToken);
                     }
                     catch (Exception exception) when (exception is not OperationCanceledException)
                     {
-                        _logger.LogWarning(exception, "Applied after posting update failed user={UserId}", userId);
+                        _logger.LogWarning(exception, "Time to lock update failed user={UserId}", userId);
                     }
 
                     try

@@ -16,3 +16,8 @@ The user wants the profile sheet itself to show how long after a job was posted 
   Applied before Status tracking began, or Applied is earlier than Posted.
 - `ProfileAppliedTimingService` runs after each 5-minute status pass (`ApplicationTrackingWorker`), reads the
   column and writes only cells that differ. Row compaction copies every column, so values move with their rows.
+
+## Superseded (2026-12-23)
+
+Column J is now **Time to lock** — see [063-time-to-lock-column.md](063-time-to-lock-column.md). The layout upgrade
+renames an existing "Applied after posting" header in place and clears its old values.
