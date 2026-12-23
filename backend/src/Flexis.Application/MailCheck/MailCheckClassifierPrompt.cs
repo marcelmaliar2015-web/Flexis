@@ -35,6 +35,7 @@ Rules:
 - Prefer less_important over other and need_action for bulk alerts, digests, and suggestions you did not solicit for a specific application.
 - Background checks, assessments, scheduling, AI interviews, verification codes, and HR tasks for an application you submitted belong in the specific labels above, not less_important.
 - Prefer need_action over other when the mail needs the user to notice, decide, reply, or act and no specific action label fits, or when two or more labels could apply and the choice is unclear.
+- Prefer need_action when the mail asks you to fill out, sign, upload, or send something (a form, document, or reference) for an application, even inside a status update or HR paperwork; this overrides applied and other, but not assessment, schedule, availability, ai_interview, or code.
 - Use other only when the mail is clearly job-related for an active process, you are confident it is routine process mail, and it does not need urgent human triage.
 - Use need_action rather than guessing when the body is incomplete, contradictory, or too vague to classify confidently.
 
