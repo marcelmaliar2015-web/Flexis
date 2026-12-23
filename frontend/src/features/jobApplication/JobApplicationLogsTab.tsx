@@ -220,7 +220,7 @@ export function JobApplicationLogsTab() {
         {logsQuery.isPending ? (
           <Box role="status" aria-label="Loading activity">
             {Array.from({ length: 6 }, (_, index) => (
-              <Box key={index} sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "72px minmax(0, 1fr)" }, gap: 2, px: 2.5, py: 2, borderBottom: index === 5 ? 0 : `1px solid ${theme.palette.divider}` }}>
+              <Box key={index} sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "104px minmax(0, 1fr)" }, gap: 2, px: 2.5, py: 2, borderBottom: index === 5 ? 0 : `1px solid ${theme.palette.divider}` }}>
                 <Bone width={48} height={10} />
                 <Box sx={{ display: "grid", gap: 1 }}>
                   <Box sx={{ display: "flex", gap: 1 }}>
@@ -308,7 +308,7 @@ function LogRow({ item, time }: { item: JobApplicationLog; time: string }) {
     <Box
       sx={{
         display: "grid",
-        gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "72px minmax(0, 1fr)" },
+        gridTemplateColumns: { xs: "minmax(0, 1fr)", sm: "104px minmax(0, 1fr)" },
         columnGap: 2,
         rowGap: 0.5,
         px: 2.5,
