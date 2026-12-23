@@ -139,7 +139,9 @@ public sealed record FetchFeedDto(
     DateTimeOffset? NextRunAt,
     FetchLastRunDto? LastRun,
     FetchRunProgressDto? Running,
-    int HistoryCount);
+    int HistoryCount,
+    bool LearnCompanies,
+    int CompanyLookups);
 
 public sealed record FetchLastRunDto(DateTimeOffset At, string Status, string Message, int Read, int Added, int Skipped);
 
@@ -237,7 +239,11 @@ public sealed record FetchFeedRequest(
     IReadOnlyList<FeedEngineSettings>? Engines,
     int MaxNewJobs,
     bool CatchUpShortfall,
-    int IntervalHours);
+    int IntervalHours,
+    /// <summary>Null = keep the current setting.</summary>
+    bool? LearnCompanies = null,
+    /// <summary>0 to 30; null = keep the current setting.</summary>
+    int? CompanyLookups = null);
 
 public sealed record JobrightSessionRequest(string? Session);
 

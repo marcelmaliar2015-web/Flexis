@@ -48,6 +48,17 @@ public sealed class JobFetchFeed
 
     public int CarryOverJobs { get; private set; }
 
+    public const int MaxCompanyLookups = 30;
+
+    /// <summary>After a run, add the Greenhouse / Lever / Ashby companies of its accepted jobs to the company directory.</summary>
+    public bool LearnCompanies { get; private set; }
+
+    /// <summary>
+    /// Himalayas: how many of its companies (with jobs this feed's preset wants) to look up on Greenhouse, Lever and
+    /// Ashby per run, adding the boards found to the company directory. 0 = off.
+    /// </summary>
+    public int CompanyLookups { get; private set; }
+
     /// <summary>0 = no schedule.</summary>
     public int IntervalHours { get; private set; }
 
@@ -111,6 +122,13 @@ public sealed class JobFetchFeed
             CarryOverJobs = 0;
         }
 
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    public void SetCompanyDiscovery(bool learnCompanies, int companyLookups)
+    {
+        LearnCompanies = learnCompanies;
+        CompanyLookups = Math.Clamp(companyLookups, 0, MaxCompanyLookups);
         UpdatedAt = DateTimeOffset.UtcNow;
     }
 

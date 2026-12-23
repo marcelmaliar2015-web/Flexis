@@ -32,7 +32,17 @@ type FeedDraft = {
   maxNewJobs: string;
   catchUp: boolean;
   intervalHours: number;
+  learnCompanies: boolean;
+  /** Raw text of the Himalayas lookups per run ("0" = off). */
+  companyLookups: string;
 };
+
+const maxCompanyLookups = 30;
+
+function lookupsValid(value: string): boolean {
+  const number = Number(value);
+  return value.trim() !== "" && Number.isInteger(number) && number >= 0 && number <= maxCompanyLookups;
+}
 
 function draftFrom(feed: FetchFeed | null, overview: FetchOverview): FeedDraft {
   const order = overview.engines.map((engine) => engine.key);
@@ -57,6 +67,8 @@ function draftFrom(feed: FetchFeed | null, overview: FetchOverview): FeedDraft {
       maxNewJobs: String(feed.maxNewJobs),
       catchUp: feed.catchUpShortfall,
       intervalHours: feed.intervalHours,
+      learnCompanies: feed.learnCompanies,
+      companyLookups: String(feed.companyLookups),
     };
   }
 
@@ -76,6 +88,8 @@ function draftFrom(feed: FetchFeed | null, overview: FetchOverview): FeedDraft {
     maxNewJobs: "50",
     catchUp: false,
     intervalHours: 0,
+    learnCompanies: false,
+    companyLookups: "0",
   };
 }
 
@@ -95,6 +109,8 @@ function writeFrom(draft: FeedDraft): FetchFeedWrite {
     maxNewJobs: Number(draft.maxNewJobs),
     catchUpShortfall: draft.catchUp,
     intervalHours: draft.intervalHours,
+    learnCompanies: draft.learnCompanies,
+    companyLookups: Number(draft.companyLookups),
   };
 }
 
@@ -160,7 +176,9 @@ export function FeedEditorDialog({
             ? "Fix the engine limits."
             : !anyEngine
               ? "Turn on at least one engine."
-              : null;
+              : !lookupsValid(draft.companyLookups)
+                ? `Himalayas company lookups must be 0 to ${maxCompanyLookups}.`
+                : null;
   const running = Boolean(feed?.running);
   const disabled = readOnly || mutation.isPending;
 
@@ -300,6 +318,46 @@ export function FeedEditorDialog({
               disabled={disabled}
               onChange={(engines) => update({ engines })}
             />
+          </SubSection>
+
+          <SubSection
+            title="Company directory"
+            description="Greenhouse, Lever and Ashby are read company by company. These options let this feed add companies to the directory by itself. Both are off unless you turn them on."
+          >
+            <SettingRows>
+              <SettingRow
+                title="Add companies from accepted jobs"
+                description="After a run, companies whose accepted jobs link to Greenhouse, Lever or Ashby join the directory (no extra requests)."
+                control={
+                  <Switch
+                    checked={draft.learnCompanies}
+                    disabled={disabled}
+                    onChange={(event) => update({ learnCompanies: event.target.checked })}
+                    slotProps={{ input: { "aria-label": "Add companies from accepted jobs" } }}
+                  />
+                }
+              />
+              <SettingRow
+                title="Look up Himalayas companies"
+                description={`Per run, look up this many companies whose Himalayas jobs pass this feed's preset (location, role, age) on Greenhouse, Lever and Ashby, and add the boards found (only when one of the same job titles is open there). Each lookup is a few quick requests; companies are not looked up again for 30 days. 0 = off, up to ${maxCompanyLookups}.`}
+                control={
+                  <TextField
+                    type="number"
+                    size="small"
+                    value={draft.companyLookups}
+                    error={!lookupsValid(draft.companyLookups)}
+                    disabled={disabled || !draft.engines.some((engine) => engine.engine === "himalayas" && engine.enabled)}
+                    onChange={(event) => update({ companyLookups: event.target.value })}
+                    sx={{ width: 96 }}
+                    slotProps={{ htmlInput: { min: 0, max: maxCompanyLookups, step: 1, "aria-label": "Himalayas companies to look up per run (0 = off)" } }}
+                  />
+                }
+              >
+                {!draft.engines.some((engine) => engine.engine === "himalayas" && engine.enabled) ? (
+                  <Note>Turn on the Himalayas engine to use this.</Note>
+                ) : null}
+              </SettingRow>
+            </SettingRows>
           </SubSection>
         </Box>
       </DialogContent>

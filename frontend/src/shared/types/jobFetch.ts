@@ -73,6 +73,10 @@ export type FetchFeed = {
   lastRun: FetchLastRun | null;
   running: FetchRunProgress | null;
   historyCount: number;
+  /** After a run, add the Greenhouse / Lever / Ashby companies of its accepted jobs to the company directory. */
+  learnCompanies: boolean;
+  /** Himalayas companies looked up on Greenhouse / Lever / Ashby per run (0 = off). */
+  companyLookups: number;
 };
 
 /** The settings of a search preset (same JSON shape as the former jobright filters). */
@@ -265,4 +269,6 @@ export type FetchFeedWrite = {
   maxNewJobs: number;
   catchUpShortfall: boolean;
   intervalHours: number;
+  learnCompanies?: boolean;
+  companyLookups?: number;
 };

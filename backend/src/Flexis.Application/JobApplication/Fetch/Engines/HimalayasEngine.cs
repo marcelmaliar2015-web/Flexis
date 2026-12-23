@@ -10,9 +10,6 @@ namespace Flexis.Application.JobApplication.Fetch.Engines;
 /// </summary>
 public sealed partial class HimalayasEngine : IJobFetchEngine
 {
-    /// <summary>Companies looked up on Greenhouse / Lever / Ashby per run (each lookup is a few quick requests).</summary>
-    private const int MaxLookupsPerRun = 10;
-
     /// <summary>A company with no board found is looked up again after this long.</summary>
     private static readonly TimeSpan LookupRetry = TimeSpan.FromDays(30);
 
@@ -117,7 +114,8 @@ public sealed partial class HimalayasEngine : IJobFetchEngine
         }
 
         context.Progress.AddNote($"Read {pages} page(s). {string.Join(" ", notes)}".Trim());
-        if (!context.Run.IsPreview && companies.Count > 0)
+        // Off unless the feed asks for it (Edit feed → Company directory).
+        if (!context.Run.IsPreview && context.Feed.CompanyLookups > 0 && companies.Count > 0)
         {
             try
             {
@@ -135,7 +133,7 @@ public sealed partial class HimalayasEngine : IJobFetchEngine
     }
 
     /// <summary>
-    /// Looks up companies seen on Himalayas on Greenhouse, Lever and Ashby (by their Himalayas name) and adds the
+    /// Looks up (up to the feed's limit) companies seen on Himalayas on Greenhouse, Lever and Ashby (by their Himalayas name) and adds the
     /// boards whose open jobs include one of the same titles, so the board engines read them from now on.
     /// </summary>
     private async Task<string> LearnBoardsAsync(
@@ -157,7 +155,7 @@ public sealed partial class HimalayasEngine : IJobFetchEngine
         var due = companies
             .Where(item => !knownCompanies.Contains(FetchKeys.CompanyKey(item.Value.Company)))
             .Where(item => !probes.TryGetValue(item.Key, out var probe) || (!probe.Found && now - probe.CheckedAt > LookupRetry))
-            .Take(MaxLookupsPerRun)
+            .Take(context.Feed.CompanyLookups)
             .ToArray();
         var added = new List<string>();
         foreach (var (slug, (company, titles)) in due)

@@ -414,6 +414,12 @@ public sealed class JobFetchService
             request.MaxNewJobs,
             request.CatchUpShortfall,
             request.IntervalHours);
+        if (request.CompanyLookups is { } lookups && (lookups < 0 || lookups > JobFetchFeed.MaxCompanyLookups))
+        {
+            throw new ValidationFailedException($"Himalayas company lookups: 0 (off) to {JobFetchFeed.MaxCompanyLookups} per run.");
+        }
+
+        feed.SetCompanyDiscovery(request.LearnCompanies ?? feed.LearnCompanies, request.CompanyLookups ?? feed.CompanyLookups);
     }
 
     private async Task<JobFetchFeed> RequireFeedAsync(Guid userId, Guid feedId, CancellationToken cancellationToken) =>
@@ -466,7 +472,9 @@ public sealed class JobFetchService
             feed.NextRunAt(),
             lastRun,
             _runs.Get(feed.Id)?.ToDto(),
-            history?.GetValueOrDefault(feed.Id) ?? 0);
+            history?.GetValueOrDefault(feed.Id) ?? 0,
+            feed.LearnCompanies,
+            feed.CompanyLookups);
     }
 
     private static FetchPresetDto ToDto(JobFetchPreset preset, IReadOnlyList<JobFetchFeed> feeds) => new(
@@ -776,7 +784,7 @@ public sealed class JobFetchService
             progress.CurrentEngine = null;
             // Companies of accepted jobs that use Greenhouse, Lever or Ashby join the company directory.
             var learned = 0;
-            if (!preview)
+            if (!preview && feed.LearnCompanies)
             {
                 (_, learned) = await AddBoardsFromLinksAsync(
                     request.UserId,

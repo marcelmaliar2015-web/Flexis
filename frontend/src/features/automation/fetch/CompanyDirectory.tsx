@@ -374,8 +374,9 @@ export function CompanyDirectory({ canEdit, timeZone }: { canEdit: boolean; time
         </DataTableFrame>
       )}
       <Note>
-        New companies join on their own: from Greenhouse, Lever and Ashby links in a run&apos;s accepted jobs, and by looking up
-        Himalayas companies that post jobs your preset wants. A feed skips companies whose remote jobs are all outside its
+        Feeds can add companies on their own when you turn it on per feed (Edit feed → Company directory): from Greenhouse,
+        Lever and Ashby links in a run&apos;s accepted jobs, and by looking up Himalayas companies that post jobs your preset
+        wants. A feed skips companies whose remote jobs are all outside its
         locations (and ones with no open jobs), and checks them again once a day, so US companies don&apos;t slow down the
         Brazil feed. Search works on countries too (e.g. &quot;Brazil&quot;). Boards that answer &quot;not found&quot; three runs in
         a row turn themselves off. A removed board can come back on a later discovery; turn it off instead to keep it out.

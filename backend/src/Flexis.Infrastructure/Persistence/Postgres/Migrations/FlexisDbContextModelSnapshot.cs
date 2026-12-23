@@ -939,6 +939,11 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
                     b.Property<bool>("CatchUpShortfall")
                         .HasColumnType("boolean");
 
+                    b.Property<int>("CompanyLookups")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -973,6 +978,11 @@ namespace Flexis.Infrastructure.Persistence.Postgres.Migrations
 
                     b.Property<int>("LastSkipped")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("LearnCompanies")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<string>("LocationName")
                         .IsRequired()

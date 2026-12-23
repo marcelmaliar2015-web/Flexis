@@ -30,6 +30,8 @@ internal sealed class JobFetchFeedConfiguration : IEntityTypeConfiguration<JobFe
         builder.Property(item => item.EnginesJson).IsRequired().HasColumnType("text");
         builder.Property(item => item.LastRunStatus).IsRequired().HasMaxLength(40);
         builder.Property(item => item.LastRunMessage).IsRequired().HasMaxLength(2000);
+        builder.Property(item => item.LearnCompanies).HasDefaultValue(false);
+        builder.Property(item => item.CompanyLookups).HasDefaultValue(0);
         builder.Ignore(item => item.HasTarget);
         builder.HasIndex(item => item.UserId);
         builder.HasOne<JobFetchPreset>().WithMany().HasForeignKey(item => item.PresetId).OnDelete(DeleteBehavior.Restrict);

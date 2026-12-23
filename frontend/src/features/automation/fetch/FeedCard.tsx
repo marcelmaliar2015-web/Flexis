@@ -37,6 +37,8 @@ export function feedWrite(feed: FetchFeed, patch: Partial<FetchFeedWrite> = {}):
     maxNewJobs: feed.maxNewJobs,
     catchUpShortfall: feed.catchUpShortfall,
     intervalHours: feed.intervalHours,
+    learnCompanies: feed.learnCompanies,
+    companyLookups: feed.companyLookups,
     ...patch,
   };
 }
