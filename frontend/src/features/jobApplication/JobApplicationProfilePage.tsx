@@ -247,7 +247,7 @@ export function JobApplicationProfilePage() {
 
           <SectionCard
             title="Apply status"
-            description="Today is the last Update batch. Main is the full profile sheet. Applied and Interview drive price with the rates above."
+            description="Today is since midnight: rows marked Applied and interviews finished today. Main is the full profile sheet. Applied and Interview drive price with the rates above."
             flush
           >
             {row ? (

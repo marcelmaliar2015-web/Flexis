@@ -14,7 +14,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Info, RefreshCw, Rows3, Table2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { isQueryLoading } from "@/shared/api/queryState";
-import { getJobFinancialBoard, jobFinancialQueryKey, updateJobFinancialRates } from "@/shared/api/financial";
+import {
+  getJobFinancialBoard,
+  getJobStatisticsBoard,
+  jobFinancialQueryKey,
+  jobStatisticsQueryKey,
+  updateJobFinancialRates,
+} from "@/shared/api/financial";
 import {
   FinancialMetricCell,
   FinancialSummaryCards,
@@ -38,6 +44,10 @@ export function JobApplicationFinancialTab() {
   const boardQuery = useQuery({
     queryKey: jobFinancialQueryKey,
     queryFn: getJobFinancialBoard,
+  });
+  const statisticsQuery = useQuery({
+    queryKey: jobStatisticsQueryKey,
+    queryFn: getJobStatisticsBoard,
   });
   const [selected, setSelected] = useState<string[]>([]);
 
@@ -119,8 +129,8 @@ export function JobApplicationFinancialTab() {
             />
 
             <FinancialPerformanceChart
-              loading={boardLoading}
-              history={boardQuery.data?.history ?? []}
+              loading={isQueryLoading(statisticsQuery.data, statisticsQuery.isPending)}
+              statistics={statisticsQuery.data}
             />
 
             <SectionCard
@@ -254,7 +264,8 @@ function FinancialIntro({ onRefresh, refreshing }: { onRefresh: () => void; refr
       <Collapse in={open} timeout={200}>
         <Box sx={{ mt: 1.5, p: 2, borderRadius: "12px", bgcolor: (theme) => theme.palette.surface.subtle, border: (theme) => `1px solid ${theme.palette.divider}`, fontSize: 13.5, color: "text.secondary", lineHeight: "20px" }}>
           The open invoice is what you owe for Applied rows and finished interviews (Job Application → Interviews; cancelled ones never count) since your last payment; Pay starts the
-          next invoice from $0.00. Below, Today is listings from the last Update. Ready is Download filled. Not ready is blank
+          next invoice from $0.00. Below, Today is since midnight: rows marked Applied today and interviews finished today (its
+          row counts are rows your Update added today). Ready is Download filled. Not ready is blank
           Download and blank Status. Applied and blank Status count among ready rows only. Main is
           the full profile main sheet. Archived uses numbered sheets from Forward. Lifetime is main
           plus archived.

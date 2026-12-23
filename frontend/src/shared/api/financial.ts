@@ -1,4 +1,10 @@
 import { getJson, postJson, putJson } from "@/shared/api/client";
+import { browserTimeZoneId } from "@/shared/time/timeZones";
+
+/** "Today" on the server starts at midnight in this time zone (unless the workspace sets its own). */
+function timeZoneQuery(): string {
+  return `?timeZone=${encodeURIComponent(browserTimeZoneId())}`;
+}
 import type {
   JobFinancialBoard,
   JobFinancialDefaults,
@@ -41,12 +47,12 @@ export function undoJobInvoice(id: string): Promise<JobInvoice> {
 }
 
 export async function getJobFinancialBoard(): Promise<JobFinancialBoard> {
-  const board = await getJson<JobFinancialBoard>("/api/job-application/financial");
+  const board = await getJson<JobFinancialBoard>(`/api/job-application/financial${timeZoneQuery()}`);
   return normalizeFinancialBoard(board);
 }
 
 export async function getJobStatisticsBoard(): Promise<JobStatisticsBoard> {
-  const board = await getJson<JobStatisticsBoard>("/api/job-application/financial/statistics");
+  const board = await getJson<JobStatisticsBoard>(`/api/job-application/financial/statistics${timeZoneQuery()}`);
   return normalizeStatisticsBoard(board);
 }
 

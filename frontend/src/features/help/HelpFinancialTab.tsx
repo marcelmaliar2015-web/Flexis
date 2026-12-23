@@ -15,8 +15,9 @@ export function HelpFinancialTab() {
   return (
     <HelpArticle id="financial">
       <ArticleIntro title="Financial">
-          Financial prices each Pipeline row from the last Update batch, the full profile main tab,
-          and numbered archive tabs. Today is listings copied by the last Update. Main is the full
+          Financial prices each Pipeline row from today's activity, the full profile main tab,
+          and numbered archive tabs. Today is since midnight: rows marked Applied today and interviews
+          finished today (its row counts are rows added by today's Update). Main is the full
           main sheet. Archived is sheets named 1, 2, 3 after Forward. Lifetime is main plus archived.
           Dashboard workspace KPIs still use main-sheet counts.
         </ArticleIntro>
@@ -53,8 +54,8 @@ export function HelpFinancialTab() {
                 <TableRow>
                   <TableCell align="left">Today</TableCell>
                   <TableCell align="left">
-                    Applied, interviews, and price among last Update source rows (including already on
-                    the main sheet)
+                    Rows marked Applied since midnight, interviews finished today, and their price. Row
+                    counts are rows added by today's Update
                   </TableCell>
                 </TableRow>
                 <TableRow>

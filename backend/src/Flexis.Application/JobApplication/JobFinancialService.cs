@@ -11,7 +11,9 @@ public sealed class JobFinancialService
     public const int StatisticsHistoryHours = 24 * 93;
     private static readonly TimeSpan BoardCacheTtl = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan DropdownCheckTtl = TimeSpan.FromHours(12);
-    private static readonly ConcurrentDictionary<Guid, (DateTimeOffset At, JobFinancialBoardDto Board)> BoardCache = new();
+    private static readonly ConcurrentDictionary<Guid, (DateTimeOffset At, DateTimeOffset DayStart, JobFinancialBoardDto Board)> BoardCache = new();
+    // The browser's time zone, remembered per group so calls without one (invoices) use the same "today".
+    private static readonly ConcurrentDictionary<Guid, string> ClientTimeZones = new();
     private static readonly ConcurrentDictionary<string, DateTimeOffset> DropdownCheckedAt = new(StringComparer.Ordinal);
 
     private readonly IJobFinancialSettingsRepository _settings;
@@ -26,6 +28,7 @@ public sealed class JobFinancialService
     private readonly JobListingProjectionService _projections;
     private readonly JobApplicationActivity _activity;
     private readonly IJobInterviewRepository _interviews;
+    private readonly Flexis.Application.Ai.AiDailyLimitService _days;
 
     public JobFinancialService(
         IJobFinancialSettingsRepository settings,
@@ -39,9 +42,11 @@ public sealed class JobFinancialService
         IGoogleSheetsWorkspace sheets,
         JobListingProjectionService projections,
         JobApplicationActivity activity,
-        IJobInterviewRepository interviews)
+        IJobInterviewRepository interviews,
+        Flexis.Application.Ai.AiDailyLimitService days)
     {
         _interviews = interviews;
+        _days = days;
         _settings = settings;
         _snapshots = snapshots;
         _profileSnapshots = profileSnapshots;
@@ -76,9 +81,12 @@ public sealed class JobFinancialService
         return created;
     }
 
-    public async Task<JobFinancialBoardDto> GetBoardAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task<JobFinancialBoardDto> GetBoardAsync(
+        Guid userId,
+        CancellationToken cancellationToken,
+        string? timeZone = null)
     {
-        var board = await BuildBoardAsync(userId, cancellationToken);
+        var board = await BuildBoardAsync(userId, cancellationToken, timeZone);
         await CaptureSnapshotsAsync(userId, board, cancellationToken);
         var history = await ListHistoryAsync(userId, cancellationToken);
         return board with { History = history };
@@ -92,9 +100,10 @@ public sealed class JobFinancialService
 
     public async Task<JobStatisticsBoardDto> GetStatisticsAsync(
         Guid userId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? timeZone = null)
     {
-        var board = await BuildBoardAsync(userId, cancellationToken);
+        var board = await BuildBoardAsync(userId, cancellationToken, timeZone);
         await CaptureSnapshotsAsync(userId, board, cancellationToken);
         var profiles = DeduplicateProfiles(board.Rows);
         var history = await ListProfileHistoryAsync(userId, profiles, cancellationToken);
@@ -180,10 +189,13 @@ public sealed class JobFinancialService
 
     private async Task<JobFinancialBoardDto> BuildBoardAsync(
         Guid userId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? timeZone = null)
     {
+        var dayStart = await DayStartAsync(userId, timeZone, cancellationToken);
         if (BoardCache.TryGetValue(userId, out var cached)
-            && DateTimeOffset.UtcNow - cached.At < BoardCacheTtl)
+            && DateTimeOffset.UtcNow - cached.At < BoardCacheTtl
+            && cached.DayStart == dayStart)
         {
             return cached.Board;
         }
@@ -219,8 +231,10 @@ public sealed class JobFinancialService
         var dropdownDone = new HashSet<string>(StringComparer.Ordinal);
         var listingCache = new Dictionary<Guid, ProfileFinancialCounts>();
         // Interviews come from Job Application → Interviews: only finished ones count, never cancelled ones.
-        var finishedInterviews = (await _interviews.ListAsync(userId, cancellationToken))
+        var finished = (await _interviews.ListAsync(userId, cancellationToken))
             .Where(item => item.Status == JobInterviewStatus.Finished)
+            .ToList();
+        var finishedInterviews = finished
             .GroupBy(item => item.ProfileId)
             .ToDictionary(group => group.Key, group => group.Select(item => item.ListingKey).ToArray());
         var interviewCache = new Dictionary<Guid, (int Current, int Today, int Archived)>();
@@ -237,10 +251,28 @@ public sealed class JobFinancialService
                 listingCache,
                 finishedInterviews,
                 interviewCache,
+                dayStart,
                 cancellationToken));
         }
 
         await _statuses.SaveChangesAsync(cancellationToken);
+
+        // Today's applies and money are what was done today (after this refresh saved its status changes):
+        // rows marked Applied since midnight in the group's time zone, and interviews finished today.
+        var today = await TodayActivityAsync(userId, dayStart, finished, cancellationToken);
+        rows = rows
+            .Select(row =>
+            {
+                var applied = today.AppliedByProfile.GetValueOrDefault(row.ProfileId);
+                var interviews = today.InterviewsByProfile.GetValueOrDefault(row.ProfileId);
+                return row with
+                {
+                    TodayApplied = applied,
+                    TodayInterviews = interviews,
+                    TodayPrice = JobFinancialRules.Price(applied, interviews, row.ApplyRate, row.BonusRate),
+                };
+            })
+            .ToList();
 
         // Each pipeline row reports its whole profile sheet, so two rows on one profile (two sources) would count the
         // same sheet twice. Totals use one row per profile (the first row's rates win, as on invoices).
@@ -277,7 +309,7 @@ public sealed class JobFinancialService
             profileRows.Sum(row => row.LifetimeInterviews),
             profileRows.Sum(row => row.LifetimeUnapplied),
             []);
-        BoardCache[userId] = (DateTimeOffset.UtcNow, board);
+        BoardCache[userId] = (DateTimeOffset.UtcNow, dayStart, board);
         return board;
     }
 
@@ -311,6 +343,7 @@ public sealed class JobFinancialService
         Dictionary<Guid, ProfileFinancialCounts> listingCache,
         IReadOnlyDictionary<Guid, string[]> finishedInterviews,
         Dictionary<Guid, (int Current, int Today, int Archived)> interviewCache,
+        DateTimeOffset dayStart,
         CancellationToken cancellationToken)
     {
         var profileTitle = profiles.TryGetValue(entry.ProfileId, out var profile)
@@ -375,7 +408,8 @@ public sealed class JobFinancialService
                         userId,
                         entry.ProfileId,
                         cancellationToken);
-                    if (latestBatch is not null && latestBatch.Items.Count > 0)
+                    // Rows added today: only when the latest Update ran today (older batches are not kept).
+                    if (latestBatch is not null && latestBatch.Items.Count > 0 && latestBatch.CopiedAt >= dayStart)
                     {
                         var todayKeys = latestBatch.Items
                             .Select(item => item.ListingKey)
@@ -461,7 +495,6 @@ public sealed class JobFinancialService
         }
 
         currentInterviews = interviewCounts.Current;
-        todayInterviews = interviewCounts.Today;
         archivedInterviews = interviewCounts.Archived;
 
         var archivedPrice = JobFinancialRules.Price(
@@ -539,6 +572,75 @@ public sealed class JobFinancialService
         var archived = listingKeys.Count(key => key.Length > 0 && !mainKeys.Contains(key) && archiveKeys.Contains(key));
         var today = listingKeys.Count(key => key.Length > 0 && mainKeys.Contains(key) && todayKeys.Contains(key));
         return (listingKeys.Count - archived, today, archived);
+    }
+
+    /// <summary>
+    /// Midnight today: in the group's time zone when one is set (Settings), otherwise in the browser's time zone,
+    /// otherwise UTC.
+    /// </summary>
+    private async Task<DateTimeOffset> DayStartAsync(Guid userId, string? timeZone, CancellationToken cancellationToken)
+    {
+        var (groupDayStart, groupZone) = await _days.TodayAsync(userId, cancellationToken);
+        if (!string.Equals(groupZone, TimeZoneInfo.Utc.Id, StringComparison.Ordinal))
+        {
+            return groupDayStart;
+        }
+
+        if (!string.IsNullOrWhiteSpace(timeZone) && timeZone.Length <= 64)
+        {
+            ClientTimeZones[userId] = timeZone.Trim();
+        }
+
+        if (!ClientTimeZones.TryGetValue(userId, out var clientZone))
+        {
+            return groupDayStart;
+        }
+
+        try
+        {
+            var zone = TimeZoneInfo.FindSystemTimeZoneById(clientZone);
+            var localToday = TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, zone).Date;
+            var start = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localToday, DateTimeKind.Unspecified), zone);
+            return new DateTimeOffset(start, TimeSpan.Zero);
+        }
+        catch (Exception exception) when (exception is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            ClientTimeZones.TryRemove(userId, out _);
+            return groupDayStart;
+        }
+    }
+
+    private sealed record TodayActivity(
+        IReadOnlyDictionary<Guid, int> AppliedByProfile,
+        IReadOnlyDictionary<Guid, int> InterviewsByProfile);
+
+    /// <summary>
+    /// Since midnight in the group's time zone: distinct rows whose Status became Applied, and finished interviews
+    /// held today. Status changes are stamped when Flexis reads the sheet (every board refresh).
+    /// </summary>
+    private async Task<TodayActivity> TodayActivityAsync(
+        Guid userId,
+        DateTimeOffset dayStart,
+        IReadOnlyList<JobInterview> finished,
+        CancellationToken cancellationToken)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var applied = (await _statuses.ListEventsSinceAsync(userId, dayStart, cancellationToken))
+            .Where(item => item.OccurredAt >= dayStart
+                && string.Equals(item.Status, "Applied", StringComparison.OrdinalIgnoreCase))
+            .GroupBy(item => item.ProfileId)
+            .ToDictionary(
+                group => group.Key,
+                group => group.Select(item => item.ListingKey).Distinct(StringComparer.Ordinal).Count());
+        var interviews = finished
+            .Where(item =>
+            {
+                var heldAt = item.ScheduledAt ?? item.StatusChangedAt ?? item.UpdatedAt;
+                return heldAt >= dayStart && heldAt <= now;
+            })
+            .GroupBy(item => item.ProfileId)
+            .ToDictionary(group => group.Key, group => group.Count());
+        return new TodayActivity(applied, interviews);
     }
 
     private async Task SyncStatusEventsAsync(

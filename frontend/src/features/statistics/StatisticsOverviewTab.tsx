@@ -70,13 +70,13 @@ export function StatisticsOverviewTab({
       <SectionCard
         icon={<CalendarDays size={17} />}
         title="Today"
-        description="Rows added by today's Update. Ready = Download filled; Not ready = blank Download and blank Status. Applied and Unapplied count only ready rows."
+        description="Since midnight. Applied = rows marked Applied today, wherever they sit now. Listings, Ready, Not ready and Unapplied are rows your Update added today (Ready = Download filled)."
       >
         <TileGrid>
           <StatTile loading={loading} label="Listings" value={today.total} icon={<Layers size={15} />} hint="Added by today's Update" />
           <StatTile loading={loading} label="Ready" value={today.ready} icon={<CircleCheck size={15} />} tone="green" hint={`${percent(today.ready, today.total)} of listings`} />
           <StatTile loading={loading} label="Not ready" value={today.notReady} icon={<CircleDashed size={15} />} tone="amber" hint="No resume yet" />
-          <StatTile loading={loading} label="Applied" value={today.applied} icon={<Send size={15} />} tone="primary" hint={`${percent(today.applied, today.ready)} of ready rows`} />
+          <StatTile loading={loading} label="Applied" value={today.applied} icon={<Send size={15} />} tone="primary" hint="Marked Applied since midnight" />
           <StatTile loading={loading} label="Unapplied" value={today.unapplied} icon={<Hourglass size={15} />} tone="amber" hint="Ready, blank Status" />
           <StatTile loading={loading} label="Interviews" value={today.interviews} icon={<Users size={15} />} tone="violet" />
           <StatTile loading={loading} label="Price" value={today.price} format={price} icon={<DollarSign size={15} />} tone="sky" />

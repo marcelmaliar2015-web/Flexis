@@ -69,8 +69,8 @@ export function FinancialSummaryCards({
         format={formatPrice}
         hint={
           loading
-            ? "Reading last Update rows."
-            : <SummaryHint lead="Source rows from the last Update, including skips." metrics={formatFinancialMetrics(todayApplied, todayInterviews, todayTotal, todayReady, todayNotReady)} />
+            ? "Reading today's activity."
+            : <SummaryHint lead="Since midnight: rows marked Applied and interviews finished today. Row counts are rows added by today's Update." metrics={formatFinancialMetrics(todayApplied, todayInterviews, todayTotal, todayReady, todayNotReady)} />
         }
       />
       <StatTile

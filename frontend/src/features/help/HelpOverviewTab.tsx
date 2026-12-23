@@ -260,7 +260,7 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
                 <TableRow>
                   <TableCell align="left">Financial</TableCell>
                   <TableCell align="left">
-                    Prices each pipeline row. Today is the last Update batch. Main is the full profile
+                    Prices each pipeline row. Today is what was applied and interviewed since midnight. Main is the full profile
                     sheet. Edit rates on the row. Archived and Lifetime include Forward sheets.
                   </TableCell>
                   <TableCell align="left">
@@ -373,7 +373,7 @@ export function HelpOverviewTab({ onOpenTab }: HelpOverviewTabProps) {
             <ListItem disableGutters>
               <ListItemText
                 primary="5. Set Status and read price"
-                secondary="On the named profile main tab, set Status to Applied or Interview. Today prices the last Update batch; Main prices the full sheet. Dashboard shows both. Logs records the actions."
+                secondary="On the named profile main tab, set Status to Applied or Interview. Today prices what was applied since midnight; Main prices the full sheet. Dashboard shows both. Logs records the actions."
               />
             </ListItem>
             <ListItem disableGutters>

@@ -432,7 +432,7 @@ export function MoneyPanel({
             <MoneyRows
               loading={financialLoading || !financial}
               rows={[
-                { label: "Latest update batch", value: formatMoney(financial?.todayAllPrice) },
+                { label: "Today", value: formatMoney(financial?.todayAllPrice) },
                 { label: "Main sheets now", value: formatMoney(financial?.allPrice) },
                 { label: "Lifetime (incl. archive)", value: formatMoney(financial?.lifetimeAllPrice) },
               ]}

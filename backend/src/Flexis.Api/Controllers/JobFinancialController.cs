@@ -15,9 +15,10 @@ public sealed class JobFinancialController : FlexisControllerBase
     [HttpGet]
     public Task<JobFinancialBoardDto> Get(
         [FromServices] JobFinancialService financial,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromQuery] string? timeZone = null)
     {
-        return financial.GetBoardAsync(CurrentGroupId(), cancellationToken);
+        return financial.GetBoardAsync(CurrentGroupId(), cancellationToken, timeZone);
     }
 
     [HttpPut("defaults")]
@@ -85,8 +86,9 @@ public sealed class JobFinancialController : FlexisControllerBase
     [HttpGet("statistics")]
     public Task<JobStatisticsBoardDto> GetStatistics(
         [FromServices] JobFinancialService financial,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        [FromQuery] string? timeZone = null)
     {
-        return financial.GetStatisticsAsync(CurrentGroupId(), cancellationToken);
+        return financial.GetStatisticsAsync(CurrentGroupId(), cancellationToken, timeZone);
     }
 }
