@@ -82,6 +82,26 @@ public static class MailCompanyFinder
         return best[0].Company;
     }
 
+    /// <summary>The one company whose application has exactly this job title (2+ meaningful words, so not just
+    /// "Engineer"), or "" when none or several do. For mails that name only the role.</summary>
+    public static string ByExactTitle(string jobTitle, IEnumerable<SheetRow> rows)
+    {
+        var title = jobTitle.Trim();
+        if (ApplicationCompanyMatcher.TitleWordCount(title) < 2)
+        {
+            return string.Empty;
+        }
+
+        var companies = rows
+            .Where(row => row.Company.Trim().Length > 0
+                && string.Equals(row.Position.Trim(), title, StringComparison.OrdinalIgnoreCase))
+            .GroupBy(row => string.Join(' ', Core(row.Company)))
+            .Select(group => group.First().Company.Trim())
+            .Take(2)
+            .ToList();
+        return companies.Count == 1 ? companies[0] : string.Empty;
+    }
+
     /// <summary>A company name's words without a leading "The" ("The State Group" → "state group").</summary>
     private static string[] Core(string company)
     {

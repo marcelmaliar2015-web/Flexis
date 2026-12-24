@@ -59,4 +59,22 @@ public sealed class MailCompanyFinderTests
 
         Assert.Equal("The State Group", company);
     }
+
+    [Fact]
+    public void A_mail_that_names_only_the_role_gets_the_one_company_with_that_exact_title()
+    {
+        var company = InterviewMailService.CheckCompany(
+            "", "Controls Engineer - North Bay", "Interview for Controls Engineer - North Bay",
+            new MailBodyRead("Here are the details of the interview. Location: Teams.", null), Rows);
+
+        Assert.Equal("The State Group", company);
+    }
+
+    [Fact]
+    public void Two_companies_with_the_same_title_are_not_guessed()
+    {
+        var company = MailCompanyFinder.ByExactTitle("Software Engineer", [.. Rows, new("Acme", "Software Engineer")]);
+
+        Assert.Equal(string.Empty, company);
+    }
 }

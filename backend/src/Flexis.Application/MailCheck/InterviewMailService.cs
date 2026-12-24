@@ -251,6 +251,11 @@ public sealed class InterviewMailService
         }
 
         var found = MailCompanyFinder.Find(subject, read.Text, read.Invitation?.Organizer?.Email, jobTitle, rows);
+        if (found.Length == 0)
+        {
+            found = MailCompanyFinder.ByExactTitle(jobTitle, rows);
+        }
+
         return found.Length > 0 ? found : aiCompany;
     }
 
