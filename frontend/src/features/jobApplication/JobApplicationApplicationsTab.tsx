@@ -92,7 +92,7 @@ const Sheet = styled(Box)(({ theme }) => ({
   "& table": { borderCollapse: "separate", borderSpacing: 0, width: "100%", fontSize: 13, lineHeight: "18px" },
   "& th, & td": {
     borderBottom: `1px solid ${theme.palette.divider}`,
-    padding: "11px 12px",
+    padding: "11px 10px",
     textAlign: "left",
     verticalAlign: "top",
     whiteSpace: "nowrap",
@@ -101,8 +101,10 @@ const Sheet = styled(Box)(({ theme }) => ({
     position: "sticky",
     top: 0,
     zIndex: 2,
-    padding: "9px 12px",
-    verticalAlign: "middle",
+    padding: "9px 10px",
+    verticalAlign: "bottom",
+    // Long labels ("Applied mail received") wrap instead of widening the column.
+    whiteSpace: "normal",
     backgroundColor: theme.palette.surface.subtle,
     fontWeight: 600,
     fontSize: 12,
@@ -125,7 +127,9 @@ const Sheet = styled(Box)(({ theme }) => ({
   "& tbody tr:hover td": { backgroundColor: alpha(theme.palette.primary.main, theme.palette.mode === "dark" ? 0.07 : 0.035) },
   "& tbody tr:hover td.gutter": { backgroundColor: theme.palette.surface.subtle },
   "& tbody tr:last-of-type td": { borderBottom: 0 },
-  "& .wrap": { whiteSpace: "normal", minWidth: 180, maxWidth: 300 },
+  "& .wrap": { whiteSpace: "normal", minWidth: 160, maxWidth: 300 },
+  "& .wrap.company": { minWidth: 130, maxWidth: 220 },
+  "& .wrap.narrow": { minWidth: 90, maxWidth: 140 },
   "& .num": { fontVariantNumeric: "tabular-nums" },
   "& td.chip": { paddingTop: 9, paddingBottom: 9 },
 }));
@@ -663,7 +667,7 @@ export function JobApplicationApplicationsTab() {
                     <td className="gutter">{rowLabel(row)}</td>
                     <td className="num">
                       {row.listingId ? (
-                        <Box component="span" sx={{ display: "inline-flex", gap: 1, alignItems: "center" }}>
+                        <Box component="span" sx={{ display: "inline-flex", flexDirection: "column", gap: 0.25, alignItems: "flex-start" }}>
                           <Box component="span" sx={{ fontWeight: 600 }}>
                             {row.listingId}
                           </Box>
@@ -687,7 +691,7 @@ export function JobApplicationApplicationsTab() {
                         <Muted>—</Muted>
                       )}
                     </td>
-                    <td className="wrap">
+                    <td className="wrap company">
                       {row.link ? (
                         <Link href={row.link} target="_blank" rel="noreferrer" underline="hover" sx={{ fontWeight: 600, fontSize: 13, color: "text.primary" }}>
                           {row.company}
@@ -712,7 +716,7 @@ export function JobApplicationApplicationsTab() {
                         <Muted>—</Muted>
                       )}
                     </td>
-                    <td className="num">{row.salaryRange || <Muted>—</Muted>}</td>
+                    <td className="num wrap narrow">{row.salaryRange || <Muted>—</Muted>}</td>
                     <td className="chip">
                       {row.rejection ? (
                         <Tooltip
@@ -740,7 +744,7 @@ export function JobApplicationApplicationsTab() {
                           <span>{formatDateTime(row.markedAppliedAt, timeZone)}</span>
                           {addedToApplied(row) !== null ? (
                             <Tooltip title="Time from when the row was added to the sheet until its Status became Applied.">
-                              <Typography component="span" sx={{ fontSize: 12, fontWeight: 550, color: "primary.main", width: "fit-content" }}>
+                              <Typography component="span" sx={{ fontSize: 12, fontWeight: 550, color: "primary.main", width: "fit-content", whiteSpace: "normal", maxWidth: 170 }}>
                                 {durationText(addedToApplied(row)!)} after added
                               </Typography>
                             </Tooltip>
@@ -766,8 +770,12 @@ export function JobApplicationApplicationsTab() {
                             sx={{ fontSize: 13, textAlign: "left", width: "fit-content" }}
                           >
                             {formatDateTime(row.mail.receivedAt, timeZone)}
-                            {row.mailCount > 1 ? ` (+${row.mailCount - 1} more)` : ""}
                           </Link>
+                          {row.mailCount > 1 ? (
+                            <Typography component="span" sx={{ fontSize: 12, color: "text.secondary" }}>
+                              +{row.mailCount - 1} more mail{row.mailCount > 2 ? "s" : ""}
+                            </Typography>
+                          ) : null}
                           {gapLabel(row.markedAppliedAt, row.mail.receivedAt) ? (
                             <Tooltip
                               title={
@@ -778,14 +786,14 @@ export function JobApplicationApplicationsTab() {
                             >
                               <Typography
                                 component="span"
-                                sx={{ fontSize: 12, fontWeight: 550, width: "fit-content", color: mailEarly ? "warning.main" : "text.secondary" }}
+                                sx={{ fontSize: 12, fontWeight: 550, width: "fit-content", whiteSpace: "normal", maxWidth: 170, color: mailEarly ? "warning.main" : "text.secondary" }}
                               >
                                 {gapLabel(row.markedAppliedAt, row.mail.receivedAt)}
                               </Typography>
                             </Tooltip>
                           ) : null}
                           {notes.map((note) => (
-                            <Typography key={note} variant="caption" sx={{ color: "text.secondary", lineHeight: 1.35, maxWidth: 280, whiteSpace: "normal" }}>
+                            <Typography key={note} variant="caption" sx={{ color: "text.secondary", lineHeight: 1.35, maxWidth: 180, whiteSpace: "normal" }}>
                               {note}
                             </Typography>
                           ))}
