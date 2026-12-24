@@ -22,6 +22,7 @@ import {
 } from "@/shared/api/resume";
 import { isQueryLoading } from "@/shared/api/queryState";
 import { CardSkeleton, SectionCard } from "@/ui/page";
+import { pickProfile, rememberProfile } from "@/features/jobApplication/rememberedProfile";
 
 function SavedNote({ children }: { children: ReactNode }) {
   return (
@@ -71,7 +72,7 @@ export function JobApplicationResumeTab({ actionsEnabled }: JobApplicationResume
     }
 
     if (!profiles.some((item) => item.profileId === profileId)) {
-      setProfileId(profiles[0].profileId);
+      setProfileId(pickProfile(profiles.map((item) => item.profileId)));
     }
   }, [profileId, profiles]);
 
@@ -249,6 +250,7 @@ export function JobApplicationResumeTab({ actionsEnabled }: JobApplicationResume
                     value={profileId}
                     onChange={(event) => {
                       setProfileId(event.target.value);
+                      rememberProfile(event.target.value);
                       setSaved(false);
                       setFormError(null);
                     }}

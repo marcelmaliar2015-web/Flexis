@@ -83,6 +83,7 @@ import {
   TableSkeleton,
 } from "@/ui/page";
 import { cssTransition } from "@/ui/motion";
+import { pickProfile, rememberProfile } from "@/features/jobApplication/rememberedProfile";
 
 type JobApplicationOperationsTabProps = {
   bulkRun: PipelineBulkRunState;
@@ -732,7 +733,7 @@ function CreatePipelineDialog({
   onClose: () => void;
   onCreate: (request: JobPipelineWriteRequest) => void;
 }) {
-  const [profileId, setProfileId] = useState(profiles[0]?.id ?? "");
+  const [profileId, setProfileId] = useState(() => pickProfile(profiles.map((profile) => profile.id)));
   const [sourceValue, setSourceValue] = useState(sourceChoices[0]?.value ?? "");
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -767,7 +768,10 @@ function CreatePipelineDialog({
               fullWidth
               label="Profile"
               value={profileId}
-              onChange={(event) => setProfileId(String(event.target.value))}
+              onChange={(event) => {
+                setProfileId(String(event.target.value));
+                rememberProfile(String(event.target.value));
+              }}
             >
               {profiles.map((profile) => (
                 <MenuItem key={profile.id} value={profile.id}>

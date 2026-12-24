@@ -45,6 +45,7 @@ import { userFacingError } from "@/shared/api/errors";
 import { EmptyState, ErrorState, StatusChip, TableSkeleton } from "@/ui/page";
 import { statusColors, type StatusTone } from "@/ui/status";
 import { cssTransition } from "@/ui/motion";
+import { readRememberedProfile, rememberProfile } from "@/features/jobApplication/rememberedProfile";
 
 type View = "all" | "applied" | "confirmed" | "no-mail" | "not-marked" | "rejected" | "mails";
 
@@ -304,7 +305,7 @@ function rowLabel(row: ApplicationRow): string {
 export function JobApplicationApplicationsTab() {
   const timeZone = useTimeZone();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [profileId, setProfileId] = useState<string | null>(() => searchParams.get("profile"));
+  const [profileId, setProfileId] = useState<string | null>(() => searchParams.get("profile") ?? readRememberedProfile());
   const [view, setView] = useState<View>("all");
   const [search, setSearch] = useState(() => searchParams.get("q") ?? "");
   // Links (for example from the mail reader) open this tab on one application: ?q=FX-00123&profile=<id>.
@@ -473,7 +474,10 @@ export function JobApplicationApplicationsTab() {
               size="small"
               label="Profile"
               value={board.profileId ?? ""}
-              onChange={(event) => setProfileId(event.target.value)}
+              onChange={(event) => {
+                setProfileId(event.target.value);
+                rememberProfile(event.target.value);
+              }}
               sx={{ minWidth: 180, flex: { xs: "1 1 100%", sm: "0 0 auto" } }}
             >
               {board.profiles.map((profile) => (

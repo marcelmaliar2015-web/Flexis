@@ -20,6 +20,7 @@ import { isQueryLoading } from "@/shared/api/queryState";
 import { emptyProfileInfo, type ProfileInfo } from "@/shared/types/jobCatalog";
 import { ProfileInfoFields } from "@/features/jobApplication/ProfileInfoFields";
 import { Bone, SectionCard } from "@/ui/page";
+import { pickProfile, rememberProfile } from "@/features/jobApplication/rememberedProfile";
 
 type ProfileInfoPanelProps = {
   actionsEnabled: boolean;
@@ -51,7 +52,7 @@ export function ProfileInfoPanel({ actionsEnabled, profileId: fixedProfileId }: 
     }
 
     if (!profiles.some((item) => item.id === profileId)) {
-      setProfileId(profiles[0].id);
+      setProfileId(pickProfile(profiles.map((item) => item.id)));
     }
   }, [fixedProfileId, profileId, profiles]);
 
@@ -118,6 +119,7 @@ export function ProfileInfoPanel({ actionsEnabled, profileId: fixedProfileId }: 
               value={profileId}
               onChange={(event) => {
                 setProfileId(event.target.value);
+                rememberProfile(event.target.value);
                 setSaved(false);
                 setFormError(null);
               }}
