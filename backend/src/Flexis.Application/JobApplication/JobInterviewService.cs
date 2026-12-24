@@ -661,15 +661,50 @@ public sealed class JobInterviewService
 
     /// <summary>Rows whose company matches the mail's, best first: exact before close, then the closest title,
     /// Applied rows and the main tab first. When the mail names no company (or none matches), the sender's own
-    /// domain is tried ("ecmc.org" → ECMC); an agency's domain simply matches no row.</summary>
-    private static IReadOnlyList<InterviewRowOptionDto> Candidates(
+    /// domain is tried ("ecmc.org" → ECMC). When that finds nothing either (a scheduling service such as
+    /// Cronofy or Calendly, or an agency), rows with the same or a nearly identical job title are offered.</summary>
+    public static IReadOnlyList<InterviewRowOptionDto> Candidates(
         IReadOnlyList<InterviewRowOptionDto> rows,
         string company,
         string position,
         string fromAddress)
     {
         var found = CompanyCandidates(rows, company, position);
-        return found.Count > 0 ? found : CompanyCandidates(rows, MailSenderCompany.FromAddress(fromAddress), position);
+        if (found.Count == 0)
+        {
+            found = CompanyCandidates(rows, MailSenderCompany.FromAddress(fromAddress), position);
+        }
+
+        return found.Count > 0 ? found : TitleCandidates(rows, position);
+    }
+
+    private const double SameTitle = 0.75;
+
+    /// <summary>Rows with the mail's job title: identical titles first, then nearly identical ones (most of the
+    /// meaningful words shared). A title of a single meaningful word ("Engineer") is too vague to match on.</summary>
+    private static IReadOnlyList<InterviewRowOptionDto> TitleCandidates(
+        IReadOnlyList<InterviewRowOptionDto> rows,
+        string position)
+    {
+        var title = position.Trim();
+        if (ApplicationCompanyMatcher.TitleWordCount(title) < 2)
+        {
+            return [];
+        }
+
+        return rows
+            .Select(row => (
+                Row: row,
+                Same: string.Equals(title, row.Position.Trim(), StringComparison.OrdinalIgnoreCase),
+                Score: ApplicationCompanyMatcher.TitleSimilarity(title, row.Position)))
+            .Where(item => item.Same || item.Score >= SameTitle)
+            .OrderByDescending(item => item.Same)
+            .ThenByDescending(item => item.Score)
+            .ThenBy(item => JobApplicationTrackerService.IsApplied(item.Row.Status.Trim()) ? 0 : 1)
+            .ThenBy(item => item.Row.Tab.Length == 0 ? 0 : 1)
+            .Take(CandidatesPerSuggestion)
+            .Select(item => item.Row with { Match = "title" })
+            .ToList();
     }
 
     private static IReadOnlyList<InterviewRowOptionDto> CompanyCandidates(

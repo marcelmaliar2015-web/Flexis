@@ -20,8 +20,8 @@ export interface InterviewRowOption {
   status: string;
   /** "" = profile main tab, else the archive tab. */
   tab: string;
-  /** For mail suggestions: how sure the company match is. */
-  match: "exact" | "close" | null;
+  /** For mail suggestions: how the row matched: the company (exact or close), or only the job title. */
+  match: "exact" | "close" | "title" | null;
 }
 
 export interface Interview {

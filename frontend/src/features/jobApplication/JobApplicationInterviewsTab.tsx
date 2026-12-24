@@ -829,7 +829,7 @@ function SuggestionCard({
                 <MenuItem key={row.listingKey + "|" + row.profileId} value={row.listingKey + "|" + row.profileId}>
                   {interviewRowLabel(row)}
                   {row.tab ? ` (${row.tab})` : ""} · {row.profileTitle}
-                  {row.match === "close" ? " · similar name" : ""}
+                  {row.match === "close" ? " · similar name" : row.match === "title" ? " · same job title" : ""}
                 </MenuItem>
               ))}
               <MenuItem value="">

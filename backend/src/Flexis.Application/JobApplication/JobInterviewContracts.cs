@@ -2,7 +2,8 @@ namespace Flexis.Application.JobApplication;
 
 /// <summary>A profile sheet row an interview can belong to.</summary>
 /// <param name="Tab">"" for the profile main tab, else the archive tab name.</param>
-/// <param name="Match">For mail suggestions: "exact" or "close" company match; otherwise null.</param>
+/// <param name="Match">For mail suggestions: "exact" or "close" company match, or "title" when only the job title
+/// matched (the mail named no usable company); otherwise null.</param>
 public sealed record InterviewRowOptionDto(
     Guid ProfileId,
     string ProfileTitle,

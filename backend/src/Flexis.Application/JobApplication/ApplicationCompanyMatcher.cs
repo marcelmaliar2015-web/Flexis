@@ -163,6 +163,9 @@ public static class ApplicationCompanyMatcher
         return (double)shared / Math.Max(wordsA.Count, wordsB.Count);
     }
 
+    /// <summary>How many meaningful words a job title has (filler such as "Senior" or "Remote" left out).</summary>
+    public static int TitleWordCount(string? title) => TitleWords(title).Count;
+
     private static readonly HashSet<string> TitleFiller = new(StringComparer.Ordinal)
     {
         "a", "an", "the", "and", "of", "for", "to", "in", "at", "with", "remote", "hybrid", "onsite", "us", "usa",
