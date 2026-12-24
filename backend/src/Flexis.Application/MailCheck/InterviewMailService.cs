@@ -23,8 +23,10 @@ public sealed class InterviewMailService
         You read one email a job applicant received that schedules or confirms a live interview. Return:
 
         company: the hiring company, written the way it writes its own name (drop "Inc.", "LLC", "Ltd."). NOT the
-          scheduling or applicant-tracking service (Greenhouse, Lever, Workday, Ashby, GoodTime, Calendly, Gem,
-          ModernLoop, Zoom, Teams…). For an agency hiring for a client, the client if named. If the body names no
+          scheduling or applicant-tracking service (Greenhouse, Lever, Workday, Ashby, GoodTime, Calendly, Cronofy,
+          Gem, ModernLoop, Paradox, Zoom, Teams…). Look through the whole mail for it: the greeting and sign-off,
+          the signature, the calendar invitation's title, description and organizer, and the company's domain in
+          links or addresses. For an agency hiring for a client, the client if named. If the body names no
           company but the sender writes from the employer's own domain (not an agency, job board or free mail),
           use that employer's name. "" otherwise.
         jobTitle: the job title as written, or "".
@@ -76,6 +78,7 @@ public sealed class InterviewMailService
     private readonly AiUsageService _aiUsage;
     private readonly AiDailyLimitService _limits;
     private readonly ILogger<InterviewMailService> _logger;
+    private readonly Flexis.Application.JobApplication.JobListingProjectionService _projections;
 
     public InterviewMailService(
         IMailCheckSettingsRepository settings,
@@ -87,8 +90,10 @@ public sealed class InterviewMailService
         IEnumerable<IAiJsonGateway> gateways,
         AiUsageService aiUsage,
         AiDailyLimitService limits,
-        ILogger<InterviewMailService> logger)
+        ILogger<InterviewMailService> logger,
+        Flexis.Application.JobApplication.JobListingProjectionService projections)
     {
+        _projections = projections;
         _settings = settings;
         _messages = messages;
         _interviews = interviews;
@@ -141,6 +146,7 @@ public sealed class InterviewMailService
             return 0;
         }
 
+        var sheetRows = await SheetRowsAsync(userId, cancellationToken);
         var settings = await _settings.GetByUserIdAsync(userId, cancellationToken);
         var key = settings?.ApiKeyId is { } keyId ? await _aiKeys.ResolveAsync(userId, keyId, cancellationToken) : null;
         var gateway = key is null ? null : _gateways.FirstOrDefault(item => item.Provider == key.Provider);
@@ -151,7 +157,8 @@ public sealed class InterviewMailService
             {
                 var read = await _bodies.ReadMailAsync(userId, suggestion.MailConnectionId, suggestion.MessageId, MaxBodyChars, cancellationToken);
                 var invite = InviteTime(read.Invitation);
-                suggestion.SetDetails(string.Empty, string.Empty, string.Empty, invite?.Start, invite?.DurationMinutes);
+                var found = MailCompanyFinder.Find(suggestion.Subject, read.Text, read.Invitation?.Organizer?.Email, string.Empty, sheetRows);
+                suggestion.SetDetails(found, string.Empty, string.Empty, invite?.Start, invite?.DurationMinutes);
             }
 
             await _interviews.SaveChangesAsync(cancellationToken);
@@ -204,9 +211,10 @@ public sealed class InterviewMailService
                         result.Usage.CompletionTokens),
                     cancellationToken);
                 var parsed = Parse(result.Text);
+                var company = CheckCompany(parsed.Company, parsed.JobTitle, suggestion.Subject, read, sheetRows);
                 // A calendar invitation's time is exact; the AI's reading of the text is the fallback.
                 suggestion.SetDetails(
-                    parsed.Company,
+                    company,
                     parsed.JobTitle,
                     parsed.InterviewTitle,
                     invite?.Start ?? ToInstant(parsed.Start, parsed.TimeZone, userZone),
@@ -223,6 +231,37 @@ public sealed class InterviewMailService
         }
 
         return done;
+    }
+
+    /// <summary>The company to keep: the AI's reading when it names one of the user's applications; otherwise the
+    /// application company the mail itself names (subject, text, invitation, organizer domain), which catches mails
+    /// sent through scheduling services where the AI found no company or took the service for it.</summary>
+    public static string CheckCompany(
+        string aiCompany,
+        string jobTitle,
+        string subject,
+        MailBodyRead read,
+        IReadOnlyList<MailCompanyFinder.SheetRow> rows)
+    {
+        if (aiCompany.Trim().Length > 0
+            && rows.Any(row => Flexis.Application.JobApplication.ApplicationCompanyMatcher.Compare(aiCompany, row.Company)
+                != Flexis.Application.JobApplication.CompanyMatchKind.None))
+        {
+            return aiCompany;
+        }
+
+        var found = MailCompanyFinder.Find(subject, read.Text, read.Invitation?.Organizer?.Email, jobTitle, rows);
+        return found.Length > 0 ? found : aiCompany;
+    }
+
+    private async Task<IReadOnlyList<MailCompanyFinder.SheetRow>> SheetRowsAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return (await _projections.ListByUserAsync(userId, cancellationToken))
+            .Where(row => row.ProfileId is not null
+                && (row.Source == Flexis.Domain.JobApplication.JobListingProjectionSources.ProfileMain
+                    || row.Source == Flexis.Domain.JobApplication.JobListingProjectionSources.ProfileArchive))
+            .Select(row => new MailCompanyFinder.SheetRow(row.CompanyName, row.Position))
+            .ToList();
     }
 
     /// <summary>The start and length of a timed meeting request; null for cancellations, replies, all-day events and
