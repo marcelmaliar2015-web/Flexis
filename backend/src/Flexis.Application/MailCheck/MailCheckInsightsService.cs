@@ -76,14 +76,17 @@ public sealed class MailCheckInsightsService
     private readonly MailAccessTokenService _mailTokens;
     private readonly IMailMailboxGateway _mailboxes;
     private readonly IMailCheckProcessedMessageRepository _processed;
+    private readonly IMailIdTrail _trail;
 
     public MailCheckInsightsService(
         IMailCheckMessageQuery messages,
         IMailConnectionRepository connections,
         MailAccessTokenService mailTokens,
         IMailMailboxGateway mailboxes,
-        IMailCheckProcessedMessageRepository processed)
+        IMailCheckProcessedMessageRepository processed,
+        IMailIdTrail trail)
     {
+        _trail = trail;
         _processed = processed;
         _messages = messages;
         _connections = connections;
@@ -268,22 +271,13 @@ public sealed class MailCheckInsightsService
         }
         catch (Exception exception) when (MailCheckMailboxErrors.IsMissingMessage(exception))
         {
-            // Outlook gives a mail a new id when it moves folder (e.g. deleted, or moved by a rule): find it again.
-            var movedId = record is null || record.Subject.Length == 0
-                ? null
-                : await mailbox.FindMovedMessageIdAsync(
-                    access.AccessToken,
-                    record.Subject,
-                    record.FromAddress,
-                    record.ReceivedAt,
-                    new HashSet<string>(StringComparer.Ordinal),
-                    cancellationToken);
-            if (movedId is null)
-            {
-                throw new NotFoundException(
+            // Outlook gives a mail a new id when it moves folder (e.g. deleted, or moved by a rule): find it again,
+            // also from an id only a notification or an interview still remembers.
+            var movedId = await MailIdResolver.FindCurrentIdAsync(
+                    mailbox, access.AccessToken, _trail, mailboxId, messageId, record, cancellationToken)
+                ?? throw new NotFoundException(
                     "This mail is no longer in the mailbox. It was deleted for good, or moved somewhere Flexis can't find it.");
-            }
-
+            record ??= await _messages.GetAsync(userId, mailboxId, movedId, cancellationToken);
             view = await mailbox.GetMessageViewAsync(access.AccessToken, movedId, cancellationToken);
         }
 

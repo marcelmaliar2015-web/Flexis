@@ -145,6 +145,7 @@ public static class DependencyInjection
         services.AddScoped<IJobApplicationLogRepository, JobApplicationLogRepository>();
         services.AddScoped<IMailCheckSettingsRepository, MailCheckSettingsRepository>();
         services.AddScoped<IMailCheckProcessedMessageRepository, MailCheckProcessedMessageRepository>();
+        services.AddScoped<IMailIdTrail, MailIdTrail>();
         services.AddScoped<IMailCheckMessageQuery, MailCheckMessageQuery>();
         services.AddScoped<IMailCheckActionLogRepository, MailCheckActionLogRepository>();
         services.AddScoped<IMailCheckUsageHourRepository, MailCheckUsageHourRepository>();

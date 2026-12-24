@@ -31,14 +31,17 @@ public sealed class MailMessageActionService
     private readonly IMailMailboxGateway _mailboxes;
     private readonly IMailCheckProcessedMessageRepository _processed;
     private readonly IMailCheckActionLogRepository _logs;
+    private readonly IMailIdTrail _trail;
 
     public MailMessageActionService(
         IMailConnectionRepository connections,
         MailAccessTokenService mailTokens,
         IMailMailboxGateway mailboxes,
         IMailCheckProcessedMessageRepository processed,
-        IMailCheckActionLogRepository logs)
+        IMailCheckActionLogRepository logs,
+        IMailIdTrail trail)
     {
+        _trail = trail;
         _connections = connections;
         _mailTokens = mailTokens;
         _mailboxes = mailboxes;
@@ -54,7 +57,7 @@ public sealed class MailMessageActionService
     {
         var (_, token, mailbox) = await OpenAsync(userId, mailboxId, messageId, cancellationToken);
         var record = await _processed.GetTrackedAsync(userId, mailboxId, messageId, cancellationToken);
-        var (_, state) = await ResolveAsync(mailbox, token, record, messageId, cancellationToken);
+        (_, var state, record) = await ResolveAsync(userId, mailboxId, mailbox, token, record, messageId, cancellationToken);
         return ToDto(state, record);
     }
 
@@ -68,7 +71,7 @@ public sealed class MailMessageActionService
         var (connection, token, mailbox) = await OpenAsync(userId, mailboxId, requestedId, cancellationToken);
         var record = await _processed.GetTrackedAsync(userId, mailboxId, requestedId, cancellationToken);
         // The id may be out of date (Outlook re-ids mail that moved folder); act on where the mail is now.
-        var (messageId, _) = await ResolveAsync(mailbox, token, record, requestedId, cancellationToken);
+        (var messageId, _, record) = await ResolveAsync(userId, mailboxId, mailbox, token, record, requestedId, cancellationToken);
         MailNeedActionSnapshot.Invalidate(userId);
         var action = (request.Action ?? string.Empty).Trim().ToLowerInvariant();
         var watch = Stopwatch.StartNew();
@@ -166,7 +169,9 @@ public sealed class MailMessageActionService
     /// moved by a rule or by hand), so an id Flexis stored can go stale: then find the mail again by the subject,
     /// sender and time Flexis recorded, as the mail view does.
     /// </summary>
-    private static async Task<(string Id, MailMessageState State)> ResolveAsync(
+    private async Task<(string Id, MailMessageState State, MailCheckProcessedMessage? Record)> ResolveAsync(
+        Guid userId,
+        Guid mailboxId,
         IMailMailbox mailbox,
         string token,
         MailCheckProcessedMessage? record,
@@ -175,26 +180,15 @@ public sealed class MailMessageActionService
     {
         try
         {
-            return (messageId, await mailbox.GetStateAsync(token, messageId, cancellationToken));
+            return (messageId, await mailbox.GetStateAsync(token, messageId, cancellationToken), record);
         }
         catch (Exception exception) when (MailCheckMailboxErrors.IsMissingMessage(exception))
         {
-            var movedId = record is null || record.Subject.Length == 0
-                ? null
-                : await mailbox.FindMovedMessageIdAsync(
-                    token,
-                    record.Subject,
-                    record.FromAddress,
-                    record.ReceivedAt,
-                    new HashSet<string>(StringComparer.Ordinal),
-                    cancellationToken);
-            if (movedId is null)
-            {
-                throw new NotFoundException(
+            var movedId = await MailIdResolver.FindCurrentIdAsync(mailbox, token, _trail, mailboxId, messageId, record, cancellationToken)
+                ?? throw new NotFoundException(
                     "This mail is no longer in the mailbox. It was deleted for good, or moved somewhere Flexis can't find it.");
-            }
-
-            return (movedId, await mailbox.GetStateAsync(token, movedId, cancellationToken));
+            record ??= await _processed.GetTrackedAsync(userId, mailboxId, movedId, cancellationToken);
+            return (movedId, await mailbox.GetStateAsync(token, movedId, cancellationToken), record);
         }
     }
 
